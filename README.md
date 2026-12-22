@@ -5,7 +5,7 @@
 # lincast-mods
 
 **A native Linux mod manager for Steam games.**<br>
-Vibecoded, works like Vortex, exists because I'm lazy to mod on Linux.
+Vibecoded, works like Vortex, exists because modding on Linux is hard.
 
 ![Linux](https://img.shields.io/badge/platform-Linux-1d2026?style=flat-square&logo=linux&logoColor=white)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-1d2026?style=flat-square&logo=rust&logoColor=white)
