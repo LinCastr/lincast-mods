@@ -711,6 +711,8 @@ pub struct Restored {
     pub mods: usize,
     /// The loader's archive, when the app had installed it.
     pub loader: Option<String>,
+    /// Files that mods had created while the game ran.
+    pub generated: usize,
     /// Still in the game folder: mods installed by hand, and a loader the app has no record of.
     pub left: Vec<String>,
 }
@@ -722,6 +724,7 @@ pub fn restore(game: &Game) -> Result<Restored> {
     let mut recs = records::load(appid);
     let dir = game.dir();
     let mods = recs.mods.len();
+    recs.generated.retain(|f| is_safe(f) && dir.join(f).is_file());
     let result = (|| {
         while let Some(last) = recs.mods.len().checked_sub(1) {
             remove_record(game, &mut recs, last)?;
@@ -740,7 +743,17 @@ pub fn restore(game: &Game) -> Result<Restored> {
     if let Some(l) = crate::games::detect_loader(dir) {
         left.push(l.label().to_string());
     }
-    Ok(Restored { mods, loader, left })
+    // With mods of the user's still there, these may be their settings.
+    let mut generated = 0;
+    if left.is_empty() {
+        for f in std::mem::take(&mut recs.generated).iter().filter(|f| is_safe(f) && dir.join(f).is_file()) {
+            trash(&dir.join(f))?;
+            prune(dir, &dir.join(f));
+            generated += 1;
+        }
+        records::save(appid, &recs)?;
+    }
+    Ok(Restored { mods, loader, generated, left })
 }
 
 /// Folders where mods live; a file in them that no record knows was put there by hand.

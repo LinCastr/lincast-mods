@@ -171,6 +171,8 @@ pub fn ask_restore(ui: &AppWindow, state: &mut State) {
             g.loader.label()
         ),
     };
+    let made = crate::generated::list(&g).len();
+    let text = if made == 0 { text } else { text + &tr!(" The {made} files that the mods created while you played go too.", " Os {made} arquivos que os mods criaram enquanto você jogava também vão.") };
     browse_tab::confirm(ui, state, &tr!("Restore {} to vanilla?", "Voltar {} ao original?", g.steam.name), &text, &tr!("Move to trash", "Mover para a Lixeira"), browse_tab::Pending::Restore(g.steam.appid));
 }
 

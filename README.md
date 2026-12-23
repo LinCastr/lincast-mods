@@ -40,6 +40,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 **Mods**
 - Install from `.zip`, `.7z` or `.rar` with the **Add mod** button or by **dragging files**
   onto the window.
+- **Files the mods create** while you play (settings, caches, logs), when the game is started from the
+  app: `Restore to vanilla` takes them too. Saves are never touched.
 - **Plugins** (Skyrim, Fallout, Oblivion, Starfield): turned on with their mod, listed in load order, with
   the ones that need a missing file marked, and sorted by LOOT's own library and lists.
 - **FOMOD installers**: mods that ask what to install open their own steps, with pictures.

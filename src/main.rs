@@ -9,6 +9,7 @@ mod deps;
 mod desktop;
 mod fomod;
 mod games;
+mod generated;
 mod gui;
 mod install;
 mod ipc;
@@ -48,6 +49,7 @@ Mods
   plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
   plugins <game> on|off <plugin>  turn a plugin on or off
   plugins <game> sort             put them in the order LOOT suggests
+  generated <game>                list the files that mods created while you played
   restore <game>                  send everything the app installed to the trash
   deps <game>                     list missing dependencies (SMAPI)
   updates <game>                  check the game's Nexus mods for new versions
@@ -212,6 +214,11 @@ fn run(args: &[String]) -> Result<()> {
             n => println!("{}", tr!("{n} plugins changed place.", "{n} plugins mudaram de lugar.")),
         },
         ("plugins", [q, on @ ("on" | "off"), name]) => plugins::set_active(&game(q)?, name, *on == "on")?,
+        ("generated", [q]) => {
+            for f in generated::list(&game(q)?) {
+                println!("{f}");
+            }
+        }
         ("restore", [q]) => {
             let g = game(q)?;
             println!("{}", restored_text(&mods::restore(&g)?));
@@ -353,10 +360,14 @@ fn run(args: &[String]) -> Result<()> {
 pub fn restored_text(r: &mods::Restored) -> String {
     let mods = if r.mods == 1 { "1 mod".to_string() } else { format!("{} mods", r.mods) };
     let mut out = match (r.mods, &r.loader) {
+        (0, None) if r.generated > 0 => String::new(),
         (0, None) => tr!("There was nothing of the app's to remove.", "Não havia nada do app para remover."),
         (_, None) => tr!("Moved to the trash: {mods}.", "Foram para a Lixeira: {mods}."),
         (_, Some(l)) => tr!("Moved to the trash: {mods} and the loader ({l}).", "Foram para a Lixeira: {mods} e o loader ({l})."),
     };
+    if r.generated > 0 {
+        out += &tr!(" Files the mods had created, also in the trash: {}.", " Arquivos que os mods tinham criado, também na Lixeira: {}.", r.generated);
+    }
     if !r.left.is_empty() {
         out += &tr!(" Not installed by the app, so still there: {}.", " Não foram instalados pelo app, então continuam lá: {}.", r.left.join(", "));
     }

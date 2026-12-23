@@ -15,6 +15,13 @@ pub struct SteamGame {
 }
 
 impl SteamGame {
+    /// Which update of the game is installed, for Steam games.
+    pub fn build(&self) -> Option<String> {
+        let steamapps = self.dir.parent()?.parent()?;
+        let text = fs::read_to_string(steamapps.join(format!("appmanifest_{}.acf", self.appid))).ok()?;
+        text.lines().find_map(|l| Some(l.trim().strip_prefix("\"buildid\"")?.trim().trim_matches('"').to_string()))
+    }
+
     /// Command that starts the game.
     pub fn run_command(&self) -> Vec<String> {
         match &self.other {

@@ -828,3 +828,25 @@ fn plugins_are_turned_on_and_sorted() {
     h.ok(&["restore", "skyrim"]);
     assert_eq!(read(local.join("Plugins.txt")), "");
 }
+
+#[test]
+fn restore_takes_what_the_mods_created() {
+    let h = Home::new("generated");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let z = h.zip("Blue.zip", &[("textures/sky.dds", "b")]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    fs::create_dir_all(game.join("Data/SKSE")).unwrap();
+    fs::write(game.join("Data/SKSE/a.ini"), "").unwrap();
+    // As the window records it after the game closes. A path outside the game is ignored.
+    let p = h.0.join(".local/share/lincast-mods/489830.json");
+    let mut recs = h.records(489830);
+    recs["generated"] = serde_json::json!(["Data/SKSE/a.ini", "Data/gone.ini", "../../../keep.txt"]);
+    fs::write(&p, recs.to_string()).unwrap();
+    let keep = game.join("../../../keep.txt");
+    fs::write(&keep, "").unwrap();
+    assert_eq!(h.ok(&["generated", "skyrim"]).trim(), "Data/SKSE/a.ini");
+    let out = h.ok(&["restore", "skyrim"]);
+    assert!(out.contains("created, also in the trash: 1."), "{out}");
+    assert!(!game.join("Data/SKSE").exists() && game.join("Data/Skyrim.esm").is_file() && keep.is_file());
+    assert_eq!(h.ok(&["generated", "skyrim"]).trim(), "");
+}

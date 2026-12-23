@@ -96,6 +96,19 @@ fn in_use(prefix: &Path) -> bool {
     })
 }
 
+/// Is the game open? By its prefix, the AppID Steam gives it, or a program in its folder.
+pub fn running(g: &SteamGame) -> bool {
+    if prefix(g).is_some_and(|p| in_use(&p)) {
+        return true;
+    }
+    let dir = fs::canonicalize(&g.dir).unwrap_or_else(|_| g.dir.clone());
+    let id = format!("SteamAppId={}", g.appid);
+    fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| {
+        let ours = |link: &str| fs::read_link(e.path().join(link)).is_ok_and(|p| p.starts_with(&dir));
+        ours("exe") || (g.other.is_none() && fs::read(e.path().join("environ")).is_ok_and(|v| v.split(|b| *b == 0).any(|v| v == id.as_bytes())))
+    })
+}
+
 fn edit(g: &SteamGame, dll: &str, value: Option<&str>) -> Result<()> {
     let Some(prefix) = prefix(g) else {
         bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.name));

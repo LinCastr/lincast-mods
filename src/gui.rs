@@ -1378,12 +1378,20 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     {
         let state = state.clone();
         ui.on_play(move || {
-            if let Some(g) = state.borrow().game() {
+            let Some(g) = state.borrow().game().cloned() else { return };
+            std::thread::spawn(move || {
+                let watch = crate::generated::Watch::new(&g);
                 let cmd = g.steam.run_command();
-                if let Err(e) = Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
-                    eprintln!("{}: {e}", cmd.join(" "));
+                match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
+                    Err(e) => log::line(&format!("{}: {e}", cmd.join(" "))),
+                    Ok(mut c) => {
+                        std::thread::spawn(move || c.wait());
+                        if let Err(e) = watch.record() {
+                            log::line(&format!("files created in {}: {e:#}", g.steam.name));
+                        }
+                    }
                 }
-            }
+            });
         });
     }
     {
