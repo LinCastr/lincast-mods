@@ -17,17 +17,9 @@ fn apps_dir() -> std::path::PathBuf {
         .join("applications")
 }
 
-/// Path of the program. If the binary was replaced while the app was open (rebuild,
-/// update), Linux returns ".../lincast-mods (deleted)"; writing that into the entry made
-/// the system skip lincast-mods and send the link to another program.
+/// Path of the program, for the entry.
 fn exe_path() -> Result<String> {
-    // Inside an AppImage the program is in a folder that is gone when it closes.
-    let exe = match crate::update::appimage() {
-        Some(p) => p,
-        None => std::env::current_exe().context(tr!("path of the program", "caminho do executável"))?,
-    };
-    let exe = exe.to_string_lossy();
-    let exe = exe.strip_suffix(" (deleted)").unwrap_or(&exe).to_string();
+    let exe = crate::update::program().context(tr!("path of the program", "caminho do executável"))?.to_string_lossy().into_owned();
     if exe.contains(['"', '`', '$', '\\', '\n']) {
         bail!("{}", tr!("the program path has characters a desktop entry can't hold: {exe}", "o caminho do programa tem caracteres que o atalho não aceita: {exe}"));
     }

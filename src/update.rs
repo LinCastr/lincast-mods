@@ -5,8 +5,10 @@
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -31,7 +33,7 @@ fn target() -> Option<(PathBuf, String)> {
     let arch = std::env::consts::ARCH;
     match appimage() {
         Some(p) => Some((p, format!("lincast-mods-{arch}.AppImage"))),
-        None => Some((std::env::current_exe().ok()?, format!("lincast-mods-{arch}"))),
+        None => Some((program()?, format!("lincast-mods-{arch}"))),
     }
 }
 
@@ -41,6 +43,21 @@ pub fn appimage() -> Option<PathBuf> {
     let mount = PathBuf::from(std::env::var_os("APPDIR")?);
     let file = PathBuf::from(std::env::var_os("APPIMAGE")?);
     (std::env::current_exe().ok()?.starts_with(mount) && file.is_file()).then_some(file)
+}
+
+/// The file that starts this program. Inside an AppImage the program itself is in a folder that
+/// is gone when it closes. And once the file is replaced with the app open (rebuild, update),
+/// Linux calls it ".../lincast-mods (deleted)": that name in the desktop entry made the system
+/// send the links to another program, and here "Restart now" would find nothing to start.
+pub fn program() -> Option<PathBuf> {
+    if let Some(p) = appimage() {
+        return Some(p);
+    }
+    let exe = std::env::current_exe().ok()?.into_os_string();
+    Some(match exe.as_bytes().strip_suffix(b" (deleted)") {
+        Some(p) => PathBuf::from(OsStr::from_bytes(p)),
+        None => exe.into(),
+    })
 }
 
 pub fn supported() -> bool {
