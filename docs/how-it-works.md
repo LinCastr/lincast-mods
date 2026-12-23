@@ -13,6 +13,9 @@ keeps a record of every file it puts there, and this page says what that record 
   moved to `.lincast-replaced/`, not deleted, and comes back when the newer mod is removed.
 - In games without a mod loader, the game's own files that a mod replaces are kept the same way.
 - Settings you edited stay when a mod is reinstalled or updated.
+- A script extender (SKSE and its siblings) has to start the game, so its loader takes the place of the
+  game's launcher. The launcher is kept, and comes back when the extender is turned off or removed. To
+  change the graphics settings in it, turn the extender off for a moment.
 
 ## Turning off and removing
 
@@ -34,6 +37,7 @@ keeps a record of every file it puts there, and this page says what that record 
 | `~/.cache/lincast-mods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |
+| The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 
 ## Why no hardlinks, symlinks or overlay
 

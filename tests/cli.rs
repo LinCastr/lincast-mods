@@ -910,3 +910,92 @@ fn the_app_replaces_itself_only_with_what_it_can_verify() {
     assert_eq!(read(exe.clone()), good);
     assert!(!h.0.join(".lincast-mods.new").exists());
 }
+
+#[test]
+fn the_script_extender_takes_the_launchers_place() {
+    let h = Home::new("skse");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "SkyrimSELauncher.exe", "Data/Skyrim.esm"]);
+    let launcher = game.join("SkyrimSELauncher.exe");
+    fs::write(&launcher, "bethesda").unwrap();
+    let before = tree(&game);
+    let skse = |v: &str| h.zip(&format!("skse64_{v}.zip"), &[("skse64/SKSE64_loader.exe", v), ("skse64/skse64_1_6.dll", v), ("skse64/Data/Scripts/a.pex", v), ("skse64/src/main.cpp", v)]);
+    let (one, two) = (skse("1"), skse("2"));
+
+    // Never opened: the game's own launcher has to run first.
+    let text = h.ok(&["install", "skyrim", one.to_str().unwrap()]);
+    assert!(text.contains("open Skyrim Special Edition once"), "{text}");
+    assert_eq!(read(launcher.clone()), "bethesda");
+    assert!(game.join("Data/Scripts/a.pex").is_file() && !game.join("src").exists());
+    let p = prefix(&h, 489830);
+    fs::create_dir_all(p.join("drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition")).unwrap();
+    h.ok(&["fix", "skyrim"]);
+    assert_eq!(read(launcher.clone()), "1");
+
+    // An update of the extender, and then one of the game, which brings its launcher back.
+    h.ok(&["install", "--replace", "skyrim", two.to_str().unwrap()]);
+    assert_eq!(read(launcher.clone()), "2");
+    fs::write(&launcher, "bethesda 2").unwrap();
+    h.ok(&["fix", "skyrim"]);
+    assert_eq!(read(launcher.clone()), "2");
+
+    let name = h.records(489830)["mods"][0]["name"].as_str().unwrap().to_string();
+    h.ok(&["disable", "skyrim", &name]);
+    assert_eq!(read(launcher.clone()), "bethesda 2");
+    h.ok(&["enable", "skyrim", &name]);
+    assert_eq!(read(launcher.clone()), "2");
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!(read(launcher.clone()), "bethesda 2");
+    fs::write(&launcher, "bethesda").unwrap();
+    assert_eq!(tree(&game), before, "nothing is left behind");
+}
+
+#[test]
+fn loose_files_are_allowed_while_a_mod_needs_them() {
+    let h = Home::new("loose");
+    let docs = |id: u32, dir: &str| {
+        let d = prefix(&h, id).join("drive_c/users/steamuser/Documents/My Games").join(dir);
+        fs::create_dir_all(&d).unwrap();
+        d
+    };
+    let z = h.zip("Tex.zip", &[("textures/a.dds", "x")]);
+    let z = z.to_str().unwrap();
+
+    let game = h.game(22380, "Fallout New Vegas", &["FalloutNV.exe", "Data/FalloutNV.esm"]);
+    let before = tree(&game);
+    let ini = docs(22380, "FalloutNV").join("FALLOUT.INI");
+    // "é" in Windows' encoding: not valid UTF-8.
+    let text = b"[General]\r\nsName=\xe9\r\n[Archive]\r\nSArchiveList=Fallout - Textures.bsa, Fallout - Meshes.bsa\r\nSInvalidationFile=ArchiveInvalidation.txt\r\n[Z]\r\na=1\r\n";
+    fs::write(&ini, text).unwrap();
+    h.ok(&["install", "vegas", z]);
+    let now = String::from_utf8_lossy(&fs::read(&ini).unwrap()).to_string();
+    assert!(now.contains("SArchiveList=Fallout - Invalidation.bsa, Fallout - Textures.bsa, Fallout - Meshes.bsa\r\n"), "{now}");
+    assert!(now.contains("bInvalidateOlderFiles=1\r\n") && now.contains("SInvalidationFile=\r\n"), "{now}");
+    assert!(game.join("Data/Fallout - Invalidation.bsa").is_file());
+    h.ok(&["fix", "vegas"]);
+    assert_eq!(String::from_utf8_lossy(&fs::read(&ini).unwrap()), now, "twice changes nothing");
+    h.ok(&["disable", "vegas", "Tex"]);
+    assert_eq!(fs::read(&ini).unwrap(), text);
+    h.ok(&["enable", "vegas", "Tex"]);
+    h.ok(&["restore", "vegas"]);
+    assert_eq!(fs::read(&ini).unwrap(), text);
+    assert_eq!(tree(&game), before);
+
+    // Fallout 4 has an .ini for this; what the user had there stays.
+    h.game(377160, "Fallout 4", &["Fallout4.exe", "Data/Fallout4.esm"]);
+    let ini = docs(377160, "Fallout4").join("Fallout4Custom.ini");
+    h.ok(&["install", "fallout 4", z]);
+    assert_eq!(read(ini.clone()), "[Archive]\r\nsResourceDataDirsFinal=\r\nbInvalidateOlderFiles=1\r\n");
+    h.ok(&["remove", "fallout 4", "Tex"]);
+    assert!(!ini.exists());
+    fs::write(&ini, "[Display]\niSize=1\n[Archive]\nbInvalidateOlderFiles=1\n").unwrap();
+    h.ok(&["install", "fallout 4", z]);
+    h.ok(&["remove", "fallout 4", "Tex"]);
+    assert_eq!(read(ini), "[Display]\niSize=1\n[Archive]\nbInvalidateOlderFiles=1\n");
+
+    // Starfield has no launcher to replace: the option goes in Steam.
+    let game = h.game(1716740, "Starfield", &["Starfield.exe", "Data/Starfield.esm"]);
+    let sfse = h.zip("sfse.zip", &[("sfse/sfse_loader.exe", "x"), ("sfse/sfse_1_16.dll", "x")]);
+    let text = h.ok(&["install", "starfield", sfse.to_str().unwrap()]);
+    assert!(text.contains(r#"bash -c 'exec "${@/%Starfield.exe/sfse_loader.exe}"' -- %command%"#), "{text}");
+    assert!(game.join("sfse_loader.exe").is_file() && game.join("sfse_1_16.dll").is_file());
+}

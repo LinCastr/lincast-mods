@@ -1394,6 +1394,7 @@ export component AppWindow inherits Window {
     in property <string> game-status;
     in property <bool> game-warning;
     in property <string> game-fix;
+    in property <bool> game-can-fix;
     in property <bool> game-on-steam: true;
     in property <bool> vcrun-missing;
     in property <string> game-missing-loader;
@@ -1688,7 +1689,7 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 0;
                                 max-width: self.preferred-width;
                             }
-                            if root.game-fix != "": LinkText {
+                            if root.game-can-fix: LinkText {
                                 text: @tr("Fix");
                                 vertical-alignment: center;
                                 horizontal-stretch: 0;

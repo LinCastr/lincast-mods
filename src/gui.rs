@@ -69,24 +69,32 @@ fn proton_override_missing(g: &Game) -> Option<String> {
     Some(format!("WINEDLLOVERRIDES=\"{}\" %command%", list.join(";")))
 }
 
-/// The game's status line, whether it is a warning, and the launch option to copy (if missing).
-fn status_of(g: &Game) -> (String, bool, String) {
+/// The game's status line, whether it is a warning, the launch option to copy (if missing) and
+/// whether the app can fix it by itself.
+fn status_of(g: &Game) -> (String, bool, String, bool) {
     if g.installed_loader.is_none() {
-        return (tr!("{} is not installed: mods won't load.", "{} não está instalado: os mods não vão carregar.", g.loader.label()), true, String::new());
+        return (tr!("{} is not installed: mods won't load.", "{} não está instalado: os mods não vão carregar.", g.loader.label()), true, String::new(), false);
     }
     if let Some(opt) = proton_override_missing(g) {
         return (
             tr!("Proton will ignore {}: mods won't load.", "O Proton vai ignorar o {}: os mods não vão carregar.", if g.loader == games::Loader::Files { g.dlls().join(", ") } else { g.loader.label().into() }),
             true,
             opt,
+            true,
         );
+    }
+    if let Some(name) = crate::bethesda::not_started(g) {
+        return (tr!("The game starts without {name}: the mods that need it won't work.", "O jogo abre sem o {name}: os mods que precisam dele não vão funcionar."), true, String::new(), true);
+    }
+    if let Some((name, opt)) = crate::bethesda::missing_option(g) {
+        return (tr!("The game starts without {name}: it needs a launch option on Steam.", "O jogo abre sem o {name}: falta uma opção de inicialização na Steam."), true, opt, false);
     }
     let from = match &g.steam.other {
         Some(l) => format!(" · {}", l.name),
         None if g.steam.uses_proton() => " · Proton".into(),
         None => String::new(),
     };
-    (format!("{}{from}", g.kind()), false, String::new())
+    (format!("{}{from}", g.kind()), false, String::new(), false)
 }
 
 /// Copies to the clipboard (wl-copy on Wayland, xclip/xsel on X11).
@@ -214,10 +222,11 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
     state.current = Some(i);
     let Some(g) = state.game() else { return };
     ui.set_game_name(g.steam.name.clone().into());
-    let (status, warn, fix) = status_of(g);
+    let (status, warn, fix, can_fix) = status_of(g);
     ui.set_game_status(status.into());
     ui.set_game_warning(warn);
     ui.set_game_fix(fix.into());
+    ui.set_game_can_fix(can_fix);
     ui.set_game_on_steam(g.steam.other.is_none());
     ui.set_vcrun_missing(g.steam.uses_proton() && g.installed_loader.is_some() && crate::proton::vcrun_missing(&g.steam));
     ui.set_game_missing_loader(if g.installed_loader.is_none() { g.loader.label().into() } else { SharedString::new() });
@@ -1389,6 +1398,9 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         ui.on_play(move || {
             let Some(g) = state.borrow().game().cloned() else { return };
             std::thread::spawn(move || {
+                if let Err(e) = crate::bethesda::prepare(&g) {
+                    log::line(&format!("settings of {}: {e:#}", g.steam.name));
+                }
                 let watch = crate::generated::Watch::new(&g);
                 let cmd = g.steam.run_command();
                 match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
@@ -1780,9 +1792,10 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             let (Some(g), Some(i)) = (st.game().cloned(), st.current) else { return };
-            match crate::proton::fix(&g) {
-                Ok(()) => set_msg(&ui, tr!("Done: {} will load the next time you open {}.", "Pronto: o {} vai carregar na próxima vez que você abrir {}.", g.loader.label(), g.steam.name), false),
-                Err(e) if g.steam.other.is_some() => set_msg(&ui, tr!("Not fixed: {e:#}.", "Não corrigido: {e:#}."), true),
+            let what = crate::bethesda::not_started(&g).unwrap_or(g.loader.label());
+            match crate::proton::fix(&g).and_then(|()| crate::bethesda::prepare(&g)) {
+                Ok(()) => set_msg(&ui, tr!("Done: {} will load the next time you open {}.", "Pronto: o {} vai carregar na próxima vez que você abrir {}.", what, g.steam.name), false),
+                Err(e) if g.steam.other.is_some() || ui.get_game_fix().is_empty() => set_msg(&ui, tr!("Not fixed: {e:#}.", "Não corrigido: {e:#}."), true),
                 Err(e) => set_msg(&ui, tr!("Not fixed: {e:#}. Or copy the option and paste it in Steam → Properties → Launch options.", "Não corrigido: {e:#}. Ou copie a opção e cole em Steam → Propriedades → Opções de inicialização."), true),
             }
             select(&ui, &mut st, i);
