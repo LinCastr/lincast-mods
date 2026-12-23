@@ -1492,3 +1492,17 @@ fn rimworld_mods_are_folders() {
     h.ok(&["install", "294100", z.to_str().unwrap()]);
     assert!(g.join("Mods/CoolMod/1.6/Assemblies/a.dll").is_file() && g.join("Mods/FlatMod/Defs/a.xml").is_file());
 }
+
+#[test]
+fn the_sims_4_mods_go_to_documents() {
+    let h = Home::new("sims");
+    let g = h.game(1222670, "The Sims 4", &["Game/Bin/TS4_x64.exe"]);
+    let docs = prefix(&h, 1222670).join("drive_c/users/steamuser/Documents/Electronic Arts/The Sims 4");
+    fs::create_dir_all(docs.join("Mods")).unwrap();
+    fs::write(docs.join("Mods/Resource.cfg"), "game").unwrap();
+    let z = h.zip("Cool.zip", &[("Cool/a.package", "p"), ("Cool/a.ts4script", "s"), ("Cool/house.trayitem", "t")]);
+    h.ok(&["install", "1222670", z.to_str().unwrap()]);
+    assert!(docs.join("Mods/a.package").is_file() && docs.join("Mods/a.ts4script").is_file() && docs.join("Tray/house.trayitem").is_file());
+    h.ok(&["restore", "1222670"]);
+    assert!(!docs.join("Mods/a.package").exists() && docs.join("Mods/Resource.cfg").is_file() && !g.join(".lincast-user").is_symlink());
+}
