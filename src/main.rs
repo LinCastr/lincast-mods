@@ -9,6 +9,7 @@ mod defs;
 mod deploy;
 mod deps;
 mod desktop;
+mod fetch;
 mod fomod;
 mod games;
 mod generated;

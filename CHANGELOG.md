@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The game page fits in a narrow window: "Play" and the profile menu no longer leave the screen.
+- Downloads are checked before they are used (size, SHA-256 when the site gives it, and the zip itself),
+  and one that stops halfway continues from where it was.
 
 ## 0.2.2
 

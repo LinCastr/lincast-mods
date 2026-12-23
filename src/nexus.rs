@@ -3,7 +3,7 @@
 use crate::records::NexusSource;
 use anyhow::{Context, Result, anyhow, bail};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::PathBuf;
 
 const API: &str = "https://api.nexusmods.com/v1";
@@ -131,16 +131,9 @@ pub fn clear_key() {
 
 // ---- API --------------------------------------------------------------------
 
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .build()
-}
-
 fn get_json(path_and_query: &str, key: &str) -> Result<serde_json::Value> {
     let url = format!("{API}{path_and_query}");
-    match agent()
+    match crate::fetch::agent()
         .get(&url)
         .set("apikey", key)
         .set("Application-Name", "lincast-mods")
@@ -257,29 +250,8 @@ pub fn download(link: &NxmLink, key: &str, mut progress: impl FnMut(u64, u64)) -
     let dir = downloads_dir();
     fs::create_dir_all(&dir)?;
     let path = dir.join(&file_name);
-    let part = dir.join(format!("{file_name}.part"));
-
-    let resp = agent()
-        .get(&uri)
-        .call()
-        .map_err(|e| anyhow!(redact(&e.to_string())))
-        .context(tr!("couldn't download the file", "falha ao baixar o arquivo"))?;
-    let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-    let mut reader = resp.into_reader();
-    let mut out = fs::File::create(&part)?;
-    let mut buf = vec![0u8; 64 * 1024];
-    let mut done = 0u64;
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n])?;
-        done += n as u64;
-        progress(done, total);
-    }
-    out.flush()?;
-    fs::rename(&part, &path)?;
+    let want = crate::fetch::Expected { size: file_info["size_in_bytes"].as_u64().filter(|n| *n > 0), sha256: None };
+    crate::fetch::file(&uri, &path, &want, &|| true, &mut progress)?;
 
     let mod_name = mod_info["name"].as_str().unwrap_or(&file_name).to_string();
     Ok(Downloaded {

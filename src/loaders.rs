@@ -6,7 +6,6 @@ use crate::records::{self, LoaderRecord, Records};
 use crate::steam::{self, SteamGame};
 use anyhow::{Context, Result, anyhow, bail};
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 /// Windows Unity game (runs through Proton). `il2cpp` = compiled to C++ (GameAssembly.dll);
@@ -53,15 +52,17 @@ pub fn unity_games_without_loader() -> Vec<UnityGame> {
         .collect()
 }
 
-pub fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .build()
+pub use crate::fetch::agent;
+
+/// A file to download: its name, address and, on GitHub, its SHA-256.
+struct Asset {
+    name: String,
+    url: String,
+    sha256: Option<String>,
 }
 
 /// Asset of a GitHub repository's latest release whose name satisfies `pick`.
-fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<(String, String)> {
+fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<Asset> {
     let url = match tag {
         Some(t) => format!("https://api.github.com/repos/{repo}/releases/tags/{t}"),
         None => format!("https://api.github.com/repos/{repo}/releases/latest"),
@@ -74,14 +75,15 @@ fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> R
         .find_map(|a| {
             let name = a["name"].as_str()?;
             let url = a["browser_download_url"].as_str()?;
-            pick(name).then(|| (name.to_string(), url.to_string()))
+            let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(String::from);
+            pick(name).then(|| Asset { name: name.to_string(), url: url.to_string(), sha256 })
         })
         .ok_or_else(|| anyhow!("{}", tr!("couldn't find the right file in the latest release of {repo}", "não achei o arquivo certo na versão mais nova de {repo}")))
 }
 
 /// Newest BepInEx 6 "bleeding edge" build (the page lists newest first). Recent
 /// IL2CPP games need it; the pre.2 on GitHub is old.
-fn bepinex_be(il2cpp: bool) -> Result<(String, String)> {
+fn bepinex_be(il2cpp: bool) -> Result<Asset> {
     let kind = if il2cpp { "IL2CPP" } else { "Mono" };
     let html = agent()
         .get("https://builds.bepinex.dev/projects/bepinex_be")
@@ -96,10 +98,10 @@ fn bepinex_be(il2cpp: bool) -> Result<(String, String)> {
         .find(|h| h.contains(&needle) && h.ends_with(".zip"))
         .ok_or_else(|| anyhow!("{}", tr!("couldn't find the BepInEx 6 {kind} build", "não achei a build do BepInEx 6 {kind}")))?;
     let name = href.rsplit('/').next().unwrap_or("bepinex.zip").replace("%2B", "+");
-    Ok((name, format!("https://builds.bepinex.dev{href}")))
+    Ok(Asset { name, url: format!("https://builds.bepinex.dev{href}"), sha256: None })
 }
 
-fn pick_download(loader: Loader, il2cpp: bool) -> Result<(String, String)> {
+fn pick_download(loader: Loader, il2cpp: bool) -> Result<Asset> {
     match loader {
         Loader::MelonLoader => github_asset("LavaGang/MelonLoader", None, |n| n == "MelonLoader.x64.zip"),
         Loader::BepInEx if !il2cpp => {
@@ -125,29 +127,12 @@ fn cache_dir() -> PathBuf {
 /// Downloads (or reuses from the cache) the loader and puts it in the game folder.
 /// Returns the name of the installed archive (with the version).
 pub fn install(game: &SteamGame, loader: Loader, il2cpp: bool, mut progress: impl FnMut(u64, u64)) -> Result<String> {
-    let (name, url) = pick_download(loader, il2cpp)?;
+    let Asset { name, url, sha256 } = pick_download(loader, il2cpp)?;
     let dest_dir = cache_dir();
-    fs::create_dir_all(&dest_dir)?;
     let file = dest_dir.join(&name);
     if !file.is_file() {
-        let resp = agent().get(&url).call().with_context(|| tr!("couldn't download {name}", "falha ao baixar {name}"))?;
-        let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-        let part = dest_dir.join(format!("{name}.part"));
-        let mut out = fs::File::create(&part)?;
-        let mut reader = resp.into_reader();
-        let mut buf = vec![0u8; 64 * 1024];
-        let mut done = 0u64;
-        loop {
-            let n = reader.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            out.write_all(&buf[..n])?;
-            done += n as u64;
-            progress(done, total);
-        }
-        out.flush()?;
-        fs::rename(&part, &file)?;
+        let want = crate::fetch::Expected { size: None, sha256 };
+        crate::fetch::file(&url, &file, &want, &|| true, &mut progress).with_context(|| tr!("couldn't download {name}", "falha ao baixar {name}"))?;
     }
     let tmp = crate::install::TempDir::new()?;
     crate::install::extract(&file, &tmp.0).with_context(|| tr!("extracting {name}", "extraindo {name}"))?;

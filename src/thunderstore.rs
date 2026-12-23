@@ -8,7 +8,6 @@ use crate::steam::SteamGame;
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashSet;
 use std::fs;
-use std::io::{Read, Write};
 use std::path::PathBuf;
 
 const API: &str = "https://thunderstore.io/api/experimental/package";
@@ -105,15 +104,8 @@ pub fn is_loader_pack(r: &PackageRef) -> bool {
     r.name.starts_with("BepInExPack") || r.name.eq_ignore_ascii_case("MelonLoader") || r.full_name() == "BepInEx-BepInEx"
 }
 
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .build()
-}
-
 fn get(url: &str) -> Result<serde_json::Value> {
-    match agent().get(url).call() {
+    match crate::fetch::agent().get(url).call() {
         Ok(r) => Ok(r.into_json()?),
         Err(ureq::Error::Status(404, _)) => bail!("{}", tr!("package not found on Thunderstore", "pacote não encontrado na Thunderstore")),
         Err(e) => Err(anyhow!(e).context(tr!("couldn't reach Thunderstore", "falha ao falar com a Thunderstore"))),
@@ -183,22 +175,7 @@ pub fn download(p: &Package, mut progress: impl FnMut(u64, u64)) -> Result<PathB
     if path.is_file() {
         return Ok(path);
     }
-    let resp = agent().get(&p.download_url).call().context(tr!("couldn't download the file", "falha ao baixar o arquivo"))?;
-    let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-    let part = path.with_extension("zip.part");
-    let mut out = fs::File::create(&part)?;
-    let (mut reader, mut buf, mut done) = (resp.into_reader(), vec![0u8; 64 * 1024], 0u64);
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n])?;
-        done += n as u64;
-        progress(done, total);
-    }
-    out.flush()?;
-    fs::rename(&part, &path)?;
+    crate::fetch::file(&p.download_url, &path, &Default::default(), &|| true, &mut progress)?;
     Ok(path)
 }
 
@@ -263,7 +240,7 @@ pub fn in_community(community: &str, r: &PackageRef) -> bool {
         return false;
     }
     let url = format!("https://thunderstore.io/c/{community}/p/{}/{}/", r.namespace, r.name);
-    agent().head(&url).call().is_ok()
+    crate::fetch::agent().head(&url).call().is_ok()
 }
 
 fn plain_slug(s: &str) -> bool {
