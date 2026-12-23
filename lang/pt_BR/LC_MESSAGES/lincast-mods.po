@@ -284,3 +284,27 @@ msgstr "Ordenar com o LOOT"
 
 msgid "Import a list"
 msgstr "Importar uma lista"
+
+msgid "UPDATES"
+msgstr "ATUALIZAÇÕES"
+
+msgid "Update lincast-mods automatically"
+msgstr "Atualizar o lincast-mods automaticamente"
+
+msgid "Version {0}. Version {1} is installed and opens the next time."
+msgstr "Versão {0}. A versão {1} já está instalada e abre da próxima vez."
+
+msgid "Version {0}."
+msgstr "Versão {0}."
+
+msgid "Version {0}, not from the releases page: update it the way you installed it."
+msgstr "Versão {0}, que não veio da página de releases: atualize do jeito que você instalou."
+
+msgid "Restart now"
+msgstr "Reiniciar agora"
+
+msgid "Checking…"
+msgstr "Procurando…"
+
+msgid "Check now"
+msgstr "Procurar agora"

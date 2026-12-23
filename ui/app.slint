@@ -684,6 +684,15 @@ component SettingsPage inherits VerticalLayout {
     callback open-key-page();
     callback theme-changed(int);
     callback lang-changed(int);
+    in property <string> app-version;
+    // Set once a new version took the place of this one.
+    in property <string> new-version;
+    in property <bool> can-update;
+    in property <bool> updating;
+    in-out property <bool> auto-update;
+    callback auto-update-changed(bool);
+    callback check-update();
+    callback restart-app();
     padding: 36px;
     padding-top: 32px;
     spacing: 8px;
@@ -819,6 +828,48 @@ component SettingsPage inherits VerticalLayout {
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
+    }
+
+    Rectangle { height: 22px; }
+    GroupLabel { text: @tr("UPDATES"); }
+    if root.can-update: HorizontalLayout {
+        alignment: start;
+        spacing: 12px;
+        Text {
+            text: @tr("Update lincast-mods automatically");
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 32px;
+            Toggle {
+                y: (parent.height - self.height) / 2;
+                on <=> root.auto-update;
+                toggled(v) => { root.auto-update-changed(v); }
+            }
+        }
+    }
+    Text {
+        text: root.new-version != "" ? @tr("Version {0}. Version {1} is installed and opens the next time.", root.app-version, root.new-version)
+            : root.can-update ? @tr("Version {0}.", root.app-version)
+            : @tr("Version {0}, not from the releases page: update it the way you installed it.", root.app-version);
+        color: Theme.dim;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    if root.can-update: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: root.new-version != "" ? @tr("Restart now") : root.updating ? @tr("Checking…") : @tr("Check now");
+            enabled: !root.updating;
+            clicked => {
+                if root.new-version != "" {
+                    root.restart-app();
+                } else {
+                    root.check-update();
+                }
+            }
+        }
     }
 }
 
@@ -1458,6 +1509,14 @@ export component AppWindow inherits Window {
     // The dialog has a text field.
     in-out property <bool> confirm-input;
     in-out property <string> confirm-value;
+    in property <string> app-version;
+    in-out property <string> new-version;
+    in property <bool> can-update;
+    in-out property <bool> updating;
+    in-out property <bool> auto-update;
+    callback auto-update-changed(bool);
+    callback check-update();
+    callback restart-app();
     callback import-list();
     callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
@@ -1541,23 +1600,32 @@ export component AppWindow inherits Window {
         }
 
         if root.page == 1: VerticalLayout {
-            SettingsPage {
-                nexus-status: root.nexus-status;
-                nexus-ok: root.nexus-ok;
-                key-busy: root.key-busy;
-                handler-ok: root.handler-ok;
-                wallust-available: root.wallust-available;
-                wallust-path: root.wallust-path;
-                theme-mode <=> root.theme-mode;
-                lang-mode <=> root.lang-mode;
-                lang-changed(i) => { root.lang-changed(i); }
-                save-key(k) => { root.save-key(k); }
-                clear-key => { root.clear-key(); }
-                register-handler => { root.register-handler(); }
-                open-key-page => { root.open-key-page(); }
-                theme-changed(i) => { root.theme-changed(i); }
+            ScrollView {
+                SettingsPage {
+                    nexus-status: root.nexus-status;
+                    nexus-ok: root.nexus-ok;
+                    key-busy: root.key-busy;
+                    handler-ok: root.handler-ok;
+                    wallust-available: root.wallust-available;
+                    wallust-path: root.wallust-path;
+                    theme-mode <=> root.theme-mode;
+                    lang-mode <=> root.lang-mode;
+                    lang-changed(i) => { root.lang-changed(i); }
+                    save-key(k) => { root.save-key(k); }
+                    clear-key => { root.clear-key(); }
+                    register-handler => { root.register-handler(); }
+                    open-key-page => { root.open-key-page(); }
+                    theme-changed(i) => { root.theme-changed(i); }
+                    app-version: root.app-version;
+                    new-version: root.new-version;
+                    can-update: root.can-update;
+                    updating: root.updating;
+                    auto-update <=> root.auto-update;
+                    auto-update-changed(v) => { root.auto-update-changed(v); }
+                    check-update => { root.check-update(); }
+                    restart-app => { root.restart-app(); }
+                }
             }
-            Rectangle { }
         }
 
         if root.page == 2: AddGamePage {

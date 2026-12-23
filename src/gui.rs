@@ -15,6 +15,7 @@ mod fomod_prompt;
 mod import_list;
 mod plugins_tab;
 mod replace_prompt;
+mod update_check;
 
 struct State {
     games: Vec<Game>,
@@ -1743,6 +1744,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
+    update_check::connect(&ui);
     {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_collection_ready(move || {
@@ -1918,6 +1920,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     let r = ui.run();
     ipc::cleanup();
     r?;
+    update_check::restart_if_asked();
     Ok(())
 }
 

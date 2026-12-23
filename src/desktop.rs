@@ -21,7 +21,11 @@ fn apps_dir() -> std::path::PathBuf {
 /// update), Linux returns ".../lincast-mods (deleted)"; writing that into the entry made
 /// the system skip lincast-mods and send the link to another program.
 fn exe_path() -> Result<String> {
-    let exe = std::env::current_exe().context(tr!("path of the program", "caminho do executável"))?;
+    // Inside an AppImage the program is in a folder that is gone when it closes.
+    let exe = match crate::update::appimage() {
+        Some(p) => p,
+        None => std::env::current_exe().context(tr!("path of the program", "caminho do executável"))?,
+    };
     let exe = exe.to_string_lossy();
     let exe = exe.strip_suffix(" (deleted)").unwrap_or(&exe).to_string();
     if exe.contains(['"', '`', '$', '\\', '\n']) {

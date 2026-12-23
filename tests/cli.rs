@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 struct Home(PathBuf);
@@ -849,4 +849,56 @@ fn restore_takes_what_the_mods_created() {
     assert!(out.contains("created, also in the trash: 1."), "{out}");
     assert!(!game.join("Data/SKSE").exists() && game.join("Data/Skyrim.esm").is_file() && keep.is_file());
     assert_eq!(h.ok(&["generated", "skyrim"]).trim(), "");
+}
+
+/// Answers every request with one of the files, until the test ends.
+fn serve(files: Vec<(String, Vec<u8>)>) -> String {
+    use std::io::{BufRead, BufReader};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}", l.local_addr().unwrap());
+    let base = addr.clone();
+    std::thread::spawn(move || {
+        for mut s in l.incoming().flatten() {
+            let mut lines = BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|l| !l.is_empty());
+            let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_string();
+            lines.for_each(drop);
+            let body = files.iter().find(|(p, _)| *p == path).map(|(_, b)| String::from_utf8_lossy(b).replace("BASE", &base).into_bytes()).unwrap_or_default();
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+            let _ = s.write_all(&body);
+        }
+    });
+    addr
+}
+
+#[test]
+fn the_app_replaces_itself_only_with_what_it_can_verify() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("update");
+    let exe = h.0.join("lincast-mods");
+    let asset = format!("lincast-mods-{}", std::env::consts::ARCH);
+    let update = |new: &str, sum: &str| -> (bool, String) {
+        fs::copy(env!("CARGO_BIN_EXE_lincast-mods"), &exe).unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        let latest = format!(r#"{{"tag_name":"v9.9.9","assets":[{{"name":"{asset}","browser_download_url":"BASE/file","digest":"sha256:{sum}"}}]}}"#);
+        let server = serve(vec![("/latest".into(), latest.into_bytes()), ("/file".into(), new.as_bytes().to_vec())]);
+        let out = Command::new(&exe).arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINCAST_UPDATE_SERVER", server).output().unwrap();
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr))
+    };
+    let sum = |s: &str| {
+        let p = h.0.join("sum");
+        fs::write(&p, s).unwrap();
+        String::from_utf8(Command::new("sha256sum").arg(p).output().unwrap().stdout).unwrap()[..64].to_string()
+    };
+    let same = |exe: &Path| fs::read(exe).unwrap() == fs::read(env!("CARGO_BIN_EXE_lincast-mods")).unwrap();
+    let good = "#!/bin/sh\necho lincast-mods 9.9.9\n";
+
+    let (ok, text) = update(good, &"0".repeat(64));
+    assert!(!ok && text.contains("damaged") && same(&exe), "{text}");
+    let broken = "#!/bin/sh\nexit 1\n";
+    let (ok, text) = update(broken, &sum(broken));
+    assert!(!ok && text.contains("doesn't start") && same(&exe), "{text}");
+    let (ok, text) = update(good, &sum(good));
+    assert!(ok && text.contains("9.9.9 was installed"), "{text}");
+    assert_eq!(read(exe.clone()), good);
+    assert!(!h.0.join(".lincast-mods.new").exists());
 }

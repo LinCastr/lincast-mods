@@ -94,12 +94,14 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/r2modman.rs` | Import an r2modman profile into the game folder. |
 | `src/gui/browse_tab.rs` | The Browse tab and the confirmation dialog. |
 | `src/gui/replace_prompt.rs` | Installs that stop to ask (`Stop`), "Replace files of other mods?" and "Restore to vanilla". |
+| `src/gui/update_check.rs` | Background update check, the Settings section and "Restart now". |
 | `src/gui/import_list.rs` | "Import a list": profile codes and Nexus collections (free accounts: one page at a time). |
 | `src/gui/plugins_tab.rs` | The Plugins tab. |
 | `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
+| `src/update.rs` | Self-update from GitHub releases: only builds compiled with `LINCAST_RELEASE`. Debug builds read `LINCAST_UPDATE_SERVER` (tests). |
 | `src/ipc.rs` | Single instance: a second launch with an `nxm://` URL hands it over a Unix socket. |
 | `src/migrate.rs` | Moves data left by the old name (linex-mods). |
 | `src/i18n.rs` | `tr!("English", "Português")` for Rust strings; Slint uses `@tr()` + `lang/pt_BR/.../lincast-mods.po`. |

@@ -84,6 +84,11 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 - Installs MelonLoader or BepInEx in Unity games with one click (BepInEx 5 for Mono games,
   BepInEx 6 bleeding edge for IL2CPP games).
 
+**Updates**
+- The AppImage and the binary from the releases page update themselves: once a day the app looks for a
+  new version, checks its checksum and that it starts, and uses it from the next time you open it.
+  There is a switch in Settings.
+
 **Looks**
 - Dark and minimal, with the game art from your Steam library.
 - Optional colors from your wallpaper (wallust or pywal palette), updated live.

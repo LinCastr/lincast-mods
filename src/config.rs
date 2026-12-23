@@ -15,6 +15,12 @@ pub struct Config {
     /// Interface language: "auto" (empty), "en" or "pt".
     #[serde(default)]
     pub lang: String,
+    /// The app doesn't update itself.
+    #[serde(default)]
+    pub no_updates: bool,
+    /// When it last looked for a new version (seconds since 1970).
+    #[serde(default)]
+    pub update_checked: u64,
 }
 
 pub fn dir() -> PathBuf {

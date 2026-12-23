@@ -29,6 +29,7 @@ mod records;
 mod steam;
 mod theme;
 mod thunderstore;
+mod update;
 mod vdf;
 
 use anyhow::{Context, Result, bail};
@@ -36,6 +37,8 @@ use std::path::Path;
 
 const USAGE: &str = "usage:
   lincast-mods                    open the window
+  update                          update the app itself (the builds from the releases page)
+  --version                       show the version
 
 Mods
   mods <game>                     list a game's mods
@@ -100,6 +103,10 @@ fn run(args: &[String]) -> Result<()> {
     let rest: Vec<&str> = args[1..].iter().map(String::as_str).collect();
     match (cmd, rest.as_slice()) {
         ("help" | "-h" | "--help", _) => println!("{USAGE}"),
+        ("update", []) => match update::run()? {
+            Some(v) => println!("{}", tr!("lincast-mods {v} was installed.", "O lincast-mods {v} foi instalado.")),
+            None => println!("{}", tr!("This is the latest version.", "Esta é a versão mais recente.")),
+        },
         ("games", []) => {
             require_launcher()?;
             for p in defs::problems() {
@@ -442,8 +449,12 @@ fn updates(g: &games::Game) -> Result<()> {
 }
 
 fn main() {
-    migrate::run();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The updater asks this of a copy that isn't installed yet: nothing is written.
+    if args.first().is_some_and(|a| a == "--version") {
+        return println!("lincast-mods {}", update::VERSION);
+    }
+    migrate::run();
     let is_link = |a: &str| a.starts_with("nxm://") || a.starts_with("ror2mm://");
     if args.is_empty() || is_link(&args[0]) {
         gui::prefer_x11();
