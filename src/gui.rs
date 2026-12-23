@@ -1153,10 +1153,18 @@ fn unity_items() -> Vec<UnityItem> {
         .into_iter()
         .map(|u| UnityItem {
             appid: u.steam.appid as i32,
+            unreal: false,
             name: u.steam.name.clone().into(),
             kind: format!("Unity · {}{}", if u.il2cpp { "IL2CPP" } else { "Mono" }, u.steam.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default()).into(),
             icon: load_image(steam::icon(u.steam.appid)),
         })
+        .chain(loaders::unknown_unreal_games().into_iter().map(|g| UnityItem {
+            appid: g.appid as i32,
+            unreal: true,
+            kind: format!("Unreal Engine{}", g.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default()).into(),
+            icon: load_image(steam::icon(g.appid)),
+            name: g.name.into(),
+        }))
         .collect()
 }
 
@@ -1167,6 +1175,17 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         "smapi" => {
             open("https://smapi.io");
             return set_msg(ui, tr!("SMAPI has its own installer: its page opened in your browser.", "O SMAPI tem instalador próprio: a página dele abriu no navegador."), false);
+        }
+        "unreal" => {
+            let Some(g) = games::installed().into_iter().find(|g| g.appid as i32 == appid) else { return };
+            let (msg, err) = match crate::defs::add_unreal(&g) {
+                Ok(()) => (tr!("{} is in the list now.", "{} já está na lista.", g.name), false),
+                Err(e) => (format!("{e:#}"), true),
+            };
+            // Asked from inside a callback that holds the state: it runs right after.
+            let weak = ui.as_weak();
+            let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_loader_finished(appid, msg.into(), err));
+            return;
         }
         _ => return,
     };

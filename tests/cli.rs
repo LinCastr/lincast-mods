@@ -1506,3 +1506,28 @@ fn the_sims_4_mods_go_to_documents() {
     h.ok(&["restore", "1222670"]);
     assert!(!docs.join("Mods/a.package").exists() && docs.join("Mods/Resource.cfg").is_file() && !g.join(".lincast-user").is_symlink());
 }
+
+/// Unreal Engine: the folders come from the game itself, known or added by the user.
+#[test]
+fn unreal_games_find_their_folders() {
+    let h = Home::new("unreal");
+    let known = h.game(1623730, "Palworld", &["Palworld.exe", "Engine/Content/", "Pal/Content/Paks/Pal.pak", "Pal/Binaries/Win64/Pal.exe"]);
+    let other = h.game(999, "Some Game", &["Some.exe", "Some/Content/Paks/Some.pak", "Some/Binaries/Win64/Some.exe"]);
+    assert!(!h.ok(&["games"]).contains("Some Game"));
+    h.ok(&["add", "some game"]);
+    assert!(h.ok(&["games"]).contains("Some Game"));
+    for (id, g, p) in [("1623730", known, "Pal"), ("999", other, "Some")] {
+        let put = |name: &str, files: &[(&str, &str)]| {
+            let z = h.zip(name, files);
+            h.ok(&["install", id, z.to_str().unwrap()]);
+        };
+        put("Paks.zip", &[("Red/red_P.pak", "x"), ("Red/red_P.ucas", "x"), ("Red/red_P.utoc", "x")]);
+        put("UE4SS.zip", &[("dwmapi.dll", "x"), ("ue4ss/UE4SS.dll", "x"), ("ue4ss/Mods/Keybinds/Scripts/main.lua", "x")]);
+        put("Lua.zip", &[("Fly/Scripts/main.lua", "x"), ("Fly/enabled.txt", "")]);
+        put("Logic.zip", &[("LogicMods/map.pak", "x")]);
+        for f in ["Content/Paks/~mods/red_P.utoc", "Binaries/Win64/dwmapi.dll", "Binaries/Win64/ue4ss/Mods/Fly/Scripts/main.lua", "Content/Paks/LogicMods/map.pak"] {
+            assert!(g.join(p).join(f).is_file(), "{p}/{f}");
+        }
+    }
+    assert!(!h.run(&["add", "nothing"]).0);
+}

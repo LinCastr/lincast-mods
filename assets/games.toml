@@ -330,3 +330,54 @@ roots = [".lincast-user"]
 beside = { "Mods/" = ".lincast-user", "Tray/" = ".lincast-user" }
 loose = { package = ".lincast-user/Mods", ts4script = ".lincast-user/Mods", trayitem = ".lincast-user/Tray", blueprint = ".lincast-user/Tray", bpi = ".lincast-user/Tray", householdbinary = ".lincast-user/Tray", hhi = ".lincast-user/Tray", sgi = ".lincast-user/Tray", room = ".lincast-user/Tray", rmi = ".lincast-user/Tray" }
 saves = ["Documents/Electronic Arts/The Sims 4/saves"]
+
+# Unreal Engine: the app finds the folders by itself.
+
+[[game]]
+name = "Hogwarts Legacy"
+steam = [990080]
+loader = "files"
+nexus = "hogwartslegacy"
+unreal = true
+
+[[game]]
+name = "Palworld"
+steam = [1623730]
+loader = "files"
+nexus = "palworld"
+unreal = true
+
+[[game]]
+name = "S.T.A.L.K.E.R. 2: Heart of Chornobyl"
+steam = [1643320]
+loader = "files"
+nexus = "stalker2heartofchornobyl"
+unreal = true
+
+[[game]]
+name = "Clair Obscur: Expedition 33"
+steam = [1903340]
+loader = "files"
+nexus = "clairobscurexpedition33"
+unreal = true
+
+[[game]]
+name = "Black Myth: Wukong"
+steam = [2358720]
+loader = "files"
+nexus = "blackmythwukong"
+unreal = true
+
+[[game]]
+name = "TEKKEN 8"
+steam = [1778820]
+loader = "files"
+nexus = "tekken8"
+unreal = true
+
+[[game]]
+name = "Ready or Not"
+steam = [1144200]
+loader = "files"
+nexus = "readyornot"
+unreal = true

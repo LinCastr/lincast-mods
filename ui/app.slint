@@ -58,6 +58,7 @@ export struct PickItem {
 
 export struct UnityItem {
     appid: int,
+    unreal: bool,
     name: string,
     kind: string,
     icon: image,
@@ -1472,15 +1473,15 @@ component AddGamePage inherits VerticalLayout {
         }
         Rectangle { height: 14px; }
     }
-    GroupLabel { text: @tr("INSTALL A LOADER"); }
+    GroupLabel { text: @tr("INSTALLED GAMES"); }
     Text {
-        text: @tr("Unity games from Steam that don't have a mod loader yet. Pick the one the game's mods ask for: each mod page says whether it uses MelonLoader or BepInEx.");
+        text: @tr("Unity games need a mod loader: each mod page says whether it uses MelonLoader or BepInEx. Unreal Engine games read most mods from a folder of their own.");
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
     }
     if root.games.length == 0: Text {
-        text: @tr("No Unity games without a loader found.");
+        text: @tr("No other Unity or Unreal Engine game found.");
         color: Theme.faint;
         font-size: 13px;
     }
@@ -1534,7 +1535,15 @@ component AddGamePage inherits VerticalLayout {
                     if root.installing != g.appid: HorizontalLayout {
                         spacing: 8px;
                         alignment: end;
-                        VerticalLayout {
+                        if g.unreal: VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: @tr("Add");
+                                enabled: root.installing < 0;
+                                clicked => { root.install(g.appid, "unreal"); }
+                            }
+                        }
+                        if !g.unreal: VerticalLayout {
                             alignment: center;
                             Button {
                                 text: "MelonLoader";
@@ -1542,7 +1551,7 @@ component AddGamePage inherits VerticalLayout {
                                 clicked => { root.install(g.appid, "melonloader"); }
                             }
                         }
-                        VerticalLayout {
+                        if !g.unreal: VerticalLayout {
                             alignment: center;
                             Button {
                                 text: "BepInEx";

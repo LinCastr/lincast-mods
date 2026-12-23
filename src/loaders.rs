@@ -52,6 +52,15 @@ pub fn unity_games_without_loader() -> Vec<UnityGame> {
         .collect()
 }
 
+/// Installed Windows games made with Unreal Engine that aren't in the list yet.
+pub fn unknown_unreal_games() -> Vec<SteamGame> {
+    crate::games::installed()
+        .into_iter()
+        .filter(|g| detect_loader(&g.dir).is_none() && crate::defs::find(g).is_none())
+        .filter(|g| crate::defs::unreal_project(&g.dir).is_some_and(|p| g.dir.join(p).join("Binaries/Win64").is_dir()))
+        .collect()
+}
+
 pub use crate::fetch::agent;
 
 /// A file to download: its name, address and, on GitHub, its SHA-256.

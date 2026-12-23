@@ -100,6 +100,7 @@ Games
   games                           list games with a mod loader
   others                          list Heroic, Lutris and Bottles games
   unity                           list Unity games without a loader
+  add <game>                      add an Unreal Engine game that the app doesn't know
   loader <game> melonloader|bepinex
                                   install a mod loader
   diagnose [game]                 text about the system and a game, for bug reports
@@ -473,6 +474,13 @@ fn run(args: &[String]) -> Result<()> {
                 let launcher = g.other.map(|o| o.name).unwrap_or_default();
                 println!("{:>10}  {launcher:<7} {}  [{kind}]  {}", g.appid, g.name, g.dir.display());
             }
+        }
+        ("add", [q]) => {
+            let low = q.to_lowercase();
+            let g = games::installed().into_iter().find(|g| g.appid.to_string() == *q || g.name.to_lowercase().contains(&low));
+            let g = g.with_context(|| tr!("game not found: {q}", "jogo não encontrado: {q}"))?;
+            defs::add_unreal(&g)?;
+            println!("{}", tr!("{} is in the list now.", "{} já está na lista.", g.name));
         }
         ("share", [q, file]) => {
             let (list, data) = profile_code::export(&game(q)?, true)?;

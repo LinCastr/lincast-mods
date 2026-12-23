@@ -13,6 +13,8 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- Unreal Engine games: Hogwarts Legacy, Palworld, S.T.A.L.K.E.R. 2, Clair Obscur: Expedition 33,
+  Black Myth: Wukong, TEKKEN 8 and Ready or Not; any other can be added in "Add game".
 - The Sims 4: mods go to its folder in Documents.
 - RimWorld (the game's own Mods menu turns them on).
 - Resident Evil 2, 3, 4, 7, Village and Requiem, Monster Hunter Rise, Wilds and World, Devil May

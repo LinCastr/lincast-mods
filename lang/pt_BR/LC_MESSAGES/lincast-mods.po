@@ -42,9 +42,6 @@ msgstr "Lido de {}. Muda junto com o papel de parede."
 msgid "No wallust palette found: the wallpaper theme shows up here once a palette exists."
 msgstr "O wallust não foi encontrado: o tema do papel de parede aparece aqui quando houver uma paleta gerada."
 
-msgid "Unity games from Steam that don't have a mod loader yet. Pick the one the game's mods ask for: each mod page says whether it uses MelonLoader or BepInEx."
-msgstr "Jogos Unity do Steam que ainda não têm loader de mods. Escolha o que os mods do jogo pedem: a página de cada mod diz se é MelonLoader ou BepInEx."
-
 msgid "Install {}"
 msgstr "Instalar {}"
 
@@ -89,9 +86,6 @@ msgstr "Nada aqui."
 
 msgid "No mod with that name."
 msgstr "Nenhum mod com esse nome."
-
-msgid "No Unity games without a loader found."
-msgstr "Nenhum jogo Unity sem loader encontrado."
 
 msgid "No games with a mod loader found."
 msgstr "Nenhum jogo com loader de mods encontrado."
@@ -239,9 +233,6 @@ msgstr "Importando…"
 
 msgid "Import"
 msgstr "Importar"
-
-msgid "INSTALL A LOADER"
-msgstr "INSTALAR UM LOADER"
 
 msgid "Restore to vanilla"
 msgstr "Voltar ao original"
@@ -458,3 +449,15 @@ msgstr "Compartilhar…"
 
 msgid "Add the mods of another…"
 msgstr "Juntar os mods de outro…"
+
+msgid "Add"
+msgstr "Adicionar"
+
+msgid "INSTALLED GAMES"
+msgstr "JOGOS INSTALADOS"
+
+msgid "No other Unity or Unreal Engine game found."
+msgstr "Nenhum outro jogo de Unity ou Unreal Engine encontrado."
+
+msgid "Unity games need a mod loader: each mod page says whether it uses MelonLoader or BepInEx. Unreal Engine games read most mods from a folder of their own."
+msgstr "Jogos de Unity precisam de um loader: a página de cada mod diz se ele usa MelonLoader ou BepInEx. Os de Unreal Engine leem a maioria dos mods de uma pasta própria."

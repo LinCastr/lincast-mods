@@ -8,7 +8,8 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const BUILT_IN: &str = include_str!("../assets/games.toml");
 
@@ -52,6 +53,9 @@ pub struct GameDef {
     /// Baldur's Gate 3's list of mods, in the Windows user's folder.
     #[serde(default)]
     pub modsettings: Option<String>,
+    /// An Unreal Engine game: fills in what they all have in common (see `expand`).
+    #[serde(default)]
+    pub unreal: bool,
     /// Programs that have to start in the place of the game's: the first one that is there.
     #[serde(default)]
     pub launch: Vec<Launch>,
@@ -129,9 +133,16 @@ struct Defs {
     problems: Vec<String>,
 }
 
+/// Read once and again when a file changes: what is replaced stays in memory, as games keep
+/// pointing to it.
+static ALL: Mutex<Option<&'static Defs>> = Mutex::new(None);
+
+pub fn reload() {
+    *ALL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 fn all() -> &'static Defs {
-    static ALL: OnceLock<Defs> = OnceLock::new();
-    ALL.get_or_init(|| {
+    ALL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| {
         let mut d = Defs { games: Vec::new(), problems: Vec::new() };
         let mut files: Vec<_> = fs::read_dir(user_dir()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
         files.sort();
@@ -143,7 +154,7 @@ fn all() -> &'static Defs {
             }
         }
         d.games.extend(parse(BUILT_IN).expect("assets/games.toml"));
-        d
+        Box::leak(Box::new(d))
     })
 }
 
@@ -160,10 +171,70 @@ fn plain(name: &str) -> String {
 /// then by name.
 pub fn find(g: &SteamGame) -> Option<&'static GameDef> {
     let name = plain(&g.name);
-    all().games.iter().find(|d| match g.other.is_none() && !d.steam.is_empty() {
+    let d = all().games.iter().find(|d| match g.other.is_none() && !d.steam.is_empty() {
         true => d.steam.contains(&g.appid),
         false => plain(&d.name) == name,
-    })
+    })?;
+    if d.unreal { Some(expand(d, &g.dir)) } else { Some(d) }
+}
+
+/// The folder of an Unreal game's own files, beside "Engine".
+pub fn unreal_project(dir: &Path) -> Option<String> {
+    let names = fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string());
+    names.filter(|n| !n.eq_ignore_ascii_case("Engine") && dir.join(n).join("Content/Paks").is_dir()).min()
+}
+
+/// What every Unreal game has: .pak mods in Content/Paks/~mods, and UE4SS beside the program
+/// with its own folder of mods.
+fn expand(d: &'static GameDef, dir: &Path) -> &'static GameDef {
+    static DONE: Mutex<Vec<(PathBuf, GameDef, &'static GameDef)>> = Mutex::new(Vec::new());
+    let Some(p) = unreal_project(dir) else { return d };
+    let bin = format!("{p}/Binaries/Win64");
+    // UE4SS kept its mods beside the program until version 3.
+    let scripts = if dir.join(&bin).join("Mods").is_dir() && !dir.join(&bin).join("ue4ss").is_dir() { format!("{bin}/Mods") } else { format!("{bin}/ue4ss/Mods") };
+    let paks = format!("{p}/Content/Paks");
+    let mut n = d.clone();
+    if n.mods.is_empty() {
+        n.mods = format!("{paks}/~mods");
+    }
+    n.roots.extend([p.clone(), "Engine".into()]);
+    for (k, to) in [("LogicMods/", &paks), ("~mods/", &paks), ("Paks/", &format!("{p}/Content")), ("Content/", &p), ("Binaries/", &p), ("dwmapi.dll", &bin), ("ue4ss/", &bin)] {
+        n.beside.entry(k.into()).or_insert_with(|| to.clone());
+    }
+    for ext in ["pak", "ucas", "utoc"] {
+        n.loose.entry(ext.into()).or_insert_with(|| format!("{paks}/~mods"));
+    }
+    if n.marker.is_none() {
+        n.marker = Some("Scripts".into());
+        n.folders.insert(String::new(), scripts);
+    }
+    n.dlls.push(format!("{bin}/dwmapi.dll"));
+    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((.., known)) = done.iter().find(|(at, def, _)| at == dir && *def == n) {
+        return known;
+    }
+    let new: &'static GameDef = Box::leak(Box::new(n.clone()));
+    done.push((dir.to_path_buf(), n, new));
+    new
+}
+
+/// Adds an Unreal game that the app doesn't know to the user's definitions.
+pub fn add_unreal(g: &SteamGame) -> Result<()> {
+    if unreal_project(&g.dir).is_none() {
+        bail!("{}", tr!("{} isn't an Unreal Engine game", "{} não é um jogo de Unreal Engine", g.name));
+    }
+    if find(g).is_some() {
+        return Ok(());
+    }
+    let name = plain(&g.name);
+    fs::create_dir_all(user_dir())?;
+    let steam = if g.other.is_none() { format!("steam = [{}]\n", g.appid) } else { String::new() };
+    let text = format!("[[game]]\nname = {}\n{steam}loader = \"files\"\nunreal = true\n", toml::Value::from(g.name.as_str()));
+    parse(&text)?;
+    let at = user_dir().join(format!("{}.toml", if name.is_empty() { g.appid.to_string() } else { name }));
+    fs::write(&at, text).with_context(|| at.display().to_string())?;
+    reload();
+    Ok(())
 }
 
 #[cfg(test)]
