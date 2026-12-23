@@ -17,6 +17,9 @@ pub struct Profile {
     /// Files that several mods have → those mods (`Record::uid`), the one in use last.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     stacks: BTreeMap<String, Vec<u64>>,
+    /// The game's plugins in load order, and which are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugins: Option<Vec<(String, bool)>>,
 }
 
 /// A mod, as the switch in the list sees it.
@@ -62,7 +65,7 @@ fn current(g: &Game, recs: &mut Records) -> Profile {
     number(recs);
     let files: BTreeSet<&String> = recs.mods.iter().flat_map(|r| r.replaced.keys()).collect();
     let stacks = files.into_iter().filter_map(|f| Some((f.clone(), stack(recs, f)?.into_iter().map(|i| recs.mods[i].uid).collect()))).collect();
-    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks }
+    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, plugins: crate::plugins::order(g) }
 }
 
 /// Puts the copies of the files that several mods have in the order the profile had them.
@@ -104,6 +107,7 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     let left = current(g, &mut recs);
     let target = recs.profiles.remove(&to).with_context(|| tr!("profile not found: {}", "perfil não encontrado: {}", label(&to)))?;
     let all = units(g, &recs);
+    let before = crate::plugins::present(g);
     let mut tx = Deploy::new(g.dir());
     let mut moved = Vec::new();
     for on in [false, true] {
@@ -128,7 +132,9 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
         mods::prune_unit(g, &recs, u.record, &u.id);
     }
     crate::bethesda::tidy(g);
-    Ok(None)
+    crate::plugins::tidy(g);
+    let plugins = crate::plugins::turn_on_new(g, &before).and_then(|()| target.plugins.map_or(Ok(()), |p| crate::plugins::set_order(g, &p)));
+    Ok(plugins.err().map(|e| tr!("the mods changed, but the plugins aren't as this profile had them: {e:#}", "os mods mudaram, mas os plugins não ficaram como neste perfil: {e:#}")))
 }
 
 /// The first profile has no name until the user gives it one.

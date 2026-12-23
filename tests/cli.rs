@@ -1081,3 +1081,44 @@ fn a_profile_change_that_fails_changes_nothing() {
     assert_eq!(tree(&game), before);
     assert!(h.ok(&["profiles", "stardew"]).contains("* Default"));
 }
+
+#[test]
+fn profiles_keep_the_plugin_order() {
+    let h = Home::new("profiles-plugins");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe"]);
+    fs::create_dir_all(game.join("Data")).unwrap();
+    fs::write(game.join("Data/Skyrim.esm"), plugin(true, &[])).unwrap();
+    let local = prefix(&h, 489830).join("drive_c/users/steamuser/AppData/Local/Skyrim Special Edition");
+    fs::create_dir_all(&local).unwrap();
+    let list = || read(local.join("Plugins.txt")).replace('\r', "");
+    for (m, master) in [("A", false), ("B", false), ("C", false)] {
+        let z = h.zip(&format!("{m}.zip"), &[(&format!("{m}.esp"), &plugin(master, &["Skyrim.esm"]))]);
+        h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    }
+    h.ok(&["plugins", "skyrim", "off", "B.esp"]);
+    assert_eq!(list(), "*A.esp\nB.esp\n*C.esp\n");
+
+    h.ok(&["profiles", "skyrim", "new", "Other"]);
+    assert_eq!(list(), "*A.esp\nB.esp\n*C.esp\n", "a copy changes nothing");
+    // A comes back last, B is on, and D is only here.
+    for a in [["disable", "skyrim", "A"], ["enable", "skyrim", "A"]] {
+        h.ok(&a);
+    }
+    h.ok(&["plugins", "skyrim", "on", "B.esp"]);
+    let z = h.zip("D.zip", &[("D.esm", &plugin(true, &[])), ("D.esp", &plugin(false, &["D.esm"]))]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    let other = list();
+    assert_eq!(other, "*D.esm\n*B.esp\n*C.esp\n*A.esp\n*D.esp\n");
+    for _ in 0..2 {
+        h.ok(&["profiles", "skyrim", "use", "Default"]);
+        assert_eq!(list(), "*A.esp\nB.esp\n*C.esp\n");
+        h.ok(&["profiles", "skyrim", "use", "Other"]);
+        assert_eq!(list(), other);
+    }
+
+    // An update brought plugins the other profile doesn't know: on, and in valid places.
+    let z = h.zip("A.zip", &[("A.esp", &plugin(false, &["Skyrim.esm"])), ("A2.esm", &plugin(true, &[])), ("A3.esp", &plugin(false, &["A2.esm"]))]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert_eq!(list(), "*A2.esm\n*A.esp\nB.esp\n*C.esp\n*A3.esp\n");
+}
