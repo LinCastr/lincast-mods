@@ -9,6 +9,7 @@ mod defs;
 mod deploy;
 mod deps;
 mod desktop;
+mod diagnose;
 mod fetch;
 mod fomod;
 mod games;
@@ -81,6 +82,7 @@ Games
   unity                           list Unity games without a loader
   loader <game> melonloader|bepinex
                                   install a mod loader
+  diagnose [game]                 text about the system and a game, for bug reports
   fix <game>                      make Proton load the game's mod loader
   vcrun <game>                    install the Visual C++ runtime in the game's prefix
 
@@ -201,6 +203,8 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("It also left these profiles: {}", "Ele também saiu destes perfis: {}", others.join(", ")));
             }
         }
+        ("diagnose", []) => print!("{}", diagnose::report(None)),
+        ("diagnose", [q]) => print!("{}", diagnose::report(Some(&game(q)?))),
         ("fix", [q]) => {
             let g = game(q)?;
             proton::fix(&g)?;

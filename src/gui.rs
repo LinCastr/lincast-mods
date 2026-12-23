@@ -1735,6 +1735,17 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             st.pending = None;
         });
     }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_copy_diagnostics(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if copy_text(&crate::diagnose::report(state.borrow().game())) {
+                set_msg(&ui, tr!("Copied. Look it over before you post it.", "Copiado. Dê uma olhada antes de publicar."), false);
+            } else {
+                set_msg(&ui, tr!("Couldn't copy (wl-copy or xclip is missing). In a terminal, use: lincast-mods diagnose", "Não deu para copiar (falta o wl-copy ou xclip). No terminal, use: lincast-mods diagnose"), true);
+            }
+        });
+    }
     ui.on_open_key_page(|| open(nexus::API_KEYS_PAGE));
     ui.on_open_url(|u| open(&u));
     {

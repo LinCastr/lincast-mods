@@ -795,6 +795,8 @@ component SettingsPage inherits VerticalLayout {
     callback auto-update-changed(bool);
     callback check-update();
     callback restart-app();
+    callback copy-diagnostics();
+    callback open-issues();
     padding: 36px;
     padding-top: 32px;
     spacing: 8px;
@@ -971,6 +973,27 @@ component SettingsPage inherits VerticalLayout {
                     root.check-update();
                 }
             }
+        }
+    }
+
+    Rectangle { height: 22px; }
+    GroupLabel { text: @tr("PROBLEMS"); }
+    Text {
+        text: @tr("Copies a text about your system, the open game, its mods and the app's log, without your name or keys.");
+        color: Theme.faint;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: @tr("Copy report");
+            clicked => { root.copy-diagnostics(); }
+        }
+        Button {
+            text: @tr("Report a problem");
+            clicked => { root.open-issues(); }
         }
     }
 }
@@ -1633,6 +1656,7 @@ export component AppWindow inherits Window {
     callback auto-update-changed(bool);
     callback check-update();
     callback restart-app();
+    callback copy-diagnostics();
     callback import-list();
     callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
@@ -1740,6 +1764,8 @@ export component AppWindow inherits Window {
                     auto-update-changed(v) => { root.auto-update-changed(v); }
                     check-update => { root.check-update(); }
                     restart-app => { root.restart-app(); }
+                    copy-diagnostics => { root.copy-diagnostics(); }
+                    open-issues => { root.open-url("https://github.com/LinCastr/lincast-mods/issues"); }
                 }
             }
         }

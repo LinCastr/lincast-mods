@@ -320,3 +320,15 @@ msgstr "Renomear…"
 
 msgid "Delete profile…"
 msgstr "Apagar perfil…"
+
+msgid "PROBLEMS"
+msgstr "PROBLEMAS"
+
+msgid "Copies a text about your system, the open game, its mods and the app's log, without your name or keys."
+msgstr "Copia um texto sobre o seu sistema, o jogo aberto, os mods dele e o registro do app, sem seu nome nem chaves."
+
+msgid "Copy report"
+msgstr "Copiar relatório"
+
+msgid "Report a problem"
+msgstr "Relatar um problema"

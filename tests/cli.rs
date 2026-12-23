@@ -1122,3 +1122,17 @@ fn profiles_keep_the_plugin_order() {
     h.ok(&["profiles", "skyrim", "use", "Default"]);
     assert_eq!(list(), "*A2.esm\n*A.esp\nB.esp\n*C.esp\n*A3.esp\n");
 }
+
+#[test]
+fn the_report_has_the_game_and_no_personal_paths() {
+    let h = Home::new("diagnose");
+    h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let zip = h.zip("Cool Mod.zip", &[("CoolMod/manifest.json", r#"{"Name":"Cool Mod","Version":"1.2.0"}"#)]);
+    h.ok(&["install", "413150", zip.to_str().unwrap()]);
+    let log = h.0.join(".local/state/lincast-mods/lincast-mods.log");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    fs::write(&log, format!("1 opened {}/x\n", h.0.display())).unwrap();
+    let out = h.ok(&["diagnose", "stardew"]);
+    assert!(out.contains("Stardew Valley (413150") && out.contains("[x] Cool Mod 1.2.0") && out.contains("opened ~/x"), "{out}");
+    assert!(!out.contains(h.0.to_str().unwrap()), "{out}");
+}
