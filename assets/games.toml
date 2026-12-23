@@ -6,6 +6,7 @@ name = "Stardew Valley"
 steam = [413150]
 loader = "smapi"
 nexus = "stardewvalley"
+saves = ["~/.config/StardewValley/Saves", "AppData/Roaming/StardewValley/Saves"]
 
 [[game]]
 name = "Slime Rancher 2"
@@ -29,6 +30,7 @@ roots = ["Mods", "DLC", "bin"]
 marker = "content"
 prefix = "mod"
 folders = { dlc = "DLC" }
+saves = ["Documents/The Witcher 3/gamesaves"]
 
 [[game]]
 name = "Kingdom Come: Deliverance"
@@ -38,6 +40,7 @@ nexus = "kingdomcomedeliverance"
 mods = "Mods"
 roots = ["Mods"]
 marker = "mod.manifest"
+saves = ["Saved Games/kingdomcome/saves"]
 
 [[game]]
 name = "Kingdom Come: Deliverance II"
@@ -47,6 +50,7 @@ nexus = "kingdomcomedeliverance2"
 mods = "Mods"
 roots = ["Mods"]
 marker = "mod.manifest"
+saves = ["Saved Games/kingdomcome2/saves"]
 
 [[game]]
 name = "Cyberpunk 2077"
@@ -57,6 +61,7 @@ mods = ""
 roots = ["archive", "bin", "engine", "mods", "r6", "red4ext"]
 loose = { archive = "archive/pc/mod", xl = "archive/pc/mod", reds = "r6/scripts" }
 dlls = ["bin/x64/version.dll", "bin/x64/winmm.dll"]
+saves = ["Saved Games/CD Projekt Red/Cyberpunk 2077"]
 
 [[game]]
 name = "The Elder Scrolls V: Skyrim Special Edition"
@@ -67,6 +72,8 @@ mods = "Data"
 plugins = "skyrimse"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "nemesis_engine"]
+settings = ["Documents/My Games/Skyrim Special Edition/Skyrim.ini", "Documents/My Games/Skyrim Special Edition/SkyrimPrefs.ini", "Documents/My Games/Skyrim Special Edition/SkyrimCustom.ini"]
+saves = ["Documents/My Games/Skyrim Special Edition/Saves"]
 
 [[game]]
 name = "The Elder Scrolls V: Skyrim"
@@ -77,6 +84,8 @@ mods = "Data"
 plugins = "skyrim"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video"]
+settings = ["Documents/My Games/Skyrim/Skyrim.ini", "Documents/My Games/Skyrim/SkyrimPrefs.ini", "Documents/My Games/Skyrim/SkyrimCustom.ini"]
+saves = ["Documents/My Games/Skyrim/Saves"]
 
 [[game]]
 name = "Fallout 4"
@@ -87,6 +96,8 @@ mods = "Data"
 plugins = "fallout4"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "music", "seq", "strings", "f4se", "tools", "video"]
+settings = ["Documents/My Games/Fallout4/Fallout4.ini", "Documents/My Games/Fallout4/Fallout4Prefs.ini", "Documents/My Games/Fallout4/Fallout4Custom.ini"]
+saves = ["Documents/My Games/Fallout4/Saves"]
 
 [[game]]
 name = "Fallout: New Vegas"
@@ -97,6 +108,8 @@ mods = "Data"
 plugins = "falloutnv"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "nvse", "config", "video"]
+settings = ["Documents/My Games/FalloutNV/Fallout.ini", "Documents/My Games/FalloutNV/FalloutPrefs.ini", "Documents/My Games/FalloutNV/FalloutCustom.ini"]
+saves = ["Documents/My Games/FalloutNV/Saves"]
 
 [[game]]
 name = "Fallout 3"
@@ -107,6 +120,8 @@ mods = "Data"
 plugins = "fallout3"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "fose", "video"]
+settings = ["Documents/My Games/Fallout3/Fallout.ini", "Documents/My Games/Fallout3/FalloutPrefs.ini", "Documents/My Games/Fallout3/FalloutCustom.ini"]
+saves = ["Documents/My Games/Fallout3/Saves"]
 
 [[game]]
 name = "The Elder Scrolls IV: Oblivion"
@@ -117,6 +132,8 @@ mods = "Data"
 plugins = "oblivion"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "obse", "video"]
+settings = ["Documents/My Games/Oblivion/Oblivion.ini", "Documents/My Games/Oblivion/OblivionPrefs.ini"]
+saves = ["Documents/My Games/Oblivion/Saves"]
 
 [[game]]
 name = "Starfield"
@@ -127,3 +144,5 @@ mods = "Data"
 plugins = "starfield"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "geometries", "sfse", "video"]
+settings = ["Documents/My Games/Starfield/StarfieldPrefs.ini", "Documents/My Games/Starfield/StarfieldCustom.ini"]
+saves = ["Documents/My Games/Starfield/Saves"]

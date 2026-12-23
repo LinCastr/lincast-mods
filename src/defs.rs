@@ -51,6 +51,12 @@ pub struct GameDef {
     /// Plugins with a load order (.esp, .esm, .esl), and which of LOOT's lists sorts them.
     #[serde(default)]
     pub plugins: Option<crate::plugins::Kind>,
+    /// The game's own settings files and its saves, for profiles that have their own. In the
+    /// Windows user's folder, or "~/..." for a Linux game.
+    #[serde(default)]
+    pub settings: Vec<String>,
+    #[serde(default)]
+    pub saves: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +71,12 @@ fn parse(text: &str) -> Result<Vec<GameDef>> {
         for d in dirs {
             if !is_safe(d) {
                 bail!("{}: {}", g.name, tr!("{d:?} has to be a path inside the game folder", "{d:?} tem que ser um caminho dentro da pasta do jogo"));
+            }
+        }
+        for p in g.settings.iter().chain(&g.saves) {
+            let rel = p.strip_prefix("~/").unwrap_or(p);
+            if rel.is_empty() || !is_safe(rel) {
+                bail!("{}: {}", g.name, tr!("{p:?} has to be a path inside the user's folder", "{p:?} tem que ser um caminho dentro da pasta do usuário"));
             }
         }
         if let Some(n) = &g.nexus
@@ -141,7 +153,7 @@ mod tests {
     fn bad_definitions_are_refused() {
         let def = |extra: &str| parse(&format!("[[game]]\nname = \"X\"\nloader = \"files\"\n{extra}\n"));
         assert!(def("mods = \"Data\"").is_ok());
-        for bad in ["mods = \"../x\"", "mods = \"/etc\"", "loose = { a = \"..\" }", "dlls = [\"../a.dll\"]", "nexus = \"a/b\"", "typo = 1"] {
+        for bad in ["mods = \"../x\"", "mods = \"/etc\"", "loose = { a = \"..\" }", "dlls = [\"../a.dll\"]", "nexus = \"a/b\"", "saves = [\"../x\"]", "saves = [\"~/\"]", "typo = 1"] {
             assert!(def(bad).is_err(), "{bad}");
         }
     }

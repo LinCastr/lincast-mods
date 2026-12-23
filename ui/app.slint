@@ -470,6 +470,8 @@ component MenuItem inherits Rectangle {
     in property <string> text;
     in property <bool> danger;
     in property <bool> selected;
+    // On, for an entry that is turned on and off.
+    in property <bool> checked;
     callback clicked;
     height: 30px;
     border-radius: 4px;
@@ -481,8 +483,19 @@ component MenuItem inherits Rectangle {
         font-size: 12px;
         vertical-alignment: center;
         height: parent.height;
-        width: parent.width - 20px;
+        width: parent.width - (root.checked ? 38px : 20px);
         overflow: elide;
+    }
+    if root.checked: Path {
+        x: parent.width - 22px;
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: 7px;
+        viewbox-width: 10;
+        viewbox-height: 7;
+        commands: "M 0 3.5 L 3.5 7 L 10 0";
+        stroke: Theme.accent;
+        stroke-width: 1.6px;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -498,6 +511,10 @@ component ProfilePicker inherits Rectangle {
     callback create();
     callback rename();
     callback delete();
+    // Settings and saves of its own: 0 no, 1 yes, -1 the app doesn't know where they are.
+    in property <int> own-settings;
+    in property <int> own-saves;
+    callback own(string, bool);
     height: 30px;
     width: row.preferred-width;
     border-radius: Theme.radius;
@@ -578,6 +595,16 @@ component ProfilePicker inherits Rectangle {
                 MenuItem {
                     text: @tr("Rename…");
                     clicked => { root.rename(); }
+                }
+                if root.own-settings >= 0 && (root.names.length > 1 || root.own-settings == 1): MenuItem {
+                    text: @tr("Settings of its own");
+                    checked: root.own-settings == 1;
+                    clicked => { root.own("settings", root.own-settings == 0); }
+                }
+                if root.own-saves >= 0 && (root.names.length > 1 || root.own-saves == 1): MenuItem {
+                    text: @tr("Saves of its own");
+                    checked: root.own-saves == 1;
+                    clicked => { root.own("saves", root.own-saves == 0); }
                 }
                 if root.names.length > 1: MenuItem {
                     text: @tr("Delete profile…");
@@ -2317,6 +2344,9 @@ export component AppWindow inherits Window {
     callback new-profile();
     callback rename-profile();
     callback delete-profile();
+    in property <int> own-settings;
+    in property <int> own-saves;
+    callback own-set(string, bool);
     in property <string> app-version;
     in-out property <string> new-version;
     in property <bool> can-update;
@@ -2566,6 +2596,9 @@ export component AppWindow inherits Window {
                                 pick(n) => { root.pick-profile(n); }
                                 create => { root.new-profile(); }
                                 rename => { root.rename-profile(); }
+                                own-settings: root.own-settings;
+                                own-saves: root.own-saves;
+                                own(what, on) => { root.own-set(what, on); }
                                 delete => { root.delete-profile(); }
                             }
                         }

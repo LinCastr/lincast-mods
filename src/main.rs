@@ -36,6 +36,7 @@ mod profiles;
 mod proton;
 mod r2modman;
 mod records;
+mod sets;
 mod steam;
 mod theme;
 mod thunderstore;
@@ -313,6 +314,10 @@ fn run(args: &[String]) -> Result<()> {
             for (i, n) in profiles::names(&game(q)?).into_iter().enumerate() {
                 println!("{} {n}", if i == 0 { "*" } else { " " });
             }
+        }
+        ("profiles", [q, "own", what @ ("settings" | "saves"), on @ ("on" | "off")]) => {
+            let what = if *what == "saves" { sets::What::Saves } else { sets::What::Settings };
+            sets::set_own(&game(q)?, what, *on == "on")?;
         }
         ("profiles", [q, "rename", name, new]) => profiles::rename(&game(q)?, name, new)?,
         ("profiles", [q, what @ ("new" | "use" | "delete"), rest @ ..]) => {

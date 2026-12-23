@@ -77,6 +77,9 @@ pub struct Records {
     /// The profiles that aren't in use.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<String, crate::profiles::Profile>,
+    /// Settings and saves of the profile in use.
+    #[serde(default, skip_serializing_if = "crate::sets::Own::is_shared")]
+    pub own: crate::sets::Own,
     /// Groups and notes of the list.
     #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
     pub labels: crate::labels::Labels,

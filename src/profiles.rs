@@ -4,7 +4,7 @@
 
 use crate::deploy::{Deploy, exists};
 use crate::games::{Game, Loader};
-use crate::mods;
+use crate::{mods, sets};
 use crate::records::{self, Records, is_safe};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,8 @@ pub struct Profile {
     /// The game's plugins in load order, and which are on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plugins: Option<Vec<(String, bool)>>,
+    #[serde(default, skip_serializing_if = "sets::Own::is_shared")]
+    pub own: sets::Own,
 }
 
 /// A mod, as the switch in the list sees it.
@@ -68,7 +70,7 @@ fn current(g: &Game, recs: &mut Records) -> Profile {
     number(recs);
     let files: BTreeSet<&String> = recs.mods.iter().flat_map(|r| r.replaced.keys()).collect();
     let stacks = files.into_iter().filter_map(|f| Some((f.clone(), stack(recs, f)?.into_iter().map(|i| recs.mods[i].uid).collect()))).collect();
-    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, order: recs.mods.iter().map(|r| r.uid).collect(), plugins: crate::plugins::order(g) }
+    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, order: recs.mods.iter().map(|r| r.uid).collect(), plugins: crate::plugins::order(g), own: recs.own }
 }
 
 /// Puts the copies of the files that several mods have in the order the profile had them.
@@ -127,6 +129,11 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
         }
     }
     restack(g, &mut recs, &mut tx, &target.stacks)?;
+    for w in sets::ALL {
+        sets::swap(g, &mut tx, w, left.own.of(w), target.own.of(w))?;
+    }
+    recs.own = target.own;
+    let gone = if keep { sets::Own::default() } else { left.own };
     let from = std::mem::replace(&mut recs.profile, to);
     if keep {
         recs.profiles.insert(from, left);
@@ -136,6 +143,7 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     for u in moved {
         mods::prune_unit(g, &recs, u.record, &u.id);
     }
+    sets::discard(g, gone);
     crate::bethesda::tidy(g);
     crate::plugins::tidy(g);
     let plugins = crate::plugins::turn_on_new(g, &before).and_then(|()| target.plugins.map_or(Ok(()), |p| crate::plugins::set_order(g, &p)));
@@ -183,6 +191,11 @@ pub fn create(g: &Game, name: &str, empty: bool) -> Result<Option<String>> {
         return enter(g, recs, name, true);
     }
     let now = current(g, &mut recs);
+    if !recs.own.is_shared() {
+        // The copy starts with the shared settings and saves: going there moves them.
+        recs.profiles.insert(name.clone(), Profile { own: sets::Own::default(), ..now });
+        return enter(g, recs, name, true);
+    }
     let from = std::mem::replace(&mut recs.profile, name);
     recs.profiles.insert(from, now);
     records::save(g.steam.appid, &recs).map(|()| None)
@@ -217,8 +230,10 @@ pub fn delete(g: &Game, name: &str) -> Result<Option<String>> {
         let to = recs.profiles.keys().next().cloned().with_context(|| tr!("this is the only profile", "este é o único perfil"))?;
         return enter(g, recs, to, false);
     }
-    recs.profiles.remove(&key);
-    records::save(g.steam.appid, &recs).map(|()| None)
+    let own = recs.profiles.remove(&key).map(|p| p.own).unwrap_or_default();
+    records::save(g.steam.appid, &recs)?;
+    sets::discard(g, own);
+    Ok(None)
 }
 
 /// The other profiles that have this mod on.

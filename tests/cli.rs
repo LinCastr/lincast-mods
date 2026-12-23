@@ -1268,3 +1268,56 @@ fn the_order_says_which_mod_wins() {
     h.ok(&["restore", "489830"]);
     assert!(!g.join("Data/textures").exists() && !g.join(".lincast-replaced").exists());
 }
+
+#[test]
+fn a_profile_can_have_its_own_settings_and_saves() {
+    let h = Home::new("own");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let docs = prefix(&h, 489830).join("drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition");
+    fs::create_dir_all(docs.join("Saves")).unwrap();
+    let (save, ini) = (docs.join("Saves/1.ess"), docs.join("Skyrim.ini"));
+    fs::write(&save, "main").unwrap();
+    fs::write(&ini, "main").unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    fs::File::options().write(true).open(&save).unwrap().set_modified(old).unwrap();
+
+    h.ok(&["profiles", "skyrim", "new", "Hard"]);
+    h.ok(&["profiles", "skyrim", "own", "saves", "on"]);
+    h.ok(&["profiles", "skyrim", "own", "settings", "on"]);
+    assert_eq!((read(save.clone()), read(ini.clone())), ("main".into(), "main".into()));
+    fs::write(&save, "hard").unwrap();
+    fs::write(docs.join("Saves/2.ess"), "hard 2").unwrap();
+    fs::write(&ini, "hard").unwrap();
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert_eq!((read(save.clone()), read(ini.clone()), docs.join("Saves/2.ess").exists()), ("main".into(), "main".into(), false));
+    assert_eq!(fs::metadata(&save).unwrap().modified().unwrap(), old, "the date of the save changed");
+    h.ok(&["profiles", "skyrim", "use", "Hard"]);
+    assert_eq!((read(save.clone()), read(ini.clone()), docs.join("Saves/2.ess").exists()), ("hard".into(), "hard".into(), true));
+    // A new profile starts with the shared ones; deleting it changes nobody's.
+    h.ok(&["profiles", "skyrim", "new", "Third"]);
+    assert_eq!(read(save.clone()), "main");
+    h.ok(&["profiles", "skyrim", "delete", "Third"]);
+    h.ok(&["profiles", "skyrim", "use", "Hard"]);
+    assert_eq!(read(save.clone()), "hard");
+    h.ok(&["profiles", "skyrim", "own", "settings", "off"]);
+    assert_eq!((read(save.clone()), read(ini.clone())), ("hard".into(), "main".into()));
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!((read(save), read(ini), g.join(".lincast-profiles").exists()), ("main".into(), "main".into(), false));
+
+    // SMAPI mods keep their settings in their folders, also when they are off.
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let z = h.zip("Cool.zip", &[("Cool/manifest.json", r#"{"Name":"Cool","Version":"1"}"#)]);
+    h.ok(&["install", "stardew", z.to_str().unwrap()]);
+    let config = g.join("Mods/Cool/config.json");
+    fs::write(&config, "1").unwrap();
+    h.ok(&["profiles", "stardew", "new", "Two"]);
+    h.ok(&["profiles", "stardew", "own", "settings", "on"]);
+    fs::write(&config, "2").unwrap();
+    h.ok(&["disable", "stardew", "Cool"]);
+    h.ok(&["profiles", "stardew", "use", "Default"]);
+    assert_eq!(read(config.clone()), "1");
+    h.ok(&["profiles", "stardew", "use", "Two"]);
+    assert_eq!(read(g.join(".lincast-disabled/Mods/Cool/config.json")), "2");
+    h.ok(&["enable", "stardew", "Cool"]);
+    assert_eq!(read(config), "2");
+}

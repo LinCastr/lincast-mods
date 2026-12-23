@@ -3,13 +3,18 @@
 use super::browse_tab::{self, Pending};
 use super::{AppWindow, INSTALL_LOCK, State, log, refresh_mods, set_msg, set_progress};
 use crate::games::Game;
-use crate::{mods, profiles};
+use crate::sets::{self, What};
+use crate::{mods, profiles, records};
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 pub fn refresh(ui: &AppWindow, g: &Game) {
+    let own = records::load(g.steam.appid).own;
+    let state = |w| if !sets::known(g, w) { -1 } else { (own.of(w) != 0) as i32 };
+    ui.set_own_settings(state(What::Settings));
+    ui.set_own_saves(state(What::Saves));
     let mut names = profiles::names(g);
     ui.set_profile(names[0].clone().into());
     names.sort_by_key(|n| n.to_lowercase());
@@ -28,11 +33,17 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_new_profile(move || {
         let Some(ui) = weak.upgrade() else { return };
-        let text = tr!("The mods stay installed once; each profile keeps which ones are on. Their settings and your saves are the same in all of them.", "Os mods ficam instalados uma vez só; cada perfil guarda quais estão ligados. As configurações deles e os seus saves são os mesmos em todos.");
+        let text = tr!("The mods stay installed once; each profile keeps which ones are on. Their settings and your saves are the same in all of them, until you give a profile its own in this menu.", "Os mods ficam instalados uma vez só; cada perfil guarda quais estão ligados. As configurações deles e os seus saves são os mesmos em todos, até você dar ao perfil os dele neste menu.");
         browse_tab::confirm(&ui, &mut st.borrow_mut(), &tr!("New profile", "Perfil novo"), &text, &tr!("Create", "Criar"), Pending::NewProfile);
         ask_name(&ui, "");
         let options = [tr!("With the mods that are on", "Com os mods ligados agora"), tr!("Empty", "Vazio")];
         ui.set_confirm_options(ModelRc::new(VecModel::from(options.map(SharedString::from).to_vec())));
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_own_set(move |what, on| {
+        if let Some(ui) = weak.upgrade() {
+            ask_own(&ui, &mut st.borrow_mut(), if what == "saves" { What::Saves } else { What::Settings }, on);
+        }
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_rename_profile(move || {
@@ -49,6 +60,42 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let text = tr!("Its mods stay installed. The game goes to the profile {}.", "Os mods dele continuam instalados. O jogo passa para o perfil {}.", names[1]);
         browse_tab::confirm(&ui, &mut st, &tr!("Delete the profile {}?", "Apagar o perfil {}?", names[0]), &text, &tr!("Delete", "Apagar"), Pending::DeleteProfile(names[0].clone()));
     });
+}
+
+/// Asks before a profile gets or loses its own settings or saves.
+fn ask_own(ui: &AppWindow, state: &mut State, what: What, on: bool) {
+    let name = ui.get_profile();
+    let (title, text, button) = match (what, on) {
+        (What::Settings, true) => (
+            tr!("Settings only for {name}?", "Configurações só para {name}?"),
+            tr!("They start as a copy of the ones in use. Changes made in this profile stay in it.", "Elas começam como uma cópia das que estão em uso. O que mudar neste perfil fica só nele."),
+            tr!("Use its own", "Usar próprias"),
+        ),
+        (What::Saves, true) => (
+            tr!("Saves only for {name}?", "Saves só para {name}?"),
+            tr!("They start as a copy of the ones in use. Turn off the Steam Cloud for this game first (Properties › General in Steam), or it will mix the saves of the profiles.", "Eles começam como uma cópia dos que estão em uso. Antes, desligue a Steam Cloud deste jogo (Propriedades › Geral na Steam), senão ela mistura os saves dos perfis."),
+            tr!("Use its own", "Usar próprios"),
+        ),
+        (What::Settings, false) => (
+            tr!("Go back to the shared settings?", "Voltar às configurações compartilhadas?"),
+            tr!("The settings that only {name} has go to the trash.", "As configurações que só {name} tem vão para a Lixeira."),
+            tr!("Go back", "Voltar"),
+        ),
+        (What::Saves, false) => (
+            tr!("Go back to the shared saves?", "Voltar aos saves compartilhados?"),
+            tr!("The saves that only {name} has go to the trash.", "Os saves que só {name} tem vão para a Lixeira."),
+            tr!("Go back", "Voltar"),
+        ),
+    };
+    browse_tab::confirm(ui, state, &title, &text, &button, Pending::Own(what, on));
+}
+
+pub fn own(ui: &AppWindow, state: &State, what: What, on: bool) {
+    let Some(g) = state.game() else { return };
+    if let Err(e) = sets::set_own(g, what, on) {
+        set_msg(ui, format!("{e:#}"), true);
+    }
+    refresh_mods(ui, state);
 }
 
 pub fn ask_name(ui: &AppWindow, name: &str) {

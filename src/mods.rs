@@ -616,7 +616,7 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
     removed
 }
 
-fn trash(p: &Path) -> Result<()> {
+pub fn trash(p: &Path) -> Result<()> {
     trash::delete(p).with_context(|| tr!("sending {} to the trash", "mandando {} para a Lixeira", p.display()))
 }
 
@@ -765,6 +765,7 @@ pub fn restore(game: &Game) -> Result<Restored> {
     let _lock = records::lock(appid)?;
     let mut recs = records::load(appid);
     let dir = game.dir();
+    crate::sets::restore(game, &mut recs)?;
     let mods = recs.mods.len();
     recs.generated.retain(|f| is_safe(f) && dir.join(f).is_file());
     let result = (|| {

@@ -446,3 +446,9 @@ msgstr "Abrir o arquivo"
 
 msgid "Open the game once with the mods on: they create their settings when it starts."
 msgstr "Abra o jogo uma vez com os mods ligados: eles criam os ajustes quando ele começa."
+
+msgid "Settings of its own"
+msgstr "Configurações próprias"
+
+msgid "Saves of its own"
+msgstr "Saves próprios"

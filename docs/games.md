@@ -38,6 +38,8 @@ And these say where things go:
 | `prefix` | Put before a mod folder's name when the archive doesn't name it. |
 | `folders` | Mod folders whose name starts with the key go to another folder. |
 | `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion` or `starfield`. |
+| `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
+| `settings` | The game's settings files, in the same way. |
 | `dlls` | DLLs that Proton has to load from the game folder, when a mod brings them. |
 
 ```toml

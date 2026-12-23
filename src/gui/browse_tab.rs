@@ -33,6 +33,8 @@ pub enum Pending {
     NewProfile,
     RenameProfile(String),
     DeleteProfile(String),
+    /// Settings or saves of its own for the profile in use.
+    Own(crate::sets::What, bool),
     /// Remove a mod that other profiles use too.
     RemoveMod(String),
     RemoveSelected,
@@ -316,6 +318,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::NewProfile) => super::profile_menu::create(ui, state),
         Some(Pending::RenameProfile(name)) => super::profile_menu::rename(ui, state, &name),
         Some(Pending::DeleteProfile(name)) => super::profile_menu::delete(ui, state, name),
+        Some(Pending::Own(what, on)) => super::profile_menu::own(ui, state, what, on),
         Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
         Some(Pending::NewGroup(ids)) => super::labels_menu::create(ui, state, &ids),
         Some(Pending::RenameGroup(name)) => super::labels_menu::rename(ui, state, &name),

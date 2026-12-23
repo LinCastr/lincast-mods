@@ -194,7 +194,12 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
         }
         Ok(())
     } else {
-        fs::copy(from, to).map(|_| ())
+        fs::copy(from, to)?;
+        // Saves are listed by date.
+        if let (Ok(time), Ok(f)) = (fs::metadata(from).and_then(|m| m.modified()), fs::File::options().write(true).open(to)) {
+            let _ = f.set_modified(time);
+        }
+        Ok(())
     }
 }
 
