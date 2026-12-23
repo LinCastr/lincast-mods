@@ -118,9 +118,23 @@ Games that run through Proton need the loader DLL to be loaded from the game fol
 (`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). lincast-mods
 checks for it and sets it in the prefix (`user.reg`, backed up first) when you press **Fix**.
 
+What the app writes, keeps and undoes is in [docs/how-it-works.md](docs/how-it-works.md).
+
 ## Install
 
-No releases yet, so build it:
+Download the AppImage from the [releases page](https://github.com/LinCastr/lincast-mods/releases/latest),
+allow it to run and open it:
+
+```sh
+chmod +x lincast-mods-x86_64.AppImage
+./lincast-mods-x86_64.AppImage
+```
+
+The same page has the program alone (`lincast-mods-x86_64`). Both need glibc 2.35 or newer (Ubuntu
+22.04, Debian 12, Fedora 36, Arch) and update themselves.
+
+On Arch, [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) builds a package with `makepkg -si`. To build
+it yourself anywhere, with Rust and the headers of dbus and fontconfig:
 
 ```sh
 git clone https://github.com/LinCastr/lincast-mods
@@ -166,13 +180,12 @@ lincast-mods ts install <game> <package>
 
 `<game>` is the number shown in the lists (the Steam AppID) or part of the name.
 
-## Roadmap
-
-
 ## Credits
 
 [Amethyst Mod Manager](https://github.com/ChrisDKN/Amethyst-Mod-Manager) was a great
-reference for how the Nexus links and loaders behave on Linux.
+reference for how the Nexus links and loaders behave on Linux. Plugins are read and sorted by
+[libloot](https://github.com/loot/libloot) and libloadorder, with the lists of the
+[LOOT](https://loot.github.io) team.
 
 ## License
 

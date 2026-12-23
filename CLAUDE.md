@@ -107,6 +107,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/i18n.rs` | `tr!("English", "Português")` for Rust strings; Slint uses `@tr()` + `lang/pt_BR/.../lincast-mods.po`. |
 | `src/theme.rs` | Default dark palette or colors from wallust/pywal `colors.json`. |
 | `tests/cli.rs` | End-to-end CLI tests against a fake Steam library in a temporary HOME. |
+| `docs/how-it-works.md` | For users: what the app writes, keeps and undoes. Keep it true. |
+| `packaging/` | AppImage script, desktop entry, PKGBUILD. |
 | `docs/amethyst-research.md` | Research notes on Amethyst Mod Manager (how Nexus/loaders behave on Linux). |
 
 ## Rules learned the hard way
@@ -149,7 +151,7 @@ A fake Steam library (fake `HOME` with `.local/share/Steam/steamapps/...`) works
 CLI tests. In a cloud session there is no display and no Steam: limit yourself to
 `cargo build`, `cargo test`, `cargo clippy` and CLI runs against a fake library.
 
-## Status (2026-10-11)
+## Status (2026-12-23)
 
 Done: games/loader detection, install/enable/disable/remove with records, Nexus
 "Mod Manager Download" (nxm), notifications + bell, wallust theme, loader installer,
@@ -172,4 +174,11 @@ Next / open:
   the files page and the site's button comes back as nxm://.
 - Rewriting the first ~15 Portuguese commit messages needs a force push to the public
   repo: only with the user's explicit OK.
-- No GitHub releases yet (user's choice). Don't create one.
+- Releases: a tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which builds the AppImage and
+  the binary and publishes them with that version's notes from `CHANGELOG.md`. Bump `Cargo.toml`,
+  `Cargo.lock` and `packaging/aur/PKGBUILD` first. Only when the user asks.
+- Not tried on the real thing yet: Bethesda games (plugins, LOOT), a FOMOD archive from the Nexus,
+  collections, profile codes, Heroic and Bottles, protontricks.
+- Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md` says why) and Flatpak (the
+  sandbox hides the running games and other launchers' programs).
+- The AUR package has to be published by the user (`packaging/aur/PKGBUILD`).
