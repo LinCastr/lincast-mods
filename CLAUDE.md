@@ -76,6 +76,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/steam.rs`, `vdf.rs` | Steam libraries, appmanifests, Proton detection, launch options, library art. |
 | `src/games.rs` | `Loader` enum (SMAPI, MelonLoader, BepInEx), known games, loader detection. |
 | `src/defs.rs`, `assets/games.toml` | Games the app knows, plus the user's own `games/*.toml` (format: `docs/games.md`). |
+| `src/fomod.rs` | FOMOD installers: reads ModuleConfig.xml, keeps the rules of the groups, stages the chosen files; the normal install does the rest. |
 | `src/mods.rs` | Listing mods (SMAPI/Thunderstore manifests, DLLs), enable/disable, uninstall. |
 | `src/install.rs` | Archive extraction (zip native; 7z/bsdtar for others) and file placement per loader. |
 | `src/deploy.rs` | Every write to a game folder: undo log, letter case of existing folders. |
@@ -88,7 +89,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/deps.rs` | Missing dependencies (SMAPI manifests → smapi.io, Nexus requirements). |
 | `src/r2modman.rs` | Import an r2modman profile into the game folder. |
 | `src/gui/browse_tab.rs` | The Browse tab and the confirmation dialog. |
-| `src/gui/replace_prompt.rs` | "Replace files of other mods?" and "Restore to vanilla". |
+| `src/gui/replace_prompt.rs` | Installs that stop to ask (`Stop`), "Replace files of other mods?" and "Restore to vanilla". |
+| `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
@@ -134,7 +136,7 @@ Env vars read by `gui.rs` for headless screenshots (needs a display):
 `LINCAST_SNAPSHOT=out.png` (save window and quit), `LINCAST_GAME=<appid>`,
 `LINCAST_PAGE=1|2` (settings / add game), `LINCAST_MESSAGE="a|b|c"`, `LINCAST_PANEL=1`,
 `LINCAST_PROPS=<mod id>`, `LINCAST_DROP=<archive>` (as if dropped on the window),
-`LINCAST_RESTORE=1`, `LINCAST_ACCEPT=1` (answers the dialog), `LINCAST_SORT_DESC=1`, `LINCAST_SNAPSHOT_DELAY=<ms>`, `LINCAST_APP_ID`.
+`LINCAST_TAB=<n>` (tab of the game page), `LINCAST_RESTORE=1`, `LINCAST_ACCEPT=1` (answers the dialog), `LINCAST_SORT_DESC=1`, `LINCAST_SNAPSHOT_DELAY=<ms>`, `LINCAST_APP_ID`.
 A fake Steam library (fake `HOME` with `.local/share/Steam/steamapps/...`) works for
 CLI tests. In a cloud session there is no display and no Steam: limit yourself to
 `cargo build`, `cargo test`, `cargo clippy` and CLI runs against a fake library.

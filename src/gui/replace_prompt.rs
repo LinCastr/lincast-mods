@@ -2,26 +2,75 @@
 
 use super::{AppWindow, INSTALL_LOCK, State, browse_tab, game_items, install_package, select, set_msg, set_progress, unity_items};
 use crate::games::{self, Game};
-use crate::install::{self, Conflict};
+use crate::fomod::{Choices, Choose};
+use crate::install::{self, Conflict, How};
 use crate::records::NexusSource;
 use crate::{log, mods};
 use slint::{ComponentHandle, ModelRc, VecModel};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// An install waiting for the user's answer.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum Job {
-    Archive { path: PathBuf, name: Option<String>, nexus: Option<NexusSource> },
+    Archive {
+        path: PathBuf,
+        name: Option<String>,
+        nexus: Option<NexusSource>,
+        choices: Option<Choices>,
+    },
     /// Thunderstore package, as "Owner-Name-1.2.3".
     Package(String),
 }
 
-/// From an install thread: opens the dialog for the installs that stopped on a conflict.
-pub fn ask(weak: &slint::Weak<AppWindow>, game: &Game, found: Vec<(Job, Conflict)>) {
-    if found.is_empty() {
+impl Job {
+    pub fn archive(path: &Path) -> Job {
+        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Job::Archive { name: Some(n), .. } => n.clone(),
+            Job::Archive { path, .. } => install::clean_stem(path),
+            Job::Package(p) => p.clone(),
+        }
+    }
+
+    pub fn with_choices(mut self, c: Choices) -> Job {
+        if let Job::Archive { choices, .. } = &mut self {
+            *choices = Some(c);
+        }
+        self
+    }
+}
+
+/// An install that stopped to ask something. `Err`: it failed for real.
+pub enum Stop {
+    Conflict(Conflict),
+    Choose(Box<Choose>),
+}
+
+pub fn stop(e: anyhow::Error) -> anyhow::Result<Stop> {
+    match e.downcast::<Conflict>() {
+        Ok(c) => Ok(Stop::Conflict(c)),
+        Err(e) => e.downcast::<Choose>().map(|c| Stop::Choose(Box::new(c))),
+    }
+}
+
+/// From an install thread: opens the dialogs for the installs that stopped.
+pub fn ask(weak: &slint::Weak<AppWindow>, game: &Game, found: Vec<(Job, Stop)>) {
+    let (mut jobs, mut conflicts) = (Vec::new(), Vec::new());
+    for (job, stop) in found {
+        match stop {
+            Stop::Choose(c) => super::fomod_prompt::ask(weak, game, job, *c),
+            Stop::Conflict(c) => {
+                jobs.push(job);
+                conflicts.push(c);
+            }
+        }
+    }
+    if jobs.is_empty() {
         return;
     }
-    let (jobs, conflicts): (Vec<Job>, Vec<Conflict>) = found.into_iter().unzip();
     let files: Vec<(String, String)> = conflicts.into_iter().flat_map(|c| c.files).collect();
     let appid = game.steam.appid as i32;
     let (jobs, files) = (serde_json::to_string(&jobs).unwrap_or_default(), describe(&files));
@@ -52,16 +101,16 @@ pub fn on_prompt(ui: &AppWindow, state: &mut State, appid: i32, files: &str, job
     browse_tab::confirm(ui, state, &tr!("Replace files of other mods?", "Substituir arquivos de outros mods?"), &text, &tr!("Replace", "Substituir"), browse_tab::Pending::Replace(appid as u32, jobs));
 }
 
-/// "Replace": runs the waiting installs again, this time over the other mods' files.
-pub fn accept(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>) {
+/// Runs waiting installs again, now with the user's answers.
+pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: bool) {
     let Some(game) = state.games.iter().find(|g| g.steam.appid == appid).cloned() else { return };
     let mut archives = Vec::new();
     for j in jobs {
         match j {
-            Job::Archive { path, name, nexus } => archives.push((path, name, nexus)),
+            Job::Archive { path, name, nexus, choices } => archives.push((path, name, nexus, How { replace, choices })),
             Job::Package(p) => {
                 if let Ok(r) = crate::thunderstore::PackageRef::parse(&p) {
-                    install_package(ui, r, Some(game.clone()), Vec::new(), true);
+                    install_package(ui, r, Some(game.clone()), Vec::new(), replace);
                 }
             }
         }
@@ -73,10 +122,10 @@ pub fn accept(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let _lock = INSTALL_LOCK.lock();
-        for (path, name, nexus) in archives {
+        for (path, name, nexus, how) in archives {
             let label = name.clone().unwrap_or_else(|| install::clean_stem(&path));
             let mod_id = nexus.as_ref().map(|n| n.mod_id);
-            let (msg, err) = match install::install_archive(&game, &path, name, nexus, true) {
+            let (msg, err) = match install::install_archive(&game, &path, name.clone(), nexus.clone(), &how) {
                 Ok(rec) => {
                     if let Some(id) = mod_id {
                         // Downloaded by the app: the file is no longer needed.
@@ -88,7 +137,13 @@ pub fn accept(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>) {
                         None => (tr!("Installed: {}", "Instalado: {}", rec.name), false),
                     }
                 }
-                Err(e) => (format!("{label}: {e:#}"), true),
+                Err(e) => match stop(e) {
+                    Ok(s) => {
+                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices }, s)]);
+                        continue;
+                    }
+                    Err(e) => (format!("{label}: {e:#}"), true),
+                },
             };
             log::line(&msg);
             let appid = appid as i32;

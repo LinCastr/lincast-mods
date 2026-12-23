@@ -748,3 +748,26 @@ fn tree(dir: &std::path::Path) -> Vec<(PathBuf, String)> {
     out.sort();
     out
 }
+
+#[test]
+fn installers_ask_what_to_install() {
+    let h = Home::new("fomod");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let xml = r#"<config><moduleName>Sky</moduleName>
+      <requiredInstallFiles><file source="core.esp" destination="core.esp"/></requiredInstallFiles>
+      <installSteps><installStep name="S"><optionalFileGroups><group name="Size" type="SelectExactlyOne"><plugins order="Explicit">
+        <plugin name="Small"><files><folder source="small" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        <plugin name="Big"><files><folder source="big" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+      </plugins></group></optionalFileGroups></installStep></installSteps></config>"#;
+    let z = h.zip("Sky.zip", &[("Sky/FOMOD/moduleconfig.xml", xml), ("Sky/core.esp", "c"), ("Sky/small/sky.dds", "small"), ("Sky/big/sky.dds", "big")]);
+    let file = z.to_str().unwrap();
+    let text = h.ok(&["install", "skyrim", file]);
+    assert!(text.contains("Size=Small"), "{text}");
+    assert_eq!(read(game.join("Data/Textures/sky.dds")), "small");
+    h.ok(&["install", "--option", "size=big", "skyrim", file]);
+    assert_eq!(read(game.join("Data/Textures/sky.dds")), "big");
+    assert!(game.join("Data/core.esp").is_file() && !game.join("Data/FOMOD").exists());
+    assert!(!h.run(&["install", "--option", "size=huge", "skyrim", file]).0);
+    h.ok(&["remove", "skyrim", "Sky"]);
+    assert!(!game.join("Data/core.esp").exists() && !game.join("Data/Textures").exists());
+}

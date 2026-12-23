@@ -291,7 +291,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
                 start_install(ui, state, pkg, game);
             }
         }
-        Some(Pending::Replace(appid, jobs)) => super::replace_prompt::accept(ui, state, appid, jobs),
+        Some(Pending::Replace(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, true),
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         None => {}
     }

@@ -7,6 +7,7 @@ mod defs;
 mod deploy;
 mod deps;
 mod desktop;
+mod fomod;
 mod games;
 mod gui;
 mod install;
@@ -34,9 +35,11 @@ const USAGE: &str = "usage:
 
 Mods
   mods <game>                     list a game's mods
-  install [--replace] <game> <file.zip|.7z|.rar>...
+  install [--replace] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
                                   --replace: go ahead when it replaces another mod's files
                                   (they come back when this mod is removed)
+                                  --option: answer a mod's installer (FOMOD); the options
+                                  you don't name are the ones it suggests
   enable|disable <game> <mod>
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
@@ -119,11 +122,35 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{on}  {}{ver}{by}   ({})", m.name, m.id);
             }
         }
-        ("install", ["--replace", q, files @ ..] | [q, files @ ..]) if !files.is_empty() => {
-            let replace = rest[0] == "--replace";
+        ("install", [_, _, ..]) => {
+            let mut how = install::How::default();
+            let mut options = Vec::new();
+            let mut args = rest.as_slice();
+            loop {
+                match args {
+                    ["--replace", more @ ..] => (how.replace, args) = (true, more),
+                    ["--option", o, more @ ..] => {
+                        let (g, o) = o.split_once('=').context("--option <group>=<option>")?;
+                        options.push((g.trim().to_string(), o.trim().to_string()));
+                        args = more;
+                    }
+                    _ => break,
+                }
+            }
+            let [q, files @ ..] = args else { bail!("{USAGE}") };
+            if files.is_empty() {
+                bail!("{USAGE}");
+            }
             let g = game(q)?;
             for f in files {
-                let rec = match install::install_archive(&g, Path::new(f), None, None, replace) {
+                let install = |how: &install::How| install::install_archive(&g, Path::new(f), None, None, how);
+                let mut result = install(&how);
+                if let Some(c) = result.as_ref().err().and_then(|e| e.downcast_ref::<fomod::Choose>()) {
+                    let choices = c.module.choose(&options, &|f| install::has_file(&g, f))?;
+                    println!("{}", tr!("Options: {}", "Opções: {}", c.module.describe(&choices).join(", ")));
+                    result = install(&install::How { choices: Some(choices), ..how.clone() });
+                }
+                let rec = match result {
                     Err(e) if e.is::<install::Conflict>() => bail!("{f}: {e:#}\n{}", tr!("Nothing was installed. To replace them, use `install --replace`; they come back when this mod is removed.", "Nada foi instalado. Para substituir, use `install --replace`; eles voltam quando este mod for removido.")),
                     r => r.with_context(|| format!("installing {f}"))?,
                 };

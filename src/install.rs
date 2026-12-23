@@ -2,6 +2,7 @@
 
 use crate::deploy::{DISABLED, Deploy, Names, exists};
 use crate::defs::GameDef;
+use crate::fomod::{self, Choices};
 use crate::games::{Game, Loader};
 use crate::records::{self, NexusSource, Record, TsSource};
 use anyhow::{Context, Result, bail};
@@ -112,6 +113,27 @@ pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
             out.push(e.path());
         }
     }
+}
+
+/// The user's answers for an install that can stop to ask.
+#[derive(Debug, Clone, Default)]
+pub struct How {
+    /// Go ahead when it replaces files of other mods.
+    pub replace: bool,
+    /// Options of the mod's installer (FOMOD).
+    pub choices: Option<Choices>,
+}
+
+impl How {
+    pub fn replace(replace: bool) -> How {
+        How { replace, choices: None }
+    }
+}
+
+/// Is this file (relative to the mods folder) in the game? For the conditions of installers.
+pub fn has_file(game: &Game, rel: &str) -> bool {
+    let dir = game.mods_dir();
+    exists(&dir.join(Names::new(&dir).fit(Path::new(rel))))
 }
 
 /// The install would replace files that belong to other mods. Nothing was written.
@@ -509,6 +531,26 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
     Ok(plan)
 }
 
+/// What an installer (FOMOD) laid out is already where the game wants it: relative to the mods
+/// folder, or to the game folder when it names one of its folders.
+fn plan_staged(def: &GameDef, root: &Path) -> Result<Plan> {
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    let from_root = files.iter().filter_map(|f| f.strip_prefix(root).ok()).any(|r| {
+        let first = r.components().next().map(|c| c.as_os_str().to_os_string()).unwrap_or_default();
+        r.components().count() > 1 && def.roots.iter().any(|x| first.eq_ignore_ascii_case(x))
+    });
+    let base = if from_root { Path::new("") } else { Path::new(&def.mods) };
+    let mut plan = Plan::default();
+    for f in &files {
+        plan.files.push((f.clone(), base.join(f.strip_prefix(root)?)));
+    }
+    if plan.files.is_empty() {
+        bail!("{}", tr!("with these options there is nothing to install", "com estas opções não há nada para instalar"));
+    }
+    Ok(plan)
+}
+
 /// Which loader the archive's DLLs were built for. A .NET DLL keeps the names of the
 /// assemblies it uses in plain text, so searching for the names is enough: a
 /// MelonLoader mod mentions "MelonLoader", a BepInEx one "BepInEx". Ambiguous = None.
@@ -547,15 +589,16 @@ pub fn clean_stem(archive: &Path) -> String {
 
 /// Installs and records. `name` and `nexus` come from a Nexus download; for a local
 /// archive the name comes from the file itself. Without `replace`, an install that would
-/// write over another mod's files stops with a `Conflict`.
+/// write over another mod's files stops with a `Conflict`; an installer whose options nobody
+/// chose stops with a `fomod::Choose`.
 pub fn install_archive(
     game: &Game,
     archive: &Path,
     name: Option<String>,
     nexus: Option<NexusSource>,
-    replace: bool,
+    how: &How,
 ) -> Result<Record> {
-    install_from(game, archive, name, nexus, None, replace)
+    install_from(game, archive, name, nexus, None, how)
 }
 
 fn install_from(
@@ -564,7 +607,7 @@ fn install_from(
     name: Option<String>,
     nexus: Option<NexusSource>,
     thunderstore: Option<TsSource>,
-    replace: bool,
+    how: &How,
 ) -> Result<Record> {
     let tmp = TempDir::new()?;
     extract(archive, &tmp.0)?;
@@ -595,7 +638,24 @@ fn install_from(
             _ => (pkg_name.clone(), None),
         };
         drop(tmp);
-        return install_thunderstore(game, archive, &folder, &name.unwrap_or_else(|| pkg_name.replace('_', " ")), source, replace);
+        return install_thunderstore(game, archive, &folder, &name.unwrap_or_else(|| pkg_name.replace('_', " ")), source, how.replace);
+    }
+    let mut tmp = tmp;
+    let mut staged = false;
+    if game.loader != Loader::Smapi
+        && let Some((base, module)) = fomod::find(&tmp.0)
+    {
+        let module = module?;
+        let has = |f: &str| has_file(game, f);
+        let choices = match &how.choices {
+            Some(c) => c.clone(),
+            None if module.steps.is_empty() => Choices::new(),
+            None => return Err(fomod::Choose { module, _files: tmp, base }.into()),
+        };
+        let stage = TempDir::new()?;
+        module.stage(&choices, &base, &stage.0, &has)?;
+        tmp = stage;
+        staged = true;
     }
     let warning = dll_loader(&tmp.0).filter(|l| *l != game.loader && game.loader != Loader::Files).map(|l| {
         tr!(
@@ -609,6 +669,7 @@ fn install_from(
     let plan = match game.loader {
         Loader::Smapi => plan_smapi(game, &tmp.0, &stem),
         Loader::MelonLoader | Loader::BepInEx => plan_unity(game, &tmp.0, &stem),
+        Loader::Files if staged => plan_staged(game.def.context("game definition")?, &tmp.0),
         Loader::Files => plan_files(game.def.context("game definition")?, &tmp.0, &stem),
     }?;
     let rec = Record {
@@ -622,7 +683,7 @@ fn install_from(
         off: None,
         warning,
     };
-    place(game, plan, rec, replace)
+    place(game, plan, rec, how.replace)
 }
 
 /// Thunderstore package into a BepInEx game, in r2modman's layout: the package goes to
@@ -633,7 +694,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
     if game.loader != Loader::BepInEx {
         // MelonLoader packages use the game's own folders (Mods/, UserLibs/): the
         // normal install already places them.
-        return install_from(game, archive, Some(name.to_string()), None, source, replace);
+        return install_from(game, archive, Some(name.to_string()), None, source, &How::replace(replace));
     }
     if !is_plain_name(folder) {
         bail!("{}", tr!("invalid package name: {folder}", "nome de pacote inválido: {folder}"));

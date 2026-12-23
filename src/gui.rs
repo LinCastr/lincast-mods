@@ -11,6 +11,7 @@ use std::rc::Rc;
 slint::include_modules!();
 
 mod browse_tab;
+mod fomod_prompt;
 mod replace_prompt;
 
 struct State {
@@ -684,7 +685,7 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
             Err(e) => return finish(&weak, tr!("Download failed: {e:#}", "Download falhou: {e:#}"), true),
         };
         let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Installing…", "Instalando…")));
-        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), false) {
+        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &install::How::default()) {
             Ok(rec) => {
                 let _ = std::fs::remove_file(&dl.path);
                 // Other games: the Nexus lists the mod's requirements. SMAPI mods are
@@ -695,16 +696,22 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
                     None => finish(&weak, tr!("Installed: {}", "Instalado: {}", rec.name), false),
                 }
             }
-            Err(e) if e.is::<install::Conflict>() => {
-                let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name.clone()), nexus: Some(dl.source) };
-                notify(&dl.mod_name, &tr!("It replaces files of other mods: choose in the window.", "Ele substitui arquivos de outros mods: escolha na janela."), false);
-                replace_prompt::ask(&weak, &game, e.downcast().map(|c| (job, c)).into_iter().collect());
-            }
-            Err(e) => finish(
-                &weak,
-                tr!("{}: {e:#} (the file was kept in {})", "{}: {e:#} (o arquivo ficou em {})", dl.mod_name, dl.path.display()),
-                true,
-            ),
+            Err(e) => match replace_prompt::stop(e) {
+                Ok(stop) => {
+                    let what = match &stop {
+                        replace_prompt::Stop::Conflict(_) => tr!("It replaces files of other mods: choose in the window.", "Ele substitui arquivos de outros mods: escolha na janela."),
+                        replace_prompt::Stop::Choose(_) => tr!("It asks what to install: choose in the window.", "Ele pergunta o que instalar: escolha na janela."),
+                    };
+                    notify(&dl.mod_name, &what, false);
+                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None };
+                    replace_prompt::ask(&weak, &game, vec![(job, stop)]);
+                }
+                Err(e) => finish(
+                    &weak,
+                    tr!("{}: {e:#} (the file was kept in {})", "{}: {e:#} (o arquivo ficou em {})", dl.mod_name, dl.path.display()),
+                    true,
+                ),
+            },
         }
     });
 }
@@ -781,7 +788,7 @@ fn install_package(ui: &AppWindow, r: crate::thunderstore::PackageRef, known: Op
                 }
                 None => finish(&weak, appid, tr!("Nothing to install: only loader packs.", "Nada para instalar: só pacotes do loader."), false),
             },
-            Err(e) => match e.downcast::<install::Conflict>() {
+            Err(e) => match replace_prompt::stop(e) {
                 Ok(c) => replace_prompt::ask(&weak, game, vec![(replace_prompt::Job::Package(r.versioned()), c)]),
                 Err(e) => finish(&weak, appid, tr!("{}: {e:#}", "{}: {e:#}", r.full_name()), true),
             },
@@ -946,6 +953,9 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     if std::env::var("LINCAST_RESTORE").as_deref() == Ok("1") {
         ui.invoke_restore_game();
     }
+    if let Some(tab) = std::env::var("LINCAST_TAB").ok().and_then(|t| t.parse().ok()) {
+        ui.set_game_tab(tab);
+    }
     if std::env::var("LINCAST_ACCEPT").as_deref() == Ok("1") {
         let weak = ui.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
@@ -1035,14 +1045,14 @@ fn install_files(ui: &AppWindow, state: &State, files: Vec<PathBuf>) {
         let (mut results, mut conflicts) = (Vec::new(), Vec::new());
         for f in &ok {
             let name = install::clean_stem(f);
-            results.push(match install::install_archive(&game, f, None, None, false) {
+            results.push(match install::install_archive(&game, f, None, None, &install::How::default()) {
                 Ok(rec) => match rec.warning {
                     Some(w) => (tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                     None => (tr!("Installed: {}", "Instalado: {}", rec.name), false),
                 },
-                Err(e) => match e.downcast::<install::Conflict>() {
+                Err(e) => match replace_prompt::stop(e) {
                     Ok(c) => {
-                        conflicts.push((replace_prompt::Job::Archive { path: f.clone(), name: None, nexus: None }, c));
+                        conflicts.push((replace_prompt::Job::archive(f), c));
                         continue;
                     }
                     Err(e) => (format!("{name}: {e:#}"), true),
@@ -1401,13 +1411,13 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 let mut errors = Vec::new();
                 for f in &files {
                     let name = install::clean_stem(f);
-                    match install::install_archive(&game, f, None, None, false) {
+                    match install::install_archive(&game, f, None, None, &install::How::default()) {
                         Ok(rec) => match rec.warning {
                             Some(w) => errors.push(tr!("{name} installed, but {w}", "{name} instalado, mas {w}")),
                             None => ok.push(name),
                         },
-                        Err(e) => match e.downcast::<install::Conflict>() {
-                            Ok(c) => conflicts.push((replace_prompt::Job::Archive { path: f.clone(), name: None, nexus: None }, c)),
+                        Err(e) => match replace_prompt::stop(e) {
+                            Ok(c) => conflicts.push((replace_prompt::Job::archive(f), c)),
                             Err(e) => errors.push(format!("{name}: {e:#}")),
                         },
                     }
@@ -1708,6 +1718,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             }
         });
     }
+    fomod_prompt::connect(&ui, &state);
     {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_prefer_mod(move |name, over| {

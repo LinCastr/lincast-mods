@@ -2744,6 +2744,7 @@ dependencies = [
  "notify-rust",
  "png 0.17.16",
  "rfd",
+ "roxmltree",
  "serde",
  "serde_json",
  "slint",

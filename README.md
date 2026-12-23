@@ -40,6 +40,7 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 **Mods**
 - Install from `.zip`, `.7z` or `.rar` with the **Add mod** button or by **dragging files**
   onto the window.
+- **FOMOD installers**: mods that ask what to install open their own steps, with pictures.
 - Turn mods on and off without deleting them; remove sends everything the mod installed to
   the trash, keeping shared libraries other mods still use.
 - Thunderstore packages go in r2modman's folder layout; a package zip downloaded by hand
@@ -128,7 +129,7 @@ copying launch options.
 lincast-mods                      open the window
 lincast-mods games                list games with a mod loader
 lincast-mods mods <game>          list a game's mods
-lincast-mods install [--replace] <game> <file>...
+lincast-mods install [--replace] [--option <group>=<option>]... <game> <file>...
 lincast-mods enable|disable|remove <game> <mod>
 lincast-mods restore <game>       send everything the app installed to the trash
 lincast-mods conflicts <game>     files that more than one mod has, and whose is in use
