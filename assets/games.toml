@@ -307,3 +307,13 @@ nexus = "monsterhunterworld"
 roots = ["nativePC"]
 beside = { "dinput8.dll" = "" }
 dlls = ["dinput8.dll"]
+
+[[game]]
+name = "RimWorld"
+steam = [294100]
+loader = "files"
+nexus = "rimworld"
+mods = "Mods"
+marker = "About"
+saves = ["~/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/Saves"]
+settings = ["~/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/Config"]

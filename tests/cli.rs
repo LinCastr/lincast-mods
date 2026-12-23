@@ -1481,3 +1481,14 @@ fn an_archive_with_several_versions_asks() {
     assert_eq!(read(g.join(file)), "short");
     assert!(!g.join("modinfo.ini").exists());
 }
+
+#[test]
+fn rimworld_mods_are_folders() {
+    let h = Home::new("rimworld");
+    let g = h.game(294100, "RimWorld", &["RimWorldLinux", "Mods/Place mods here.txt"]);
+    let z = h.zip("Cool-12-1-0.zip", &[("CoolMod/About/About.xml", "<a/>"), ("CoolMod/1.6/Assemblies/a.dll", "x")]);
+    h.ok(&["install", "294100", z.to_str().unwrap()]);
+    let z = h.zip("Flat Mod.zip", &[("About/About.xml", "<a/>"), ("Defs/a.xml", "x")]);
+    h.ok(&["install", "294100", z.to_str().unwrap()]);
+    assert!(g.join("Mods/CoolMod/1.6/Assemblies/a.dll").is_file() && g.join("Mods/FlatMod/Defs/a.xml").is_file());
+}

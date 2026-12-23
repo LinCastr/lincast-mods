@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- RimWorld (the game's own Mods menu turns them on).
 - Resident Evil 2, 3, 4, 7, Village and Requiem, Monster Hunter Rise, Wilds and World, Devil May
   Cry 5, Dragon's Dogma 2 and Street Fighter 6. An archive with several versions of a mod asks which.
 - Elden Ring, with Elden Mod Loader or ModEngine 2.
