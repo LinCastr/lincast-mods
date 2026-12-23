@@ -1,4 +1,5 @@
-//! Installs the mod loader (MelonLoader or BepInEx) in Unity games running through Proton.
+//! Installs the mod loader in Unity games: MelonLoader or BepInEx in the ones that run through
+//! Proton, BepInEx in the ones made for Linux.
 
 use crate::deploy::{Deploy, Names, exists};
 use crate::games::{Loader, detect_loader};
@@ -8,12 +9,55 @@ use anyhow::{Context, Result, anyhow, bail};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Windows Unity game (runs through Proton). `il2cpp` = compiled to C++ (GameAssembly.dll);
-/// otherwise Mono. This decides which BepInEx fits.
+/// `il2cpp` = compiled to C++ (GameAssembly.dll); otherwise Mono. This decides which BepInEx
+/// fits. `native`: made for Linux.
 #[derive(Debug, Clone)]
 pub struct UnityGame {
     pub steam: SteamGame,
     pub il2cpp: bool,
+    pub native: bool,
+}
+
+/// A 64-bit Unity game made for Linux: IL2CPP or not, and its program.
+pub fn linux_unity(dir: &Path) -> Option<(bool, String)> {
+    let elf64 = |p: &Path| {
+        let mut b = [0; 5];
+        fs::File::open(p).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b)).is_ok() && b == *b"\x7fELF\x02"
+    };
+    fs::read_dir(dir).ok()?.flatten().find_map(|e| {
+        let name = e.file_name().to_string_lossy().to_string();
+        let game = name.strip_suffix("_Data")?;
+        let il2cpp = e.path().join("il2cpp_data").is_dir();
+        if !il2cpp && !e.path().join("Managed").is_dir() {
+            return None;
+        }
+        [format!("{game}.x86_64"), game.to_string()].into_iter().find(|p| elf64(&dir.join(p))).map(|p| (il2cpp, p))
+    })
+}
+
+/// How the loader for this game is chosen.
+pub fn unity(g: &SteamGame) -> Option<UnityGame> {
+    let of = |il2cpp, native| UnityGame { steam: g.clone(), il2cpp, native };
+    if let Some((il2cpp, _)) = linux_unity(&g.dir) {
+        return Some(of(il2cpp, true));
+    }
+    unity_kind(&g.dir).map(|il2cpp| of(il2cpp, false))
+}
+
+/// The script that starts a Linux game with BepInEx.
+fn script(dir: &Path) -> Option<String> {
+    let names = fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string());
+    names.filter(|n| n.starts_with("run_bepinex") && n.ends_with(".sh")).min()
+}
+
+/// The launch option a Linux game needs, when it is missing: nothing else loads BepInEx there.
+pub fn missing_option(g: &crate::games::Game) -> Option<(&'static str, String)> {
+    if g.loader != Loader::BepInEx || g.steam.other.is_some() || linux_unity(g.dir()).is_none() {
+        return None;
+    }
+    let script = script(g.dir())?;
+    let set = steam::launch_options(g.steam.appid).iter().any(|o| o.contains(&script));
+    (!set).then(|| ("BepInEx", format!("./{script} %command%")))
 }
 
 pub fn unity_kind(dir: &Path) -> Option<bool> {
@@ -48,7 +92,8 @@ pub fn unity_games_without_loader() -> Vec<UnityGame> {
     crate::games::installed()
         .into_iter()
         .filter(|g| crate::games::detect_loader(&g.dir).is_none())
-        .filter_map(|g| unity_kind(&g.dir).map(|il2cpp| UnityGame { steam: g, il2cpp }))
+        .filter(|g| crate::defs::find(g).is_none_or(|d| matches!(d.loader, Loader::BepInEx | Loader::MelonLoader)))
+        .filter_map(|g| unity(&g))
         .collect()
 }
 
@@ -92,14 +137,15 @@ fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> R
 
 /// Newest BepInEx 6 "bleeding edge" build (the page lists newest first). Recent
 /// IL2CPP games need it; the pre.2 on GitHub is old.
-fn bepinex_be(il2cpp: bool) -> Result<Asset> {
+fn bepinex_be(il2cpp: bool, native: bool) -> Result<Asset> {
     let kind = if il2cpp { "IL2CPP" } else { "Mono" };
     let html = agent()
         .get("https://builds.bepinex.dev/projects/bepinex_be")
         .call()
         .context(tr!("couldn't reach builds.bepinex.dev", "falha ao consultar builds.bepinex.dev"))?
         .into_string()?;
-    let needle = format!("BepInEx-Unity.{kind}-win-x64-");
+    let system = if native { "linux" } else { "win" };
+    let needle = format!("BepInEx-Unity.{kind}-{system}-x64-");
     let href = html
         .split("href=\"")
         .skip(1)
@@ -110,13 +156,16 @@ fn bepinex_be(il2cpp: bool) -> Result<Asset> {
     Ok(Asset { name, url: format!("https://builds.bepinex.dev{href}"), sha256: None })
 }
 
-fn pick_download(loader: Loader, il2cpp: bool) -> Result<Asset> {
+fn pick_download(loader: Loader, il2cpp: bool, native: bool) -> Result<Asset> {
     match loader {
+        Loader::MelonLoader if native => bail!("{}", tr!("in games made for Linux the app only installs BepInEx", "em jogos feitos para Linux o app só instala o BepInEx")),
+        Loader::BepInEx if native && !il2cpp => github_asset("BepInEx/BepInEx", None, |n| n.starts_with("BepInEx_linux_x64_") && n.ends_with(".zip")),
+        Loader::BepInEx if native => bepinex_be(true, true),
         Loader::MelonLoader => github_asset("LavaGang/MelonLoader", None, |n| n == "MelonLoader.x64.zip"),
         Loader::BepInEx if !il2cpp => {
             github_asset("BepInEx/BepInEx", None, |n| n.starts_with("BepInEx_win_x64_") && n.ends_with(".zip"))
         }
-        Loader::BepInEx => bepinex_be(true).or_else(|_| {
+        Loader::BepInEx => bepinex_be(true, false).or_else(|_| {
             github_asset("BepInEx/BepInEx", Some("v6.0.0-pre.2"), |n| {
                 n == "BepInEx-Unity.IL2CPP-win-x64-6.0.0-pre.2.zip"
             })
@@ -135,8 +184,8 @@ fn cache_dir() -> PathBuf {
 
 /// Downloads (or reuses from the cache) the loader and puts it in the game folder.
 /// Returns the name of the installed archive (with the version).
-pub fn install(game: &SteamGame, loader: Loader, il2cpp: bool, mut progress: impl FnMut(u64, u64)) -> Result<String> {
-    let Asset { name, url, sha256 } = pick_download(loader, il2cpp)?;
+pub fn install(unity: &UnityGame, loader: Loader, mut progress: impl FnMut(u64, u64)) -> Result<String> {
+    let Asset { name, url, sha256 } = pick_download(loader, unity.il2cpp, unity.native)?;
     let dest_dir = cache_dir();
     let file = dest_dir.join(&name);
     if !file.is_file() {
@@ -145,8 +194,24 @@ pub fn install(game: &SteamGame, loader: Loader, il2cpp: bool, mut progress: imp
     }
     let tmp = crate::install::TempDir::new()?;
     crate::install::extract(&file, &tmp.0).with_context(|| tr!("extracting {name}", "extraindo {name}"))?;
-    place(game, loader, &tmp.0, &name)?;
+    if unity.native {
+        ready_script(&unity.steam.dir, &tmp.0)?;
+    }
+    place(&unity.steam, loader, &tmp.0, &name)?;
     Ok(name)
+}
+
+/// Tells the script which program is the game, and lets it run.
+fn ready_script(game: &Path, src: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let (Some((_, program)), Some(name)) = (linux_unity(game), script(src)) else {
+        bail!("{}", tr!("this BepInEx has no start script for Linux", "este BepInEx não tem o script de início para Linux"));
+    };
+    let at = src.join(name);
+    let quoted: String = program.chars().flat_map(|c| "\"\\$`".contains(c).then_some('\\').into_iter().chain([c])).collect();
+    let text = fs::read_to_string(&at)?.replacen("executable_name=\"\"", &format!("executable_name=\"{quoted}\""), 1);
+    fs::write(&at, text)?;
+    Ok(fs::set_permissions(&at, fs::Permissions::from_mode(0o755))?)
 }
 
 /// Folders a loader brings or creates on the first run.
@@ -232,6 +297,25 @@ mod tests {
         assert_eq!(recs.originals.len(), 1);
         assert_eq!(recs.originals["Winhttp.dll"], kept);
         assert!(recs.loader.unwrap().dirs.contains(&"BepInEx".to_string()));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn linux_games_get_a_script_that_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("lincast-linux-{}", std::process::id()));
+        let (game, src) = (base.join("game"), base.join("src"));
+        fs::create_dir_all(game.join("A $Game_Data/Managed")).unwrap();
+        fs::create_dir_all(&src).unwrap();
+        assert!(linux_unity(&game).is_none());
+        fs::write(game.join("A $Game.x86_64"), b"\x7fELF\x02").unwrap();
+        assert_eq!(linux_unity(&game), Some((false, "A $Game.x86_64".into())));
+        assert!(ready_script(&game, &src).is_err());
+        fs::write(src.join("run_bepinex.sh"), "#!/bin/sh\nexecutable_name=\"\"\necho \"$executable_name\"\n").unwrap();
+        ready_script(&game, &src).unwrap();
+        let out = std::process::Command::new(src.join("run_bepinex.sh")).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "A $Game.x86_64\n");
+        assert_eq!(fs::metadata(src.join("run_bepinex.sh")).unwrap().permissions().mode() & 0o777, 0o755);
         fs::remove_dir_all(base).unwrap();
     }
 

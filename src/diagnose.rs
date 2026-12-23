@@ -51,7 +51,7 @@ pub fn report(game: Option<&Game>) -> String {
         let from = g.steam.other.as_ref().map_or("Steam", |o| o.name);
         let _ = writeln!(t, "\nGame: {} ({}, {from}{})", g.steam.name, g.steam.appid, if g.steam.uses_proton() { ", Proton" } else { "" });
         let _ = writeln!(t, "Loader: {loader}; installed by the app: {}", recs.loader.as_ref().map_or("no", |l| l.name.as_str()));
-        if let Some((name, option)) = crate::bethesda::missing_option(g) {
+        if let Some((name, option)) = crate::bethesda::missing_option(g).or_else(|| crate::loaders::missing_option(g)) {
             let _ = writeln!(t, "Launch option missing for {name}: {option}");
         }
         let list = mods::list(g);

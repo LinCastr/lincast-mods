@@ -371,7 +371,7 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("No Unity game without a loader.", "Nenhum jogo Unity sem loader."));
             }
             for u in list {
-                println!("{:>10}  {}  [{}]", u.steam.appid, u.steam.name, if u.il2cpp { "IL2CPP" } else { "Mono" });
+                println!("{:>10}  {}  [{}{}]", u.steam.appid, u.steam.name, if u.il2cpp { "IL2CPP" } else { "Mono" }, if u.native { ", Linux" } else { "" });
             }
         }
         ("loader", [q, which]) => {
@@ -380,16 +380,17 @@ fn run(args: &[String]) -> Result<()> {
                 .into_iter()
                 .find(|g| g.appid.to_string() == q || g.name.to_lowercase().contains(&q))
                 .with_context(|| format!("game not found: {q}"))?;
-            let il2cpp = loaders::unity_kind(&g.dir).context("not a Windows Unity game")?;
+            let unity = loaders::unity(&g).context("not a Unity game")?;
             let loader = match which.to_lowercase().as_str() {
                 "melonloader" => games::Loader::MelonLoader,
                 "bepinex" => games::Loader::BepInEx,
                 _ => bail!("loader: melonloader or bepinex"),
             };
-            let file = loaders::install(&g, loader, il2cpp, |_, _| {})?;
+            let file = loaders::install(&unity, loader, |_, _| {})?;
             println!("{file} installed in {}", g.dir.display());
             // The first run creates the prefix: until then, `fix` has nothing to change.
             if let Some(g) = games::find(&g.appid.to_string())
+                && !unity.native
                 && let Err(e) = proton::fix(&g)
             {
                 println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lincast-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lincast-mods fix`."));

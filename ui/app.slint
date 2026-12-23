@@ -59,6 +59,8 @@ export struct PickItem {
 export struct UnityItem {
     appid: int,
     unreal: bool,
+    /// Made for Linux: only BepInEx.
+    linux: bool,
     name: string,
     kind: string,
     icon: image,
@@ -1543,7 +1545,7 @@ component AddGamePage inherits VerticalLayout {
                                 clicked => { root.install(g.appid, "unreal"); }
                             }
                         }
-                        if !g.unreal: VerticalLayout {
+                        if !g.unreal && !g.linux: VerticalLayout {
                             alignment: center;
                             Button {
                                 text: "MelonLoader";

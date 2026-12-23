@@ -99,7 +99,7 @@ fn status_of(g: &Game) -> (String, bool, String, bool) {
     if let Some(name) = crate::bethesda::not_started(g) {
         return (tr!("The game starts without {name}: the mods that need it won't work.", "O jogo abre sem o {name}: os mods que precisam dele não vão funcionar."), true, String::new(), true);
     }
-    if let Some((name, opt)) = crate::bethesda::missing_option(g) {
+    if let Some((name, opt)) = crate::bethesda::missing_option(g).or_else(|| loaders::missing_option(g)) {
         return (tr!("The game starts without {name}: it needs a launch option on Steam.", "O jogo abre sem o {name}: falta uma opção de inicialização na Steam."), true, opt, false);
     }
     let from = match &g.steam.other {
@@ -1154,13 +1154,15 @@ fn unity_items() -> Vec<UnityItem> {
         .map(|u| UnityItem {
             appid: u.steam.appid as i32,
             unreal: false,
+            linux: u.native,
             name: u.steam.name.clone().into(),
-            kind: format!("Unity · {}{}", if u.il2cpp { "IL2CPP" } else { "Mono" }, u.steam.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default()).into(),
+            kind: format!("Unity · {}{}{}", if u.il2cpp { "IL2CPP" } else { "Mono" }, if u.native { " · Linux" } else { "" }, u.steam.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default()).into(),
             icon: load_image(steam::icon(u.steam.appid)),
         })
         .chain(loaders::unknown_unreal_games().into_iter().map(|g| UnityItem {
             appid: g.appid as i32,
             unreal: true,
+            linux: false,
             kind: format!("Unreal Engine{}", g.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default()).into(),
             icon: load_image(steam::icon(g.appid)),
             name: g.name.into(),
@@ -1196,8 +1198,8 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         .map(|g| g.steam.clone())
         .or_else(|| games::installed().into_iter().find(|g| g.appid as i32 == appid));
     let Some(game) = game else { return };
-    let Some(il2cpp) = loaders::unity_kind(&game.dir) else {
-        return set_msg(ui, tr!("This doesn't look like a Windows Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity de Windows: o loader não serve para ele."), true);
+    let Some(unity) = loaders::unity(&game) else {
+        return set_msg(ui, tr!("This doesn't look like a Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity: o loader não serve para ele."), true);
     };
     ui.set_installing(appid);
     set_progress(ui, tr!("Downloading {}…", "Baixando o {}…", loader.label()));
@@ -1206,7 +1208,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         let mut last = u64::MAX;
         let w2 = weak.clone();
         let label = loader.label();
-        let r = loaders::install(&game, loader, il2cpp, |done, total| {
+        let r = loaders::install(&unity, loader, |done, total| {
             let step = (done * 100).checked_div(total).unwrap_or(done / (1024 * 1024));
             if step != last {
                 last = step;
@@ -1217,6 +1219,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         let (msg, err) = match r {
             Ok(file) => {
                 if let Some(g) = games::find(&appid.to_string())
+                    && !unity.native
                     && let Err(e) = crate::proton::fix(&g)
                 {
                     log::line(&format!("override after the loader install: {e:#}"));
