@@ -175,6 +175,14 @@ fn new_name(recs: &Records, name: &str) -> Result<String> {
     Ok(name.into())
 }
 
+/// A name like this one that no profile has.
+pub fn free_name(g: &Game, name: &str) -> String {
+    let recs = records::load(g.steam.appid);
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(34).collect();
+    let name = if name.is_empty() { tr!("Imported", "Importado") } else { name };
+    (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} {n}") }).find(|n| find(&recs, n).is_err()).unwrap_or(name)
+}
+
 /// The game's profiles, the one in use first.
 pub fn names(g: &Game) -> Vec<String> {
     let recs = records::load(g.steam.appid);

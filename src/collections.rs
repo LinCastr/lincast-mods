@@ -108,6 +108,12 @@ pub fn missing(game: &Game, c: &Collection) -> Vec<Item> {
     not_in(c, &files, &mods)
 }
 
+/// Ids of the installed mods that are in the collection.
+pub fn installed(game: &Game, c: &Collection) -> Vec<String> {
+    let of = |m: &crate::mods::Mod| m.nexus_key.as_ref().is_some_and(|(d, id)| c.items.iter().any(|i| i.mod_id == *id && i.domain == *d));
+    crate::mods::list(game).into_iter().filter(of).map(|m| m.id).collect()
+}
+
 fn not_in(c: &Collection, files: &HashSet<(String, u64)>, mods: &HashSet<(String, u64)>) -> Vec<Item> {
     c.items
         .iter()

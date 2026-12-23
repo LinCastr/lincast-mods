@@ -18,7 +18,7 @@ pub struct Entry {
     pub enabled: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Profile {
     pub name: String,
     pub community: Option<String>,
@@ -58,10 +58,19 @@ pub fn fetch(code: &str) -> Result<Profile> {
     parse(&text)
 }
 
+/// A profile saved in a file (.r2z): the zip of a code, as it is.
+pub fn read_file(path: &Path) -> Result<Profile> {
+    unzip(std::fs::read(path).with_context(|| path.display().to_string())?)
+}
+
 pub fn parse(text: &str) -> Result<Profile> {
     let data = text.trim().strip_prefix("#r2modman").with_context(|| tr!("unknown profile format", "formato de perfil desconhecido"))?;
     let data: String = data.chars().filter(|c| !c.is_whitespace()).collect();
-    let mut zip = zip::ZipArchive::new(Cursor::new(base64::engine::general_purpose::STANDARD.decode(data)?))?;
+    unzip(base64::engine::general_purpose::STANDARD.decode(data)?)
+}
+
+fn unzip(data: Vec<u8>) -> Result<Profile> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(data))?;
     let mut p = Profile::default();
     let mut found = false;
     for i in 0..zip.len() {
@@ -105,9 +114,19 @@ fn read_list(yaml: &str, p: &mut Profile) -> Result<()> {
     Ok(())
 }
 
-/// Installs the profile's packages in the profile's versions. The game's other mods stay, and
-/// so do the settings that are already there.
-pub fn install(game: &Game, p: &Profile, mut on_step: impl FnMut(&str)) -> Result<Report> {
+/// Starts a profile for the list, with nothing on and settings of its own.
+pub fn start(game: &Game, p: &Profile) -> Result<()> {
+    let name = crate::profiles::free_name(game, &p.name);
+    crate::profiles::create(game, &name, true)?;
+    if !p.configs.is_empty() && game.loader == Loader::BepInEx {
+        crate::sets::set_own(game, crate::sets::What::Settings, true)?;
+    }
+    Ok(())
+}
+
+/// Installs the profile's packages in the profile's versions. The game's other mods stay.
+/// `over`: its settings replace the ones that are there.
+pub fn install(game: &Game, p: &Profile, over: bool, mut on_step: impl FnMut(&str)) -> Result<Report> {
     if !matches!(game.loader, Loader::BepInEx | Loader::MelonLoader) {
         bail!("{}", tr!("Thunderstore packages are for BepInEx and MelonLoader games", "pacotes da Thunderstore são para jogos com BepInEx ou MelonLoader"));
     }
@@ -130,7 +149,7 @@ pub fn install(game: &Game, p: &Profile, mut on_step: impl FnMut(&str)) -> Resul
         }
     }
     if game.loader == Loader::BepInEx {
-        r.configs = settings(game, p)?;
+        r.configs = settings(game, p, over)?;
     }
     Ok(r)
 }
@@ -138,7 +157,14 @@ pub fn install(game: &Game, p: &Profile, mut on_step: impl FnMut(&str)) -> Resul
 fn one(game: &Game, m: &Entry) -> Result<bool> {
     let r = &m.package;
     let same = |s: &records::TsSource| s.namespace.eq_ignore_ascii_case(&r.namespace) && s.name.eq_ignore_ascii_case(&r.name) && r.version.as_ref().is_none_or(|v| *v == s.version);
-    if records::load(game.steam.appid).mods.iter().any(|x| x.thunderstore.as_ref().is_some_and(same)) {
+    let has = |g: &Game| records::load(g.steam.appid).mods.iter().any(|x| x.thunderstore.as_ref().is_some_and(same));
+    // It may be there but off, in this profile or in all of them.
+    let key = (r.namespace.to_lowercase(), r.name.to_lowercase());
+    let listed = crate::mods::list(game).into_iter().find(|x| x.ts_key.as_ref().is_some_and(|k| (k.0.to_lowercase(), k.1.to_lowercase()) == key));
+    if has(game) {
+        if let Some(x) = listed.filter(|x| m.enabled && !x.enabled) {
+            crate::mods::set_enabled(game, &x.id, true)?;
+        }
         return Ok(false);
     }
     let p = thunderstore::fetch(r)?;
@@ -149,7 +175,7 @@ fn one(game: &Game, m: &Entry) -> Result<bool> {
     Ok(true)
 }
 
-fn settings(game: &Game, p: &Profile) -> Result<usize> {
+fn settings(game: &Game, p: &Profile, over: bool) -> Result<usize> {
     if p.configs.is_empty() {
         return Ok(0);
     }
@@ -162,7 +188,7 @@ fn settings(game: &Game, p: &Profile) -> Result<usize> {
     for (i, (rel, bytes)) in p.configs.iter().enumerate() {
         let rel = Path::new("BepInEx/config").join(rel);
         let dst = game.dir().join(&rel);
-        if exists(&dst) {
+        if exists(&dst) && !over {
             continue;
         }
         let src = tmp.0.join(i.to_string());

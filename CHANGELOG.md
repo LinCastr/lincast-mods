@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- Lists and collections can go straight into a new profile. Profile files (.r2z) are read too.
 - A profile can have settings and saves of its own.
 - A "Mod settings" tab: change the settings of BepInEx, MelonLoader and SMAPI mods, and the .ini
   files of others, without opening the files.

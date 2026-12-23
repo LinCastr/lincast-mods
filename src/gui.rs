@@ -1093,6 +1093,11 @@ fn is_archive(p: &std::path::Path) -> bool {
         .is_some_and(|e| matches!(e.as_str(), "zip" | "7z" | "rar"))
 }
 
+/// A profile saved by this app or by r2modman.
+fn is_profile(p: &std::path::Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("r2z"))
+}
+
 /// Installs files dropped on the window into the open game.
 fn install_files(ui: &AppWindow, state: &State, files: Vec<PathBuf>) {
     if ui.get_page() != 0 {
@@ -1101,6 +1106,9 @@ fn install_files(ui: &AppWindow, state: &State, files: Vec<PathBuf>) {
     let Some(game) = state.game().cloned() else {
         return set_msg(ui, tr!("Open a game before dropping the file.", "Abra um jogo antes de soltar o arquivo."), true);
     };
+    if let Some(p) = files.iter().find(|f| is_profile(f)) {
+        return import_list::file(ui, game, p.clone());
+    }
     let (ok, bad): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| is_archive(f));
     for b in bad {
         set_msg(ui, tr!("{}: not a .zip, .7z or .rar file.", "{}: não é .zip, .7z nem .rar.", b.file_name().unwrap_or_default().to_string_lossy()), true);
@@ -1483,9 +1491,16 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 let _lock = INSTALL_LOCK.lock();
                 let files = rfd::FileDialog::new()
                     .set_title(tr!("Choose the mod files", "Escolha os arquivos do mod"))
-                    .add_filter(tr!("Mod archives", "Arquivos de mod"), &["zip", "7z", "rar"])
+                    .add_filter(tr!("Mod archives", "Arquivos de mod"), &["zip", "7z", "rar", "r2z"])
                     .pick_files()
                     .unwrap_or_default();
+                if let Some(p) = files.iter().find(|f| is_profile(f)).cloned() {
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        ui.set_busy(false);
+                        import_list::file(&ui, game, p);
+                    });
+                    return;
+                }
                 let (mut ok, mut conflicts) = (Vec::new(), Vec::new());
                 let mut errors = Vec::new();
                 for f in &files {
@@ -1832,7 +1847,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_collection_ready(move || {
             if let Some(ui) = weak.upgrade() {
-                import_list::collection_ready(&ui, &mut state.borrow_mut());
+                import_list::list_ready(&ui, &mut state.borrow_mut());
             }
         });
     }

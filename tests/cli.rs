@@ -1321,3 +1321,30 @@ fn a_profile_can_have_its_own_settings_and_saves() {
     h.ok(&["enable", "stardew", "Cool"]);
     assert_eq!(read(config), "2");
 }
+
+/// A profile file goes to a new profile: the mods that are there are turned on, the settings
+/// in the file are only for it.
+#[test]
+fn a_list_goes_to_a_new_profile() {
+    let h = Home::new("list");
+    let g = peak(&h);
+    for m in ["Cool", "Other"] {
+        fs::create_dir_all(g.join(format!("BepInEx/plugins/Owner-{m}"))).unwrap();
+        fs::write(g.join(format!("BepInEx/plugins/Owner-{m}/{m}.dll")), m).unwrap();
+    }
+    let rec = |m: &str| format!(r#"{{"name":"{m}","files":["BepInEx/plugins/Owner-{m}"],"archive":"","thunderstore":{{"namespace":"Owner","name":"{m}","version":"1.0.0"}},"installed_at":1}}"#);
+    let data = h.0.join(".local/share/lincast-mods");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("3527290.json"), format!(r#"{{"mods":[{},{}]}}"#, rec("Cool"), rec("Other"))).unwrap();
+    let cfg = g.join("BepInEx/config/cool.cfg");
+    fs::write(&cfg, "mine").unwrap();
+    let list = "profileName: Friends\nmods:\n  - name: Owner-Cool\n    version:\n      major: 1\n      minor: 0\n      patch: 0\n    enabled: true\n";
+    let z = h.zip("Friends.r2z", &[("export.r2x", list), ("config/cool.cfg", "theirs")]);
+    h.ok(&["profile", "peak", z.to_str().unwrap(), "--new"]);
+    assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends\n"));
+    assert_eq!((g.join("BepInEx/plugins/Owner-Cool").exists(), g.join("BepInEx/plugins/Owner-Other").exists(), read(cfg.clone())), (true, false, "theirs".into()));
+    h.ok(&["profiles", "peak", "use", "Default"]);
+    assert_eq!((g.join("BepInEx/plugins/Owner-Other").exists(), read(cfg)), (true, "mine".into()));
+    h.ok(&["profile", "peak", z.to_str().unwrap(), "--new"]);
+    assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends 2\n"));
+}

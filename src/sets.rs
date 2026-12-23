@@ -181,8 +181,8 @@ pub fn set_own(g: &Game, w: What, on: bool) -> Result<()> {
     let mut tx = Deploy::new(g.dir());
     if on {
         let there: Vec<_> = places(g, w, None).into_iter().filter(|(_, p)| exists(p)).collect();
-        if there.is_empty() {
-            bail!("{}", tr!("found none: open the game once", "nada encontrado: abra o jogo uma vez"));
+        if places(g, w, None).is_empty() && !(w == What::Settings && g.loader == Loader::Smapi) {
+            bail!("{}", tr!("the app doesn't know where this game keeps them", "o app não sabe onde este jogo guarda isso"));
         }
         for (name, at) in there {
             copy_all(&mut tx, &at, &store(g, w).join("0").join(name))?;

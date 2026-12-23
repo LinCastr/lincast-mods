@@ -88,7 +88,8 @@ Mods
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
   collection <game> <address>     list what is missing of a Nexus collection (the window installs)
-  profile <game> <code>           install the mods of a Thunderstore profile code
+  profile <game> <code> [--new]   install the mods of a profile code or file (.r2z), here or in a
+                                  new profile
   r2modman                        list r2modman profiles of installed games
   r2modman import <game> [profile]
                                   copy an r2modman profile (with BepInEx) into the game
@@ -470,10 +471,13 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{:>10}  {launcher:<7} {}  [{kind}]  {}", g.appid, g.name, g.dir.display());
             }
         }
-        ("profile", [q, code]) => {
+        ("profile", [q, code, rest @ ..]) if rest.is_empty() || *rest == ["--new"] => {
             let g = game(q)?;
-            let p = profile_code::fetch(code)?;
-            let r = profile_code::install(&g, &p, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
+            let p = if profile_code::is_code(code) { profile_code::fetch(code)? } else { profile_code::read_file(Path::new(code))? };
+            if !rest.is_empty() {
+                profile_code::start(&g, &p)?;
+            }
+            let r = profile_code::install(&g, &p, !rest.is_empty(), |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
             println!("{}", profile_code::report_text(&p, &r));
             if !r.failed.is_empty() {
                 bail!("{}", tr!("some mods weren't installed", "alguns mods não foram instalados"));
