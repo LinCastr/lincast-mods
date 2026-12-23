@@ -142,7 +142,7 @@ component Button inherits Rectangle {
             colorize: primary ? Theme.on-accent : Theme.text;
             vertical-alignment: center;
         }
-        Text {
+        if root.text != "": Text {
             text: root.text;
             color: primary ? Theme.on-accent : Theme.text;
             font-size: 13px;
@@ -1484,9 +1484,13 @@ export component AppWindow inherits Window {
     title: "lincast-mods";
     preferred-width: 1180px;
     preferred-height: 740px;
-    min-width: 820px;
+    min-width: 860px;
     min-height: 500px;
     background: Theme.bg;
+    // Not enough room for every label: secondary buttons show only their icon.
+    // (Set on resize: a binding on the width would go in circles through the layout.)
+    property <bool> narrow;
+    changed width => { root.narrow = root.width < 1140px; }
     default-font-size: 13px;
 
     in property <[GameItem]> games;
@@ -1788,6 +1792,7 @@ export component AppWindow inherits Window {
                             color: Theme.text;
                             font-size: 28px;
                             font-weight: 700;
+                            overflow: elide;
                         }
                         HorizontalLayout {
                             spacing: 10px;
@@ -1841,7 +1846,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Button {
-                                text: @tr("Open folder");
+                                text: root.narrow ? "" : @tr("Open folder");
                                 icon: @image-url("icons/folder.svg");
                                 clicked => { root.open-folder(); }
                             }
@@ -1921,7 +1926,9 @@ export component AppWindow inherits Window {
                 padding-bottom: 12px;
                 spacing: 12px;
                 SearchBox {
-                    width: 300px;
+                    min-width: 120px;
+                    preferred-width: 300px;
+                    max-width: 300px;
                     text <=> root.filter;
                     edited(t) => { root.filter-changed(t); }
                 }
@@ -1932,7 +1939,7 @@ export component AppWindow inherits Window {
                 }
                 Button {
                     height: 30px;
-                    text: root.checking ? @tr("Checking…") : @tr("Check for updates");
+                    text: root.narrow ? "" : root.checking ? @tr("Checking…") : @tr("Check for updates");
                     icon: @image-url("icons/refresh.svg");
                     enabled: !root.checking;
                     clicked => { root.check-updates(); }
@@ -1950,6 +1957,7 @@ export component AppWindow inherits Window {
                     color: Theme.faint;
                     font-size: 12px;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
             }
 

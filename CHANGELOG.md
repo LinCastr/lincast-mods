@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The game page fits in a narrow window: "Play" and the profile menu no longer leave the screen.
+
 ## 0.2.2
 
 - Profiles: several lists of mods for one game, changed in the menu above "Play" or with `profiles`.
