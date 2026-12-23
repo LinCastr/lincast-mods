@@ -50,22 +50,22 @@ Mods
 
 Games
   games                           list games with a mod loader
-  others                          list Heroic and Lutris games (detection only for now)
+  others                          list Heroic, Lutris and Bottles games
   unity                           list Unity games without a loader
   loader <game> melonloader|bepinex
                                   install a mod loader
   fix <game>                      make Proton load the game's mod loader
   vcrun <game>                    install the Visual C++ runtime in the game's prefix
 
-<game> is the Steam AppID or part of the name.";
+<game> is the number shown in the lists (the Steam AppID) or part of the name.";
 
 fn game(q: &str) -> Result<games::Game> {
     games::find(q).with_context(|| format!("game not found (or it has no mod loader): {q}"))
 }
 
-/// Without Steam every list is empty; say why instead of printing nothing.
-fn require_steam() -> Result<()> {
-    if steam::steam_roots().is_empty() {
+/// Without a launcher every list is empty; say why instead of printing nothing.
+fn require_launcher() -> Result<()> {
+    if steam::steam_roots().is_empty() && launchers::installed_games().is_empty() {
         bail!("{}", tr!("Steam not found (looked in ~/.local/share/Steam, ~/.steam and the Flatpak folder)", "Steam não encontrada (procurei em ~/.local/share/Steam, ~/.steam e na pasta do Flatpak)"));
     }
     Ok(())
@@ -85,10 +85,10 @@ fn run(args: &[String]) -> Result<()> {
     match (cmd, rest.as_slice()) {
         ("help" | "-h" | "--help", _) => println!("{USAGE}"),
         ("games", []) => {
-            require_steam()?;
+            require_launcher()?;
             let list = games::moddable_games();
             if list.is_empty() {
-                println!("{}", tr!("No Steam game with a mod loader. `lincast-mods unity` lists Unity games that can get one.", "Nenhum jogo da Steam com loader de mods. `lincast-mods unity` lista os jogos Unity que podem receber um."));
+                println!("{}", tr!("No game with a mod loader. `lincast-mods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `lincast-mods unity` lista os jogos Unity que podem receber um."));
             }
             for g in list {
                 let state = match g.installed_loader {
@@ -96,7 +96,8 @@ fn run(args: &[String]) -> Result<()> {
                     None => format!("{} not installed", g.loader.label()),
                 };
                 let proton = if g.steam.uses_proton() { " · Proton" } else { "" };
-                println!("{:>8}  {}  [{state}{proton}]", g.steam.appid, g.steam.name);
+                let from = g.steam.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default();
+                println!("{:>10}  {}  [{state}{proton}{from}]", g.steam.appid, g.steam.name);
             }
         }
         ("mods", [q]) => {
@@ -148,18 +149,18 @@ fn run(args: &[String]) -> Result<()> {
             println!("{}", restored_text(&mods::restore(&g)?));
         }
         ("unity", []) => {
-            require_steam()?;
+            require_launcher()?;
             let list = loaders::unity_games_without_loader();
             if list.is_empty() {
                 println!("{}", tr!("No Unity game without a loader.", "Nenhum jogo Unity sem loader."));
             }
             for u in list {
-                println!("{:>8}  {}  [{}]", u.steam.appid, u.steam.name, if u.il2cpp { "IL2CPP" } else { "Mono" });
+                println!("{:>10}  {}  [{}]", u.steam.appid, u.steam.name, if u.il2cpp { "IL2CPP" } else { "Mono" });
             }
         }
         ("loader", [q, which]) => {
             let q = q.to_lowercase();
-            let g = steam::installed_games()
+            let g = games::installed()
                 .into_iter()
                 .find(|g| g.appid.to_string() == q || g.name.to_lowercase().contains(&q))
                 .with_context(|| format!("game not found: {q}"))?;
@@ -186,7 +187,7 @@ fn run(args: &[String]) -> Result<()> {
             let list = match *site {
                 "nexus" => browse::nexus_search(&g.nexus_domain(), &query, browse::Sort::Popular, false)?,
                 "ts" | "thunderstore" => {
-                    let c = thunderstore::community_for(g.steam.appid).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
+                    let c = thunderstore::community_for(&g.steam).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
                     browse::ts_search(&c, &query, browse::Sort::Popular, false)?
                 }
                 _ => bail!("search: nexus or ts"),
@@ -225,7 +226,7 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("No r2modman profiles found.", "Nenhum perfil do r2modman encontrado."));
             }
             for p in list {
-                println!("{:>8}  {}  [{}]  {} mods", p.game.appid, p.game.name, p.name, p.mods);
+                println!("{:>10}  {}  [{}]  {} mods", p.game.appid, p.game.name, p.name, p.mods);
             }
         }
         ("r2modman", ["import", q, rest @ ..]) => {
@@ -245,7 +246,7 @@ fn run(args: &[String]) -> Result<()> {
         ("others", []) => {
             let list = launchers::installed_games();
             if list.is_empty() {
-                println!("{}", tr!("No Heroic or Lutris games found.", "Nenhum jogo do Heroic ou do Lutris encontrado."));
+                println!("{}", tr!("No Heroic, Lutris or Bottles games found.", "Nenhum jogo do Heroic, do Lutris ou do Bottles encontrado."));
             }
             for g in list {
                 let kind = match (games::detect_loader(&g.dir), loaders::unity_kind(&g.dir)) {
@@ -254,7 +255,8 @@ fn run(args: &[String]) -> Result<()> {
                     (None, Some(false)) => "Unity Mono".into(),
                     (None, None) => "-".into(),
                 };
-                println!("{:<7} {}  [{kind}]  {}", g.launcher, g.name, g.dir.display());
+                let launcher = g.other.map(|o| o.name).unwrap_or_default();
+                println!("{:>10}  {launcher:<7} {}  [{kind}]  {}", g.appid, g.name, g.dir.display());
             }
         }
         ("ts" | "thunderstore", ["install", q, pkg]) => {

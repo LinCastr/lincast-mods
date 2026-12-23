@@ -4,7 +4,7 @@
 
 # lincast-mods
 
-**A native Linux mod manager for Steam games.**<br>
+**A native Linux mod manager for Steam, Heroic, Lutris and Bottles games.**<br>
 Vibecoded, works like Vortex, exists because modding on Linux is hard.
 
 ![Linux](https://img.shields.io/badge/platform-Linux-1d2026?style=flat-square&logo=linux&logoColor=white)
@@ -21,7 +21,7 @@ Vibecoded, works like Vortex, exists because modding on Linux is hard.
 
 Modding a Windows game on Linux means unzipping archives, guessing which folder each file
 goes to, and then finding out Proton silently ignored the mod loader. lincast-mods does the
-boring part: it finds your Steam games, installs mods in the right place, keeps track of
+boring part: it finds your games, installs mods in the right place, keeps track of
 what each mod put where, and tells you when something won't load.
 
 It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine inside.
@@ -64,7 +64,9 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   download pages. Thunderstore dependencies install by themselves.
 - Warns when the same mod is installed twice from different sites.
 - Warns when a mod was built for a different loader (a MelonLoader mod in a BepInEx game).
-- Warns when Proton will ignore the loader DLL and copies the launch option that fixes it.
+- Warns when Proton will ignore the loader DLL and **fixes it in one click**, in the game's own
+  prefix. If you prefer the launch option, it copies that instead.
+- Installs the Visual C++ runtime through protontricks when the prefix doesn't have it (Steam games).
 
 **Loaders**
 - Detects **SMAPI**, **MelonLoader** and **BepInEx**.
@@ -83,7 +85,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 
 ## Supported games
 
-Any Steam game (native or Flatpak Steam, every library folder) that has, or can get, one of:
+Any game from Steam (native or Flatpak, every library folder), Heroic (Epic, GOG, Amazon,
+sideloaded), Lutris or Bottles that has, or can get, one of:
 
 | Loader | Games | Install from the app |
 | --- | --- | --- |
@@ -93,7 +96,7 @@ Any Steam game (native or Flatpak Steam, every library folder) that has, or can 
 
 Games that run through Proton need the loader DLL to be loaded from the game folder
 (`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). lincast-mods
-checks for it and gives you the exact launch option.
+checks for it and sets it in the prefix (`user.reg`, backed up first) when you press **Fix**.
 
 ## Install
 
@@ -128,19 +131,19 @@ lincast-mods updates <game>       check Nexus mods for new versions
 lincast-mods search <game> nexus|ts [words]
 lincast-mods deps <game>          missing dependencies (SMAPI)
 lincast-mods r2modman [import <game> [profile]]
-lincast-mods others               list Heroic and Lutris games (detection only for now)
+lincast-mods fix <game>           make Proton load the game's mod loader
+lincast-mods vcrun <game>         install the Visual C++ runtime in the game's prefix
+lincast-mods others               list Heroic, Lutris and Bottles games
 lincast-mods ts install <game> <package>
                                 Thunderstore package + dependencies
                                 (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
 ```
 
-`<game>` is the Steam AppID or part of the name.
+`<game>` is the number shown in the lists (the Steam AppID) or part of the name.
 
 ## Roadmap
 
 - Nexus collections.
-- Heroic and Lutris games: detection is done (`lincast-mods others`); installing mods in them
-  is next.
 
 ## Credits
 

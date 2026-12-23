@@ -99,7 +99,7 @@ pub fn query_edited(ui: &AppWindow) {
 /// Sites available for the game, set when it is selected.
 pub fn on_select(ui: &AppWindow, state: &mut State) {
     let Some(g) = state.game() else { return };
-    let ts = crate::thunderstore::community_cached(g.steam.appid).is_some();
+    let ts = crate::thunderstore::community_cached(&g.steam).is_some();
     ui.set_has_nexus(true);
     ui.set_has_thunderstore(ts);
     // BepInEx games live on Thunderstore more than on the Nexus.
@@ -131,7 +131,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
     std::thread::spawn(move || {
         let domain = game.nexus_domain();
         let found = match source {
-            2 => match crate::thunderstore::community_for(game.steam.appid) {
+            2 => match crate::thunderstore::community_for(&game.steam) {
                 Some(c) => browse::ts_search(&c, &query, sort, hidden),
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },

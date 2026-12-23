@@ -109,7 +109,9 @@ pub fn detect_loader(dir: &Path) -> Option<Loader> {
 }
 
 fn from_steam(s: SteamGame) -> Option<Game> {
-    let known = KNOWN.iter().find(|k| k.appid == s.appid);
+    // Other launchers have no AppID to go by: the name in domain form is what's left.
+    let domain = as_nexus_domain(&s.name);
+    let known = KNOWN.iter().find(|k| if s.other.is_some() { k.nexus == domain } else { k.appid == s.appid });
     let installed = detect_loader(&s.dir);
     let loader = installed.or(known.map(|k| k.loader))?;
     Some(Game {
@@ -120,9 +122,20 @@ fn from_steam(s: SteamGame) -> Option<Game> {
     })
 }
 
+/// Every installed game: Steam's, then the other launchers' (a game that is in both, such as a
+/// Steam game added to Lutris, counts as Steam's).
+pub fn installed() -> Vec<SteamGame> {
+    let real = |g: &SteamGame| std::fs::canonicalize(&g.dir).unwrap_or_else(|_| g.dir.clone());
+    let mut all = steam::installed_games();
+    let dirs: std::collections::HashSet<_> = all.iter().map(real).collect();
+    all.extend(crate::launchers::installed_games().into_iter().filter(|g| !dirs.contains(&real(g))));
+    all.sort_by_key(|g| g.name.to_lowercase());
+    all
+}
+
 /// Installed games that have a loader or that the app knows how to mod.
 pub fn moddable_games() -> Vec<Game> {
-    steam::installed_games().into_iter().filter_map(from_steam).collect()
+    installed().into_iter().filter_map(from_steam).collect()
 }
 
 pub fn find(query: &str) -> Option<Game> {

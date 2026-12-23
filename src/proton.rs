@@ -14,6 +14,11 @@ const SECTION: &str = r"[Software\\Wine\\DllOverrides]";
 
 /// The game's Wine prefix (the folder with drive_c), once the game has been opened.
 pub fn prefix(g: &SteamGame) -> Option<PathBuf> {
+    if let Some(l) = &g.other {
+        // Proton puts the prefix one level down, plain Wine doesn't.
+        let p = l.prefix.as_ref()?;
+        return [p.join("pfx"), p.clone()].into_iter().find(|p| p.join("user.reg").is_file());
+    }
     let own = g.dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "steamapps")).map(Path::to_path_buf);
     own.into_iter()
         .chain(steam::libraries().into_iter().map(|l| l.join("steamapps")))
@@ -143,9 +148,10 @@ fn is_wine_dll(p: &Path) -> bool {
     text.contains("Wine builtin") || text.contains("Wine placeholder")
 }
 
-/// Is Microsoft's Visual C++ runtime missing from the prefix? `false` without a prefix.
+/// Is Microsoft's Visual C++ runtime missing from the prefix? `false` without a prefix, and
+/// for other launchers: protontricks only knows Steam's games, and they have their own way.
 pub fn vcrun_missing(g: &SteamGame) -> bool {
-    prefix(g).is_some_and(|p| is_wine_dll(&p.join("drive_c/windows/system32/vcruntime140.dll")))
+    g.other.is_none() && prefix(g).is_some_and(|p| is_wine_dll(&p.join("drive_c/windows/system32/vcruntime140.dll")))
 }
 
 fn have(cmd: &str) -> bool {
@@ -172,6 +178,9 @@ fn vcrun_command(g: &SteamGame) -> Result<Command> {
 
 /// Downloads and installs the runtime in the game's prefix. Takes a few minutes.
 pub fn install_vcrun(g: &SteamGame) -> Result<()> {
+    if let Some(l) = &g.other {
+        bail!("{}", tr!("use {}'s own Winetricks or dependencies screen for this", "use a tela de Winetricks ou dependências do próprio {} para isso", l.name));
+    }
     let Some(prefix) = prefix(g) else {
         bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.name));
     };

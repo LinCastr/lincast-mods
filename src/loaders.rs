@@ -46,7 +46,7 @@ pub fn unity_kind(dir: &Path) -> Option<bool> {
 
 /// Installed Unity games that don't have a loader yet.
 pub fn unity_games_without_loader() -> Vec<UnityGame> {
-    steam::installed_games()
+    crate::games::installed()
         .into_iter()
         .filter(|g| crate::games::detect_loader(&g.dir).is_none())
         .filter_map(|g| unity_kind(&g.dir).map(|il2cpp| UnityGame { steam: g, il2cpp }))

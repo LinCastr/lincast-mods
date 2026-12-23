@@ -251,7 +251,7 @@ fn remove_ignores_record_paths_outside_the_game() {
 fn help_and_missing_steam() {
     let h = Home::new("help");
     assert!(h.ok(&["--help"]).contains("usage:"));
-    assert!(h.ok(&["games"]).contains("No Steam game with a mod loader"));
+    assert!(h.ok(&["games"]).contains("No game with a mod loader"));
     fs::remove_dir_all(h.0.join(".local/share/Steam")).unwrap();
     let (ok, text) = h.run(&["games"]);
     assert!(!ok && text.contains("Steam not found"), "{text}");
@@ -625,4 +625,56 @@ fn vcrun_goes_through_protontricks_and_is_checked() {
     script(&format!("printf 'MZ microsoft' > '{}'", dll.display()));
     h.ok(&["vcrun", "peak"]);
     assert_eq!(read(h.0.join("args")).trim(), "3527290 -q vcrun2022");
+}
+
+/// Mods, the record and the Wine setting of a game that isn't from Steam.
+#[test]
+fn games_from_other_launchers_get_mods_too() {
+    let h = Home::new("others");
+    let write = |p: PathBuf, data: String| {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    };
+    let unity = |rel: &str| {
+        let d = h.0.join(rel);
+        fs::create_dir_all(d.join("BepInEx/core")).unwrap();
+        for f in ["Game.exe", "UnityPlayer.dll"] {
+            fs::write(d.join(f), "").unwrap();
+        }
+        d
+    };
+    let reg = "WINE REGISTRY Version 2\n".to_string();
+    let heroic = h.0.join(".config/heroic");
+    let epic = unity("Games/Heroic/EpicOne");
+    write(heroic.join("legendaryConfig/legendary/installed.json"), serde_json::json!({"abc": {"title": "Epic One", "install_path": epic}}).to_string());
+    write(heroic.join("GamesConfig/abc.json"), serde_json::json!({"abc": {"winePrefix": h.0.join("pfx-epic")}}).to_string());
+    write(h.0.join("pfx-epic/pfx/user.reg"), reg.clone());
+    let gog = unity("Games/Heroic/gogdir");
+    write(heroic.join("gog_store/installed.json"), serde_json::json!({"installed": [{"appName": "77", "install_path": gog}]}).to_string());
+    write(heroic.join("store_cache/gog_library.json"), serde_json::json!({"games": [{"app_name": "77", "title": "Gog Two"}]}).to_string());
+    let bottle = h.0.join(".local/share/bottles/bottles/Gaming");
+    let inside = unity(".local/share/bottles/bottles/Gaming/drive_c/Three");
+    write(bottle.join("bottle.yml"), "External_Programs:\n  a:\n    name: Bottle Three\n    path: C:\\\\Three\\\\Game.exe\nName: Gaming\n".replace("\\\\", "\\"));
+    write(bottle.join("user.reg"), reg);
+    // Already in Steam: shown once, as Steam's.
+    let game = peak(&h);
+    write(h.0.join(".local/share/lutris/games/peak-1.yml"), format!("game:\n  exe: {}/PEAK.exe\nname: PEAK lutris\n", game.display()));
+
+    let list = h.ok(&["games"]);
+    for n in ["Epic One", "Gog Two", "Bottle Three", "PEAK"] {
+        assert!(list.contains(n), "{n} missing: {list}");
+    }
+    assert!(!list.contains("PEAK lutris"), "{list}");
+
+    let z = h.zip("Cool.zip", &[("BepInEx/plugins/Cool.dll", "x")]);
+    for (name, dir, prefix) in [("epic one", &epic, h.0.join("pfx-epic/pfx")), ("bottle three", &inside, bottle.clone())] {
+        h.ok(&["install", name, z.to_str().unwrap()]);
+        assert!(dir.join("BepInEx/plugins/Cool.dll").is_file(), "{name}");
+        h.ok(&["fix", name]);
+        assert!(read(prefix.join("user.reg")).contains("\"winhttp\"=\"native,builtin\""), "{name}");
+        h.ok(&["remove", name, "Cool.dll"]);
+        assert!(!dir.join("BepInEx/plugins/Cool.dll").exists(), "{name}");
+    }
+    let (ok, text) = h.run(&["vcrun", "epic one"]);
+    assert!(!ok && text.contains("Heroic"), "{text}");
 }

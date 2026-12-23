@@ -73,8 +73,12 @@ fn status_of(g: &Game) -> (String, bool, String) {
             opt,
         );
     }
-    let proton = if g.steam.uses_proton() { " · Proton" } else { "" };
-    (format!("{}{proton}", g.loader.label()), false, String::new())
+    let from = match &g.steam.other {
+        Some(l) => format!(" · {}", l.name),
+        None if g.steam.uses_proton() => " · Proton".into(),
+        None => String::new(),
+    };
+    (format!("{}{from}", g.loader.label()), false, String::new())
 }
 
 /// Copies to the clipboard (wl-copy on Wayland, xclip/xsel on X11).
@@ -115,7 +119,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         return;
     };
     let mut all = mods::list(g);
-    let community = crate::thunderstore::community_cached(g.steam.appid);
+    let community = crate::thunderstore::community_cached(&g.steam);
     let ts_updates = all
         .iter()
         .filter(|m| update_key(m).is_some_and(|k| k.starts_with("ts:") && state.updates.contains_key(&(g.steam.appid, k))))
@@ -192,6 +196,7 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
     ui.set_game_status(status.into());
     ui.set_game_warning(warn);
     ui.set_game_fix(fix.into());
+    ui.set_game_on_steam(g.steam.other.is_none());
     ui.set_vcrun_missing(g.steam.uses_proton() && g.installed_loader.is_some() && crate::proton::vcrun_missing(&g.steam));
     ui.set_game_missing_loader(if g.installed_loader.is_none() { g.loader.label().into() } else { SharedString::new() });
     let appid = g.steam.appid;
@@ -234,6 +239,7 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         set_progress(ui, tr!("Checking for updates…", "Buscando atualizações…"));
     }
     let Some(g) = state.game() else { return };
+    let steam = g.steam.clone();
     let list = mods::list(g);
     let locals: Vec<PathBuf> = list.iter().filter_map(|m| m.icon_src.clone()).collect();
     let packages: Vec<(String, Option<String>)> = list
@@ -255,7 +261,7 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         }
         let mut found = serde_json::Map::new();
         if !packages.is_empty()
-            && let Some(c) = crate::thunderstore::community_for(appid)
+            && let Some(c) = crate::thunderstore::community_for(&steam)
         {
             match crate::browse::ts_latest(&c) {
                 Ok(latest) => {
@@ -486,9 +492,10 @@ fn game_items(games: &[Game]) -> Vec<GameItem> {
         .map(|g| GameItem {
             appid: g.steam.appid as i32,
             name: g.steam.name.clone().into(),
-            loader: match g.installed_loader {
-                Some(l) => l.label().into(),
-                None => tr!("{} not installed", "{} não instalado", g.loader.label()).into(),
+            loader: match (g.installed_loader, &g.steam.other) {
+                (Some(l), Some(o)) => format!("{} · {}", l.label(), o.name).into(),
+                (Some(l), None) => l.label().into(),
+                (None, _) => tr!("{} not installed", "{} não instalado", g.loader.label()).into(),
             },
             icon: load_image(steam::icon(g.steam.appid)),
         })
@@ -1041,7 +1048,7 @@ fn unity_items() -> Vec<UnityItem> {
         .map(|u| UnityItem {
             appid: u.steam.appid as i32,
             name: u.steam.name.clone().into(),
-            kind: if u.il2cpp { "Unity · IL2CPP".into() } else { "Unity · Mono".into() },
+            kind: format!("Unity · {}{}", if u.il2cpp { "IL2CPP" } else { "Mono" }, u.steam.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default()).into(),
             icon: load_image(steam::icon(u.steam.appid)),
         })
         .collect()
@@ -1062,7 +1069,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         .iter()
         .find(|g| g.steam.appid as i32 == appid)
         .map(|g| g.steam.clone())
-        .or_else(|| steam::installed_games().into_iter().find(|g| g.appid as i32 == appid));
+        .or_else(|| games::installed().into_iter().find(|g| g.appid as i32 == appid));
     let Some(game) = game else { return };
     let Some(il2cpp) = loaders::unity_kind(&game.dir) else {
         return set_msg(ui, tr!("This doesn't look like a Windows Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity de Windows: o loader não serve para ele."), true);
@@ -1340,7 +1347,10 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let state = state.clone();
         ui.on_play(move || {
             if let Some(g) = state.borrow().game() {
-                open(&format!("steam://rungameid/{}", g.steam.appid));
+                let cmd = g.steam.run_command();
+                if let Err(e) = Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
+                    eprintln!("{}: {e}", cmd.join(" "));
+                }
             }
         });
     }
@@ -1688,6 +1698,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let (Some(g), Some(i)) = (st.game().cloned(), st.current) else { return };
             match crate::proton::fix(&g) {
                 Ok(()) => set_msg(&ui, tr!("Done: {} will load the next time you open {}.", "Pronto: o {} vai carregar na próxima vez que você abrir {}.", g.loader.label(), g.steam.name), false),
+                Err(e) if g.steam.other.is_some() => set_msg(&ui, tr!("Not fixed: {e:#}.", "Não corrigido: {e:#}."), true),
                 Err(e) => set_msg(&ui, tr!("Not fixed: {e:#}. Or copy the option and paste it in Steam → Properties → Launch options.", "Não corrigido: {e:#}. Ou copie a opção e cole em Steam → Propriedades → Opções de inicialização."), true),
             }
             select(&ui, &mut st, i);

@@ -10,9 +10,19 @@ pub struct SteamGame {
     pub appid: u32,
     pub name: String,
     pub dir: PathBuf,
+    /// Set when the game is from another launcher; `appid` is then the app's own number.
+    pub other: Option<crate::launchers::Launcher>,
 }
 
 impl SteamGame {
+    /// Command that starts the game.
+    pub fn run_command(&self) -> Vec<String> {
+        match &self.other {
+            Some(l) => l.run.clone(),
+            None => vec!["xdg-open".into(), format!("steam://rungameid/{}", self.appid)],
+        }
+    }
+
     /// Windows game running through Proton. A prefix in compatdata is not enough: it stays
     /// behind when a native game was once opened through Proton (Stardew was such a
     /// case). So: there is an .exe in the folder and no Linux (ELF) executable.
@@ -103,6 +113,7 @@ fn read_manifest(library: &Path, acf: &Path) -> Option<SteamGame> {
         appid,
         name: st.str("name").unwrap_or("?").to_string(),
         dir,
+        other: None,
     })
 }
 
@@ -201,7 +212,7 @@ mod tests {
     #[test]
     fn proton_only_when_there_is_no_linux_executable() {
         let base = std::env::temp_dir().join(format!("lincast-proton-{}", std::process::id()));
-        let game = |name: &str| SteamGame { appid: 1, name: name.into(), dir: base.join(name) };
+        let game = |name: &str| SteamGame { appid: 1, name: name.into(), dir: base.join(name), other: None };
         let (win, native, stale) = (game("win"), game("native"), game("stale"));
         for g in [&win, &native, &stale] {
             fs::create_dir_all(&g.dir).unwrap();

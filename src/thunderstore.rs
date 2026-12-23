@@ -4,6 +4,7 @@
 
 use crate::games::{Game, Loader};
 use crate::records::Record;
+use crate::steam::SteamGame;
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashSet;
 use std::fs;
@@ -217,28 +218,32 @@ pub fn schema() -> Option<serde_json::Value> {
 }
 
 /// Community from the cached game list only (never touches the network): for the UI.
-pub fn community_cached(appid: u32) -> Option<String> {
+pub fn community_cached(game: &SteamGame) -> Option<String> {
     let v = serde_json::from_str(&fs::read_to_string(cache_dir().join("schema.json")).ok()?).ok()?;
-    community_in(&v, appid)
+    community_in(&v, game)
 }
 
 pub fn package_page(community: &str, namespace: &str, name: &str) -> String {
     format!("https://thunderstore.io/c/{community}/p/{namespace}/{name}/")
 }
 
-/// Thunderstore community of a Steam game, if it has one.
-pub fn community_for(appid: u32) -> Option<String> {
-    community_in(&schema()?, appid)
+/// Thunderstore community of a game, if it has one.
+pub fn community_for(game: &SteamGame) -> Option<String> {
+    community_in(&schema()?, game)
 }
 
-fn community_in(schema: &serde_json::Value, appid: u32) -> Option<String> {
-    let id = appid.to_string();
+fn community_in(schema: &serde_json::Value, game: &SteamGame) -> Option<String> {
+    let id = game.appid.to_string();
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let name = plain(&game.name);
     schema["games"].as_object()?.iter().find_map(|(key, g)| {
-        let on_steam = g["distributions"]
+        // Games of other launchers go by name.
+        let same_name = game.other.is_some() && g["meta"]["displayName"].as_str().is_some_and(|n| plain(n) == name);
+        let on_steam = game.other.is_none() && g["distributions"]
             .as_array()?
             .iter()
             .any(|d| d["platform"] == "steam" && d["identifier"].as_str() == Some(id.as_str()));
-        if !on_steam {
+        if !on_steam && !same_name {
             return None;
         }
         // The community is in the package index URL: .../c/<community>/api/...
@@ -271,7 +276,7 @@ pub fn game_for<'a>(r: &PackageRef, games: &'a [Game]) -> Option<&'a Game> {
     games
         .iter()
         .filter(|g| g.loader != Loader::Smapi)
-        .find(|g| community_for(g.steam.appid).is_some_and(|c| in_community(&c, r)))
+        .find(|g| community_for(&g.steam).is_some_and(|c| in_community(&c, r)))
 }
 
 /// Is this package (any version) already in the game? Then a dependency is not reinstalled.
@@ -325,12 +330,16 @@ mod tests {
         let schema = serde_json::json!({"games": {
             "peak": {"distributions": [{"platform": "steam", "identifier": "3527290"}],
                      "r2modman": [{"packageIndex": "https://thunderstore.io/c/peak/api/v1/package-listing-index/"}]},
-            "other": {"distributions": [{"platform": "epic-games-store", "identifier": "3527290"}]},
+            "other": {"meta": {"displayName": "Other: Game"}, "distributions": [{"platform": "epic-games-store", "identifier": "3527290"}]},
             "ror2": {"distributions": [{"platform": "steam", "identifier": "632360"}]}
         }});
-        assert_eq!(community_in(&schema, 3527290).as_deref(), Some("peak"));
-        assert_eq!(community_in(&schema, 632360).as_deref(), Some("ror2"));
-        assert_eq!(community_in(&schema, 1), None);
+        let steam = |appid| SteamGame { appid, name: "Other Game".into(), dir: PathBuf::new(), other: None };
+        assert_eq!(community_in(&schema, &steam(3527290)).as_deref(), Some("peak"));
+        assert_eq!(community_in(&schema, &steam(632360)).as_deref(), Some("ror2"));
+        assert_eq!(community_in(&schema, &steam(1)), None);
+        // From another launcher: by name.
+        let epic = crate::launchers::Launcher { name: "Heroic", run: Vec::new(), prefix: None };
+        assert_eq!(community_in(&schema, &SteamGame { other: Some(epic), ..steam(1) }).as_deref(), Some("other"));
     }
 
     #[test]
