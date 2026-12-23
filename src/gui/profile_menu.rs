@@ -51,7 +51,7 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     });
 }
 
-fn ask_name(ui: &AppWindow, name: &str) {
+pub fn ask_name(ui: &AppWindow, name: &str) {
     ui.set_confirm_value(name.into());
     ui.set_confirm_input(true);
 }

@@ -4,7 +4,7 @@ use super::browse_tab::{self, Pending};
 use super::{AppWindow, INSTALL_LOCK, State, log, refresh_mods, set_progress};
 use crate::games::Game;
 use crate::{mods, profiles};
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -42,7 +42,7 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         if !ctrl && !shift && st.selection.ids.is_empty() {
             return;
         }
-        let shown: Vec<String> = ui.get_mods().iter().map(|m| m.id.to_string()).collect();
+        let shown = super::labels_menu::shown(&ui);
         st.selection.click(&shown, &id, shift);
         refresh_mods(&ui, &st);
     });
@@ -52,7 +52,7 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let mut st = st.borrow_mut();
         st.selection = Selection::default();
         if all {
-            st.selection.ids = ui.get_mods().iter().map(|m| m.id.to_string()).collect();
+            st.selection.ids = super::labels_menu::shown(&ui).into_iter().collect();
         }
         refresh_mods(&ui, &st);
     });

@@ -404,3 +404,18 @@ msgstr "Selecionar todos"
 
 msgid "Clear selection"
 msgstr "Limpar seleção"
+
+msgid "Move up"
+msgstr "Subir"
+
+msgid "Move down"
+msgstr "Descer"
+
+msgid "Delete the group"
+msgstr "Apagar o grupo"
+
+msgid "Group…"
+msgstr "Grupo…"
+
+msgid "Note…"
+msgstr "Nota…"

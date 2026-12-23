@@ -229,9 +229,11 @@ pub fn with_mod(g: &Game, id: &str) -> Vec<String> {
 /// After mods were removed: they leave the other profiles too. The caller holds the lock.
 pub fn forget_removed(g: &Game) {
     let mut recs = records::load(g.steam.appid);
-    if recs.profiles.is_empty() {
+    if recs.profiles.is_empty() && recs.labels.is_empty() {
         return;
     }
+    let there = units(g, &recs).into_iter().map(|u| u.id).collect();
+    recs.labels.keep_only(&there);
     let keys: BTreeSet<String> = units(g, &recs).into_iter().map(|u| u.key).collect();
     let uids: BTreeSet<u64> = recs.mods.iter().map(|r| r.uid).collect();
     for p in recs.profiles.values_mut() {

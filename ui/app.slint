@@ -72,6 +72,11 @@ export struct Notice {
 
 export struct ModItem {
     selected: bool,
+    // Written by the user.
+    note: string,
+    // The name of a group; its mods come next (`version`: how many are on).
+    header: bool,
+    folded: bool,
     id: string,
     name: string,
     author: string,
@@ -583,6 +588,98 @@ component ProfilePicker inherits Rectangle {
     }
 }
 
+// Name of a group in the list of mods.
+component GroupRow inherits Rectangle {
+    in property <ModItem> item;
+    callback fold();
+    callback rename();
+    callback up();
+    callback down();
+    callback delete();
+    property <length> menu-x;
+    property <length> menu-y;
+    height: 38px;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-top: 8px;
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Path {
+                width: item.folded ? 4px : 8px;
+                height: item.folded ? 8px : 4px;
+                viewbox-width: item.folded ? 4 : 8;
+                viewbox-height: item.folded ? 8 : 4;
+                commands: item.folded ? "M 0 0 L 4 4 L 0 8" : "M 0 0 L 4 4 L 8 0";
+                stroke: ta.has-hover ? Theme.text : Theme.dim;
+                stroke-width: 1.5px;
+            }
+        }
+        Text {
+            text: item.name;
+            color: ta.has-hover ? Theme.text : Theme.dim;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        Text {
+            text: item.version;
+            color: Theme.faint;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.fold(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.menu-x = self.mouse-x;
+                root.menu-y = self.mouse-y;
+                menu.show();
+            }
+        }
+    }
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 210px;
+        Rectangle {
+            border-radius: 8px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000070;
+            VerticalLayout {
+                padding: 5px;
+                spacing: 1px;
+                MenuItem {
+                    text: @tr("Rename…");
+                    clicked => { root.rename(); }
+                }
+                MenuItem {
+                    text: @tr("Move up");
+                    clicked => { root.up(); }
+                }
+                MenuItem {
+                    text: @tr("Move down");
+                    clicked => { root.down(); }
+                }
+                MenuItem {
+                    text: @tr("Delete the group");
+                    clicked => { root.delete(); }
+                }
+            }
+        }
+    }
+}
+
 component ModRow inherits Rectangle {
     in property <ModItem> item;
     in property <bool> show-author;
@@ -595,6 +692,8 @@ component ModRow inherits Rectangle {
     callback get-deps();
     callback versions();
     callback picked(bool, bool);
+    callback group();
+    callback write-note();
     property <length> menu-x;
     property <length> menu-y;
     // First click on "Remove" asks for confirmation; it goes away by itself after 3 s.
@@ -649,6 +748,14 @@ component ModRow inherits Rectangle {
                 if root.item.page != "": MenuItem {
                     text: @tr("Open mod page");
                     clicked => { root.open-url(root.item.page); }
+                }
+                MenuItem {
+                    text: @tr("Group…");
+                    clicked => { root.group(); }
+                }
+                MenuItem {
+                    text: @tr("Note…");
+                    clicked => { root.write-note(); }
                 }
                 if root.item.source != 0: MenuItem {
                     text: @tr("Versions…");
@@ -741,7 +848,14 @@ component ModRow inherits Rectangle {
                     }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: item.note;
+                color: Theme.faint;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
         }
         if root.show-author: Text {
             width: Cols.author;
@@ -1822,6 +1936,14 @@ export component AppWindow inherits Window {
     callback select-all(bool);
     callback toggle-selected(bool);
     callback remove-selected();
+    // Mod to put in a group ("" = the selected ones).
+    callback group-mod(string);
+    callback note-mod(string);
+    callback fold-group(string);
+    callback rename-group(string);
+    callback group-up(string);
+    callback group-down(string);
+    callback delete-group(string);
     callback add-mod();
     callback play();
     callback open-folder();
@@ -2248,6 +2370,10 @@ export component AppWindow inherits Window {
                     clicked => { root.toggle-selected(false); }
                 }
                 Button {
+                    text: @tr("Group…");
+                    clicked => { root.group-mod(""); }
+                }
+                Button {
                     text: @tr("Remove…");
                     clicked => { root.remove-selected(); }
                 }
@@ -2396,18 +2522,30 @@ export component AppWindow inherits Window {
                     padding-right: 28px;
                     padding-top: 4px;
                     padding-bottom: 16px;
-                    for m in root.mods: ModRow {
-                        item: m;
-                        show-author: root.show-author;
-                        toggled(v) => { root.toggle-mod(m.id, v); }
-                        remove => { root.remove-mod(m.id); }
-                        open-url(u) => { root.open-url(u); }
-                        open-folder => { root.open-mod-folder(m.id); }
-                        properties => { root.show-properties(m.id); }
-                        versions => { root.show-versions(m.id); }
-                        picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
-                        update => { root.update-mod(m.id); }
-                        get-deps => { root.get-deps(m.id); }
+                    for m in root.mods: VerticalLayout {
+                        if m.header: GroupRow {
+                            item: m;
+                            fold => { root.fold-group(m.name); }
+                            rename => { root.rename-group(m.name); }
+                            up => { root.group-up(m.name); }
+                            down => { root.group-down(m.name); }
+                            delete => { root.delete-group(m.name); }
+                        }
+                        if !m.header: ModRow {
+                            item: m;
+                            show-author: root.show-author;
+                            toggled(v) => { root.toggle-mod(m.id, v); }
+                            remove => { root.remove-mod(m.id); }
+                            open-url(u) => { root.open-url(u); }
+                            open-folder => { root.open-mod-folder(m.id); }
+                            properties => { root.show-properties(m.id); }
+                            versions => { root.show-versions(m.id); }
+                            picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
+                            update => { root.update-mod(m.id); }
+                            get-deps => { root.get-deps(m.id); }
+                            group => { root.group-mod(m.id); }
+                            write-note => { root.note-mod(m.id); }
+                        }
                     }
                     if root.mods.length == 0 && root.current >= 0: Text {
                         text: root.filter != "" ? @tr("No mod with that name.")

@@ -14,6 +14,7 @@ mod browse_tab;
 mod downloads_page;
 mod fomod_prompt;
 mod import_list;
+mod labels_menu;
 mod plugins_tab;
 mod profile_menu;
 mod replace_prompt;
@@ -212,6 +213,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 update: update.into(),
                 missing: missing.into(),
                 enabled: m.enabled,
+                ..Default::default()
             }
         })
         .collect();
@@ -225,6 +227,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         }
     };
     ui.set_counts(counts.into());
+    let items = labels_menu::arrange(items, &crate::records::load(g.steam.appid).labels, !q.is_empty() || mode != 0);
     ui.set_mods(ModelRc::new(VecModel::from(items)));
 }
 
@@ -1808,6 +1811,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     downloads_page::connect(&ui, &state);
     versions_prompt::connect(&ui, &state);
     selection::connect(&ui, &state);
+    labels_menu::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

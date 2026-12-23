@@ -18,6 +18,7 @@ mod generated;
 mod gui;
 mod install;
 mod ipc;
+mod labels;
 mod launchers;
 mod loaders;
 mod log;

@@ -10,6 +10,15 @@ use std::rc::Rc;
 /// What the list of choices is for.
 pub enum Pick {
     Version(u32, Vec<Version>),
+    /// The group of these mods.
+    Group(Vec<String>),
+}
+
+pub fn show(ui: &AppWindow, state: &mut State, title: &str, items: Vec<PickItem>, pick: Pick) {
+    ui.set_pick_title(title.into());
+    ui.set_pick_items(ModelRc::new(VecModel::from(items)));
+    state.pick = Some(pick);
+    ui.set_pick_open(true);
 }
 
 fn row(v: &Version) -> PickItem {
@@ -88,10 +97,8 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let Some(ui) = weak.upgrade() else { return };
         ui.set_progress(Default::default());
         let list: Vec<Version> = serde_json::from_str(&json).unwrap_or_default();
-        ui.set_pick_title(tr!("Versions of {name}", "Versões de {name}").into());
-        ui.set_pick_items(ModelRc::new(VecModel::from(list.iter().map(row).collect::<Vec<_>>())));
-        st.borrow_mut().pick = Some(Pick::Version(appid as u32, list));
-        ui.set_pick_open(true);
+        let items = list.iter().map(row).collect();
+        show(&ui, &mut st.borrow_mut(), &tr!("Versions of {name}", "Versões de {name}"), items, Pick::Version(appid as u32, list));
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_picked(move |i| {
@@ -100,6 +107,7 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let pick = st.borrow_mut().pick.take();
         match pick {
             Some(Pick::Version(appid, mut list)) if (i as usize) < list.len() => install(&ui, &st.borrow(), appid, list.swap_remove(i as usize)),
+            Some(Pick::Group(ids)) => super::labels_menu::picked(&ui, &mut st.borrow_mut(), ids, i as usize),
             _ => {}
         }
     });
