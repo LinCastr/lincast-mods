@@ -44,6 +44,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   app: `Restore to vanilla` takes them too. Saves are never touched.
 - **Plugins** (Skyrim, Fallout, Oblivion, Starfield): turned on with their mod, listed in load order, with
   the ones that need a missing file marked, and sorted by LOOT's own library and lists.
+- **Script extenders** (SKSE, F4SE, NVSE and the others) start with the game, from Steam too, and
+  Fallout, Oblivion and Starfield use the mods' loose textures with no .ini to edit.
 - **Profile codes** from r2modman and the Thunderstore app: installs the same mods in the same versions,
   with their settings.
 - **Nexus collections**, from the site's button or by address: skips what you already have. Premium accounts

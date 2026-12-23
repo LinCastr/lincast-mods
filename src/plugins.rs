@@ -71,16 +71,20 @@ pub fn present(g: &Game) -> BTreeSet<String> {
     kind(g).into_iter().flat_map(|_| fs::read_dir(g.mods_dir())).flatten().flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).filter(is_plugin).collect()
 }
 
-/// Where the game keeps its order: AppData/Local/<game> in the prefix.
-fn local_dir(g: &Game, kind: Kind) -> Result<PathBuf> {
-    let Some(prefix) = crate::proton::prefix(&g.steam) else {
-        bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.steam.name));
-    };
-    let users = prefix.join("drive_c/users");
+/// The Windows user's folder in the game's prefix, once the game was opened.
+pub fn user_dir(g: &Game) -> Option<PathBuf> {
+    let users = crate::proton::prefix(&g.steam)?.join("drive_c/users");
     // Proton's user is always "steamuser"; Wine uses the login name.
     let mut names: Vec<PathBuf> = fs::read_dir(&users).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n != "Public") && p.is_dir()).collect();
     names.sort_by_key(|p| p.file_name().is_some_and(|n| n != "steamuser"));
-    let user = names.into_iter().next().unwrap_or_else(|| users.join("steamuser"));
+    Some(names.into_iter().next().unwrap_or_else(|| users.join("steamuser")))
+}
+
+/// Where the game keeps its order: AppData/Local/<game> in the prefix.
+fn local_dir(g: &Game, kind: Kind) -> Result<PathBuf> {
+    let Some(user) = user_dir(g) else {
+        bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.steam.name));
+    };
     let local = user.join("AppData/Local");
     let dirs = kind.local_dirs();
     Ok(local.join(dirs.iter().find(|d| local.join(d).is_dir()).unwrap_or(&dirs[0])))

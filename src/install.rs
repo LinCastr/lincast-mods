@@ -171,7 +171,7 @@ fn text(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
-fn same_content(a: &Path, b: &Path) -> bool {
+pub fn same_content(a: &Path, b: &Path) -> bool {
     let len = |p| fs::metadata(p).map(|m| m.len()).ok();
     len(a) == len(b) && fs::read(a).ok() == fs::read(b).ok()
 }
@@ -466,7 +466,9 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
             .min_by_key(|a| a.components().count())
     };
     let first = |r: &Path| r.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
-    let is_root = |r: &Path| r.components().count() > 1 && def.roots.iter().any(|x| x.eq_ignore_ascii_case(&first(r)));
+    // A script extender may come without a Data folder: its loader goes beside the game.
+    let is_loader = |r: &Path| def.plugins.is_some_and(|k| r.as_os_str().eq_ignore_ascii_case(crate::bethesda::extender(k).loader));
+    let is_root = |r: &Path| is_loader(r) || r.components().count() > 1 && def.roots.iter().any(|x| x.eq_ignore_ascii_case(&first(r)));
     let is_inside = |r: &Path| {
         let (name, deep) = (first(r).to_lowercase(), r.components().count() > 1);
         def.inside.iter().any(|i| match i.strip_prefix("*.") {
@@ -475,9 +477,12 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         })
     };
     if let Some(b) = base(&is_root) {
+        // Extenders bring their source code along.
+        let has_source = files.iter().any(|f| rel(f).strip_prefix(&b).is_ok_and(is_loader));
         for f in &files {
             if let Ok(r) = rel(f).strip_prefix(&b)
                 && !top_doc(r)
+                && !(has_source && first(r).eq_ignore_ascii_case("src"))
             {
                 plan.files.push((f.clone(), r.to_path_buf()));
             }
@@ -666,12 +671,13 @@ fn install_from(
             game.loader.label()
         )
     });
-    let plan = match game.loader {
+    let mut plan = match game.loader {
         Loader::Smapi => plan_smapi(game, &tmp.0, &stem),
         Loader::MelonLoader | Loader::BepInEx => plan_unity(game, &tmp.0, &stem),
         Loader::Files if staged => plan_staged(game.def.context("game definition")?, &tmp.0),
         Loader::Files => plan_files(game.def.context("game definition")?, &tmp.0, &stem),
     }?;
+    let warning = warning.or(crate::bethesda::add_launcher(game, &mut plan.files));
     let rec = Record {
         name: name.unwrap_or(stem),
         files: Vec::new(),
@@ -687,6 +693,9 @@ fn install_from(
     let mut rec = place(game, plan, rec, how.replace)?;
     if let Err(e) = crate::plugins::turn_on_new(game, &before) {
         rec.warning = Some(tr!("its plugins are off: {e:#}", "os plugins dele estão desligados: {e:#}"));
+    }
+    if let Err(e) = crate::bethesda::prepare(game) {
+        crate::log::line(&format!("settings of {}: {e:#}", game.steam.name));
     }
     Ok(rec)
 }

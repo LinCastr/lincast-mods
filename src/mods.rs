@@ -387,6 +387,7 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
             records::save(game.steam.appid, &recs)?;
             tx.commit();
             prune_all(game.dir(), &recs.mods[i]);
+            crate::bethesda::tidy(game);
             if !enable {
                 crate::plugins::tidy(game);
             } else if let Err(e) = crate::plugins::turn_on_new(game, &before) {
@@ -575,6 +576,7 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
             // Saved even when something failed: the record then has only what is left.
             records::save(appid, &recs)?;
             crate::plugins::tidy(game);
+            crate::bethesda::tidy(game);
             r
         }
         None => {
@@ -733,6 +735,8 @@ pub fn restore(game: &Game) -> Result<Restored> {
     })();
     records::save(appid, &recs)?;
     crate::plugins::tidy(game);
+    crate::bethesda::tidy(game);
+    recs = records::load(appid);
     let loader = result?;
     if (loader.is_some() || game.loader == Loader::Files)
         && let Err(e) = crate::proton::unfix(game)

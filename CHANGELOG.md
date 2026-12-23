@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- SKSE, SKSE64, F4SE, NVSE, FOSE and OBSE start with the game, from Steam too: the extender's loader
+  takes the place of the game's launcher, which comes back when the extender is turned off or removed.
+  Starfield has no launcher, so the app shows the launch option SFSE needs.
+- Fallout 3, New Vegas and 4, Oblivion and Starfield now use the loose files of mods (textures, meshes).
+  The app sets it in the game's .ini and puts back what was there when no mod needs it.
+- Script extenders without a Data folder, like SFSE, install in the right place.
+
 ## 0.2.0
 
 The first release. It runs on x86_64 systems with glibc 2.35 or newer (Ubuntu 22.04, Debian 12,

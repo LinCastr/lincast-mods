@@ -1,6 +1,7 @@
 // First, so `tr!` is visible in every module below.
 #[macro_use]
 mod i18n;
+mod bethesda;
 mod browse;
 mod collections;
 mod config;
@@ -189,6 +190,7 @@ fn run(args: &[String]) -> Result<()> {
         ("fix", [q]) => {
             let g = game(q)?;
             proton::fix(&g)?;
+            bethesda::prepare(&g)?;
             println!("{}", tr!("{} will load its mods now ({}).", "{} vai carregar os mods agora ({}).", g.steam.name, g.kind()));
         }
         ("vcrun", [q]) => {

@@ -62,6 +62,9 @@ pub struct Records {
     /// Files that mods created while the game ran.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub generated: BTreeSet<String>,
+    /// The game's .ini was changed so that it uses the mods' loose files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loose: Option<crate::bethesda::Loose>,
     /// Numbers the kept copies: the highest one is the last to be replaced.
     #[serde(default)]
     pub kept: u64,
