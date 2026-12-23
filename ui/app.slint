@@ -84,6 +84,14 @@ export struct BrowseItem {
     page: string,
 }
 
+// Two mods with the same files: which one's copies are in use.
+export struct ConflictItem {
+    winner: string,
+    loser: string,
+    count: string,
+    files: string,
+}
+
 component Toggle inherits Rectangle {
     in-out property <bool> on;
     callback toggled(bool);
@@ -1149,6 +1157,55 @@ component BrowseRow inherits Rectangle {
     }
 }
 
+component ConflictRow inherits Rectangle {
+    in property <ConflictItem> item;
+    property <bool> open;
+    callback prefer();
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open = !root.open; }
+    }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                Text {
+                    text: item.winner;
+                    color: Theme.text;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("replaces {0} of {1}", item.count, item.loser);
+                    color: Theme.dim;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button {
+                    text: @tr("Use the other");
+                    clicked => { root.prefer(); }
+                }
+            }
+        }
+        if root.open: Text {
+            text: item.files;
+            color: Theme.faint;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "lincast-mods";
     preferred-width: 1180px;
@@ -1168,6 +1225,7 @@ export component AppWindow inherits Window {
     in property <bool> game-on-steam: true;
     in property <bool> vcrun-missing;
     in property <string> game-missing-loader;
+    in property <[ConflictItem]> conflicts;
     in property <[UnityItem]> unity-games;
     in property <[ProfileItem]> r2-profiles;
     in property <int> installing: -1;
@@ -1200,7 +1258,7 @@ export component AppWindow inherits Window {
     in property <string> wallust-path;
     in-out property <int> theme-mode;
     in-out property <int> lang-mode;
-    // Game page: 0 its mods, 1 browse.
+    // Game page: 0 its mods, 1 browse, 2 conflicts between mods.
     in-out property <int> game-tab;
     in property <bool> has-nexus;
     in property <bool> has-thunderstore;
@@ -1225,6 +1283,8 @@ export component AppWindow inherits Window {
     callback open-folder();
     callback copy-fix();
     callback apply-fix();
+    // Mod whose files should be used, and the one using their place now.
+    callback prefer-mod(string, string);
     callback install-vcrun();
     callback show-add-game();
     callback install-loader(int, string);
@@ -1484,6 +1544,11 @@ export component AppWindow inherits Window {
                         root.browse-search();
                     }
                 }
+                if root.conflicts.length > 0: TabLink {
+                    text: @tr("Conflicts");
+                    selected: root.game-tab == 2;
+                    clicked => { root.game-tab = 2; }
+                }
                 Rectangle { }
                 if root.game-tab == 0 && root.vcrun-missing: LinkText {
                     text: @tr("Install Visual C++");
@@ -1648,6 +1713,26 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            }
+
+            if root.game-tab == 2: ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 20px;
+                    spacing: 2px;
+                    Text {
+                        text: @tr("These mods have the same files. The game uses one copy; the other is kept.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                    }
+                    Rectangle { height: 8px; }
+                    for c in root.conflicts: ConflictRow {
+                        item: c;
+                        prefer => { root.prefer-mod(c.loser, c.winner); }
+                    }
+                }
             }
 
             if root.game-tab == 1: VerticalLayout {

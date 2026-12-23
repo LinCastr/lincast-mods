@@ -251,3 +251,15 @@ msgstr "Corrigir"
 
 msgid "Install Visual C++"
 msgstr "Instalar Visual C++"
+
+msgid "Conflicts"
+msgstr "Conflitos"
+
+msgid "replaces {0} of {1}"
+msgstr "substitui {0} de {1}"
+
+msgid "Use the other"
+msgstr "Usar o outro"
+
+msgid "These mods have the same files. The game uses one copy; the other is kept."
+msgstr "Estes mods têm os mesmos arquivos. O jogo usa uma cópia; a outra fica guardada."

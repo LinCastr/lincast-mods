@@ -39,6 +39,8 @@ Mods
                                   (they come back when this mod is removed)
   enable|disable <game> <mod>
   remove <game> <mod>             send it to the trash
+  conflicts <game>                files that more than one mod has, and whose is in use
+  prefer <game> <mod> <other>     use the first mod's copies instead of the other's
   restore <game>                  send everything the app installed to the trash
   deps <game>                     list missing dependencies (SMAPI)
   updates <game>                  check the game's Nexus mods for new versions
@@ -147,6 +149,22 @@ fn run(args: &[String]) -> Result<()> {
             println!("{}", tr!("Installing the Visual C++ runtime; this takes a few minutes…", "Instalando o Visual C++; leva alguns minutos…"));
             proton::install_vcrun(&g.steam)?;
             println!("{}", tr!("Visual C++ installed.", "Visual C++ instalado."));
+        }
+        ("conflicts", [q]) => {
+            let list = mods::contests(&game(q)?);
+            if list.is_empty() {
+                println!("{}", tr!("No conflicts.", "Nenhum conflito."));
+            }
+            for c in list {
+                println!("{}", tr!("{} wins over {}:", "{} vence {}:", c.winner, c.loser));
+                for f in c.files {
+                    println!("  {f}");
+                }
+            }
+        }
+        ("prefer", [q, name, over]) => {
+            let n = mods::prefer(&game(q)?, name, over)?;
+            println!("{}", tr!("{name} now wins over {over} ({n} files).", "{name} agora vence {over} ({n} arquivos)."));
         }
         ("restore", [q]) => {
             let g = game(q)?;

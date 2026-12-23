@@ -122,6 +122,19 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         ui.set_mods(ModelRc::default());
         return;
     };
+    let contests: Vec<ConflictItem> = mods::contests(g)
+        .into_iter()
+        .map(|c| ConflictItem {
+            count: if c.files.len() == 1 { tr!("1 file", "1 arquivo") } else { tr!("{} files", "{} arquivos", c.files.len()) }.into(),
+            files: c.files.join("\n").into(),
+            winner: c.winner.into(),
+            loser: c.loser.into(),
+        })
+        .collect();
+    if contests.is_empty() && ui.get_game_tab() == 2 {
+        ui.set_game_tab(0);
+    }
+    ui.set_conflicts(ModelRc::new(VecModel::from(contests)));
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
     let ts_updates = all
@@ -1693,6 +1706,19 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                     set_msg(&ui, if n == 1 { tr!("1 mod has a new version.", "1 mod tem versão nova.") } else { tr!("{n} mods have a new version.", "{n} mods têm versão nova.") }, false);
                 }
             }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_prefer_mod(move |name, over| {
+            let Some(ui) = weak.upgrade() else { return };
+            let st = state.borrow();
+            let Some(g) = st.game() else { return };
+            match mods::prefer(g, &name, &over) {
+                Ok(_) => set_msg(&ui, tr!("{name} now wins over {over}.", "{name} agora vence {over}."), false),
+                Err(e) => set_msg(&ui, format!("{e:#}"), true),
+            }
+            refresh_mods(&ui, &st);
         });
     }
     {

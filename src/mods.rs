@@ -488,6 +488,66 @@ fn remove_empty(dir: &Path) {
     let _ = fs::remove_dir(dir);
 }
 
+/// Two mods with the same files: one's copies are in use, the other's are kept aside.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Contest {
+    pub winner: String,
+    pub loser: String,
+    pub files: Vec<String>,
+}
+
+pub fn contests(game: &Game) -> Vec<Contest> {
+    let recs = records::load(game.steam.appid);
+    let mut out: Vec<Contest> = Vec::new();
+    for l in &recs.mods {
+        for f in l.replaced.keys() {
+            let Some(w) = recs.owner(f).map(|i| &recs.mods[i].name) else { continue };
+            match out.iter_mut().find(|c| c.winner == *w && c.loser == l.name) {
+                Some(c) => c.files.push(f.clone()),
+                None => out.push(Contest { winner: w.clone(), loser: l.name.clone(), files: vec![f.clone()] }),
+            }
+        }
+    }
+    out
+}
+
+/// Uses `name`'s copies of the files it shares with `over`. Returns how many changed.
+pub fn prefer(game: &Game, name: &str, over: &str) -> Result<usize> {
+    let appid = game.steam.appid;
+    let _lock = records::lock(appid)?;
+    let mut recs = records::load(appid);
+    let dir = game.dir();
+    let mut tx = Deploy::new(dir);
+    let mut n = 0;
+    for i in 0..recs.mods.len() {
+        if !recs.mods[i].name.eq_ignore_ascii_case(name) {
+            continue;
+        }
+        for (f, kept) in recs.mods[i].replaced.clone() {
+            let Some(j) = recs.owner(&f).filter(|j| recs.mods[*j].name.eq_ignore_ascii_case(over)) else { continue };
+            if !is_safe(&f) || !is_safe(&kept) || !exists(&dir.join(&kept)) {
+                continue;
+            }
+            if !exists(&dir.join(&f)) {
+                bail!("{}", tr!("enable {name} and {over} first", "ligue {name} e {over} antes"));
+            }
+            let theirs = recs.keep_path(&f);
+            tx.move_to(&dir.join(&f), &dir.join(&theirs))?;
+            tx.move_to(&dir.join(&kept), &dir.join(&f))?;
+            recs.mods[i].replaced.remove(&f);
+            recs.mods[j].replaced.insert(f, theirs);
+            n += 1;
+        }
+    }
+    if n == 0 {
+        bail!("{}", tr!("{over} has no file in the place of {name}'s", "{over} não tem nenhum arquivo no lugar dos de {name}"));
+    }
+    records::save(appid, &recs)?;
+    tx.commit();
+    remove_empty(&dir.join(KEPT));
+    Ok(n)
+}
+
 /// Sends the mod to the trash (recoverable), with everything it installed that no
 /// other mod uses. A mod without a record (installed by hand): only its own unit.
 pub fn uninstall(game: &Game, id: &str) -> Result<String> {

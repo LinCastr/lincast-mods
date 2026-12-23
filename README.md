@@ -49,6 +49,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 - Reinstalling or updating a mod keeps the settings you edited.
 - When a mod would replace another mod's file, the app says whose it is and asks. The replaced
   copy is kept and comes back when you remove the newer mod.
+- The **Conflicts** tab shows mods with the same files and switches which one's copies the game
+  uses, without reinstalling.
 - An install that fails partway is undone.
 - **Restore to vanilla** sends every mod the app installed, and the loader if the app installed
   it, to the trash. Mods you installed by hand stay.
@@ -129,6 +131,8 @@ lincast-mods mods <game>          list a game's mods
 lincast-mods install [--replace] <game> <file>...
 lincast-mods enable|disable|remove <game> <mod>
 lincast-mods restore <game>       send everything the app installed to the trash
+lincast-mods conflicts <game>     files that more than one mod has, and whose is in use
+lincast-mods prefer <game> <mod> <other>
 lincast-mods unity                list Unity games without a loader
 lincast-mods loader <game> melonloader|bepinex
 lincast-mods updates <game>       check Nexus mods for new versions

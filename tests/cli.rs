@@ -699,6 +699,12 @@ fn files_mixed_with_the_games_come_apart_again() {
     assert_eq!(read(sky.clone()), "red");
     assert!(game.join("red_loader.exe").is_file(), "files beside Data go beside Data");
 
+    let text = h.ok(&["conflicts", "skyrim"]);
+    assert!(text.contains("Red wins over Blue") && text.contains("Data/Textures/sky.dds"), "{text}");
+    h.ok(&["prefer", "skyrim", "Blue", "Red"]);
+    assert_eq!(read(sky.clone()), "blue");
+    assert!(!h.run(&["prefer", "skyrim", "Blue", "Red"]).0, "nothing left to change");
+
     h.ok(&["disable", "skyrim", "Blue"]);
     assert_eq!(read(sky.clone()), "red");
     assert!(!game.join("Data/Blue.esp").exists() && h.ok(&["mods", "skyrim"]).contains("off  Blue"));
