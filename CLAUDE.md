@@ -75,6 +75,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `ui/app.slint` | The whole UI. Global `Theme` colors set from Rust (`theme.rs`). |
 | `src/steam.rs`, `vdf.rs` | Steam libraries, appmanifests, Proton detection, launch options, library art. |
 | `src/games.rs` | `Loader` enum (SMAPI, MelonLoader, BepInEx), known games, loader detection. |
+| `src/defs.rs`, `assets/games.toml` | Games the app knows, plus the user's own `games/*.toml` (format: `docs/games.md`). |
 | `src/mods.rs` | Listing mods (SMAPI/Thunderstore manifests, DLLs), enable/disable, uninstall. |
 | `src/install.rs` | Archive extraction (zip native; 7z/bsdtar for others) and file placement per loader. |
 | `src/deploy.rs` | Every write to a game folder: undo log, letter case of existing folders. |
@@ -113,6 +114,9 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 - Never write to a game folder with `fs` directly: go through `Deploy`, holding
   `records::lock`, and save the record before `commit`.
 - Proton games need `WINEDLLOVERRIDES` (`winhttp=n,b` BepInEx, `version=n,b` MelonLoader).
+- `Loader::Files` games (Skyrim, Witcher 3) have no mods folder of their own to scan: the record is
+  the list, every file is recorded, the game's own files go to `Records::originals`, and a disabled
+  mod's files wait in `.lincast-disabled/<n>/` (`Record::off`).
 - Flickable: use `content-*`, not the deprecated `viewport-*`.
 
 ## Testing with clicks (local session, Hyprland)

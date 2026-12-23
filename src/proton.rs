@@ -125,16 +125,20 @@ fn edit(g: &SteamGame, dll: &str, value: Option<&str>) -> Result<()> {
 
 /// Makes Wine load the loader's DLL from the game folder.
 pub fn fix(g: &Game) -> Result<()> {
-    let Some(dll) = g.loader.proxy_dll().filter(|_| g.steam.uses_proton()) else { return Ok(()) };
-    edit(&g.steam, dll, Some("native,builtin"))
+    if !g.steam.uses_proton() {
+        return Ok(());
+    }
+    g.dlls().iter().try_for_each(|dll| edit(&g.steam, dll, Some("native,builtin")))
 }
 
 /// Undoes `fix`, when the loader goes away.
 pub fn unfix(g: &Game) -> Result<()> {
-    match g.loader.proxy_dll() {
-        Some(dll) if has_override(&g.steam, dll) => edit(&g.steam, dll, None),
-        _ => Ok(()),
-    }
+    // Mods that brought a DLL are gone by now, so ask the definition, not the folder.
+    let dlls: Vec<String> = match g.def {
+        Some(d) if g.loader == crate::games::Loader::Files => d.dlls.iter().filter_map(|p| Path::new(p).file_stem()).map(|s| s.to_string_lossy().to_lowercase()).collect(),
+        _ => g.dlls(),
+    };
+    dlls.iter().filter(|dll| has_override(&g.steam, dll)).try_for_each(|dll| edit(&g.steam, dll, None))
 }
 
 // ---- Visual C++ ---------------------------------------------------------------

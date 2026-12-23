@@ -110,7 +110,7 @@ fn pick_download(loader: Loader, il2cpp: bool) -> Result<(String, String)> {
                 n == "BepInEx-Unity.IL2CPP-win-x64-6.0.0-pre.2.zip"
             })
         }),
-        Loader::Smapi => bail!("{}", tr!("SMAPI has its own installer (smapi.io)", "o SMAPI tem instalador próprio (smapi.io)")),
+        Loader::Smapi | Loader::Files => bail!("{}", tr!("SMAPI has its own installer (smapi.io)", "o SMAPI tem instalador próprio (smapi.io)")),
     }
 }
 

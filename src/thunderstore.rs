@@ -275,7 +275,7 @@ fn plain_slug(s: &str) -> bool {
 pub fn game_for<'a>(r: &PackageRef, games: &'a [Game]) -> Option<&'a Game> {
     games
         .iter()
-        .filter(|g| g.loader != Loader::Smapi)
+        .filter(|g| !matches!(g.loader, Loader::Smapi | Loader::Files))
         .find(|g| community_for(&g.steam).is_some_and(|c| in_community(&c, r)))
 }
 
@@ -287,7 +287,7 @@ pub fn installed(game: &Game, p: &Package) -> bool {
 
 /// Installs the package with its dependencies. Returns the records, root package last.
 pub fn install(game: &Game, r: &PackageRef, replace: bool, mut on_step: impl FnMut(&str)) -> Result<Vec<Record>> {
-    if game.loader == Loader::Smapi {
+    if matches!(game.loader, Loader::Smapi | Loader::Files) {
         bail!("{}", tr!("Thunderstore packages are for BepInEx and MelonLoader games", "pacotes da Thunderstore são para jogos com BepInEx ou MelonLoader"));
     }
     let list = resolve(r)?;

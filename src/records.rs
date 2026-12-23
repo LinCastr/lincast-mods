@@ -41,6 +41,9 @@ pub struct Record {
     /// (`.lincast-replaced/<n>/...`, relative to the game folder).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replaced: BTreeMap<String, String>,
+    /// Disabled, in a game without a loader: the folder that holds its files meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<String>,
     /// Install warning (e.g. mod made for another loader). Not saved.
     #[serde(skip)]
     pub warning: Option<String>,
@@ -119,7 +122,7 @@ impl Records {
     /// containing it).
     pub fn owner(&self, rel: &str) -> Option<usize> {
         self.mods.iter().position(|r| {
-            !r.replaced.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
+            r.off.is_none() && !r.replaced.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
         })
     }
 
@@ -154,7 +157,7 @@ impl Records {
         // The same folder under another name was replaced whole: it belongs to the new record.
         // Libraries in UserLibs/ are often shipped by several mods, and replaced files stay
         // with their mod.
-        for r in &mut self.mods {
+        for r in self.mods.iter_mut().filter(|r| r.off.is_none()) {
             let covered = std::mem::take(&mut r.files);
             r.files = covered
                 .into_iter()
@@ -204,7 +207,7 @@ mod tests {
     use super::*;
 
     fn rec(name: &str, files: &[&str]) -> Record {
-        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), warning: None }
+        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), off: None, warning: None }
     }
 
     #[test]

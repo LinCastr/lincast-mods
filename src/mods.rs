@@ -1,6 +1,6 @@
 //! Lists, enables and disables a game's mods.
 
-use crate::deploy::{self, DISABLED, KEPT, exists};
+use crate::deploy::{self, DISABLED, Deploy, KEPT, exists};
 use crate::games::{Game, Loader};
 use crate::records::{self, Records, is_inside, is_safe};
 use anyhow::{Context, Result, bail};
@@ -108,6 +108,12 @@ pub fn manifest(path: &Path) -> Option<serde_json::Value> {
 
 /// Where the mod is now (enabled or disabled location).
 pub fn mod_path(game: &Game, id: &str) -> Option<std::path::PathBuf> {
+    if game.loader == Loader::Files {
+        let recs = records::load(game.steam.appid);
+        let r = &recs.mods[by_id(&recs, id)?];
+        let root = r.off.as_ref().filter(|o| is_safe(o)).map_or(game.dir().to_path_buf(), |o| game.dir().join(o));
+        return r.files.iter().filter(|f| is_safe(f)).map(|f| root.join(f)).find(|p| exists(p));
+    }
     [game.mods_dir().join(id), game.disabled_dir().join(id)].into_iter().find(|p| p.exists())
 }
 
@@ -264,6 +270,7 @@ fn describe(loader: Loader, path: &Path, enabled: bool) -> Option<Mod> {
                 m.name = humanize(&m.id);
             }
         }
+        Loader::Files => return None,
         Loader::Smapi => {
             if !path.is_dir() {
                 return None;
@@ -289,7 +296,42 @@ fn scan(loader: Loader, dir: &Path, enabled: bool, out: &mut Vec<Mod>) {
     out.extend(rd.flatten().filter_map(|e| describe(loader, &e.path(), enabled)));
 }
 
+/// In a game without a loader the mods' files are mixed with the game's: the record is what
+/// tells them apart, and its name identifies the mod.
+fn id_of(r: &records::Record) -> String {
+    r.name.replace('/', "-")
+}
+
+fn by_id(recs: &Records, id: &str) -> Option<usize> {
+    recs.mods.iter().position(|r| id_of(r) == id)
+}
+
+fn list_records(game: &Game) -> Vec<Mod> {
+    let mut mods: Vec<Mod> = records::load(game.steam.appid)
+        .mods
+        .into_iter()
+        .map(|r| Mod {
+            id: id_of(&r),
+            version: r.nexus.as_ref().and_then(|n| n.version.clone()),
+            author: None,
+            enabled: r.off.is_none(),
+            nexus_key: r.nexus.as_ref().map(|n| (n.domain.clone(), n.mod_id)),
+            smapi_nexus_id: None,
+            icon_src: None,
+            source: if r.nexus.is_some() { Source::Nexus } else { Source::Unknown },
+            ts_key: None,
+            nexus: r.nexus,
+            name: r.name,
+        })
+        .collect();
+    mods.sort_by_key(|a| a.name.to_lowercase());
+    mods
+}
+
 pub fn list(game: &Game) -> Vec<Mod> {
+    if game.loader == Loader::Files {
+        return list_records(game);
+    }
     let mut mods = Vec::new();
     scan(game.loader, &game.mods_dir(), true, &mut mods);
     scan(game.loader, &game.disabled_dir(), false, &mut mods);
@@ -297,7 +339,7 @@ pub fn list(game: &Game) -> Vec<Mod> {
     // SMAPI mods already have a name in manifest.json.
     let recs = records::load(game.steam.appid);
     for m in &mut mods {
-        if let Some(i) = recs.owner(&format!("{}/{}", game.loader.mods_dir(), m.id)) {
+        if let Some(i) = recs.owner(&format!("{}/{}", game.mods_rel(), m.id)) {
             let r = &recs.mods[i];
             m.nexus = r.nexus.clone();
             m.nexus_key = r.nexus.as_ref().map(|n| (n.domain.clone(), n.mod_id));
@@ -335,6 +377,18 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<()> {
         bail!("{}", tr!("invalid mod name: {id}", "nome de mod inválido: {id}"));
     }
     let _lock = records::lock(game.steam.appid)?;
+    if game.loader == Loader::Files {
+        let mut recs = records::load(game.steam.appid);
+        let i = by_id(&recs, id).with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?;
+        if recs.mods[i].off.is_none() != enable {
+            let mut tx = Deploy::new(game.dir());
+            switch(game.dir(), &mut recs, &mut tx, i, enable)?;
+            records::save(game.steam.appid, &recs)?;
+            tx.commit();
+            prune_all(game.dir(), &recs.mods[i]);
+        }
+        return Ok(());
+    }
     let (from, to) = if enable {
         (game.disabled_dir(), game.mods_dir())
     } else {
@@ -371,6 +425,69 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<()> {
     Ok(())
 }
 
+/// Turns a recorded mod on or off file by file. Off: its files go to a folder of their own and
+/// what they had replaced comes back. On: it goes over whatever is there, which is kept.
+pub fn switch(dir: &Path, recs: &mut Records, tx: &mut Deploy, i: usize, on: bool) -> Result<()> {
+    let files: Vec<String> = recs.mods[i].files.iter().filter(|f| is_safe(f)).cloned().collect();
+    if on {
+        let Some(off) = recs.mods[i].off.clone().filter(|o| is_safe(o)) else { return Ok(()) };
+        for f in files.iter().filter(|f| exists(&dir.join(&off).join(f))) {
+            if exists(&dir.join(f)) {
+                let kept = recs.keep_path(f);
+                tx.move_to(&dir.join(f), &dir.join(&kept))?;
+                match recs.owner(f) {
+                    Some(j) => recs.mods[j].replaced.insert(f.clone(), kept),
+                    None => recs.originals.insert(f.clone(), kept),
+                };
+            }
+            tx.move_to(&dir.join(&off).join(f), &dir.join(f))?;
+        }
+        recs.mods[i].off = None;
+        return Ok(());
+    }
+    recs.kept += 1;
+    let off = format!("{DISABLED}/{:06}", recs.kept);
+    for f in &files {
+        let to = dir.join(&off).join(f);
+        if let Some(kept) = recs.mods[i].replaced.remove(f) {
+            // Another mod's copy is in use; ours is the kept one.
+            if is_safe(&kept) && exists(&dir.join(&kept)) {
+                tx.move_to(&dir.join(kept), &to)?;
+            }
+            continue;
+        }
+        if exists(&dir.join(f)) {
+            tx.move_to(&dir.join(f), &to)?;
+        }
+        if let Some(kept) = recs.take_kept(f)
+            && exists(&dir.join(&kept))
+        {
+            tx.move_to(&dir.join(kept), &dir.join(f))?;
+        }
+    }
+    recs.mods[i].off = Some(off);
+    Ok(())
+}
+
+/// Folders a mod's files leave empty when they move.
+fn prune_all(dir: &Path, r: &records::Record) {
+    for f in r.files.iter().filter(|f| is_safe(f)) {
+        prune(dir, &dir.join(f));
+    }
+    for sub in [KEPT, DISABLED] {
+        remove_empty(&dir.join(sub));
+    }
+}
+
+fn remove_empty(dir: &Path) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            remove_empty(&e.path());
+        }
+    }
+    let _ = fs::remove_dir(dir);
+}
+
 /// Sends the mod to the trash (recoverable), with everything it installed that no
 /// other mod uses. A mod without a record (installed by hand): only its own unit.
 pub fn uninstall(game: &Game, id: &str) -> Result<String> {
@@ -379,11 +496,16 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
     }
     let appid = game.steam.appid;
     let _lock = records::lock(appid)?;
-    let unit = format!("{}/{id}", game.loader.mods_dir());
+    let unit = format!("{}/{id}", game.mods_rel());
     let mut recs = records::load(appid);
-    match recs.owner(&unit) {
+    let found = if game.loader == Loader::Files {
+        Some(by_id(&recs, id).with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?)
+    } else {
+        recs.owner(&unit)
+    };
+    match found {
         Some(i) => {
-            let r = remove_record(game.dir(), &mut recs, i);
+            let r = remove_record(game, &mut recs, i);
             // Saved even when something failed: the record then has only what is left.
             records::save(appid, &recs)?;
             r
@@ -401,7 +523,11 @@ fn trash(p: &Path) -> Result<()> {
 
 /// Sends a mod's files to the trash, except those another mod also installed, and brings
 /// back the files it had replaced.
-fn remove_record(dir: &Path, recs: &mut Records, i: usize) -> Result<String> {
+fn remove_record(game: &Game, recs: &mut Records, i: usize) -> Result<String> {
+    let dir = game.dir();
+    if game.loader == Loader::Files {
+        return remove_files(dir, recs, i);
+    }
     let mut rec = recs.mods.remove(i);
     while let Some(f) = rec.files.first().cloned() {
         let shared = recs.mods.iter().any(|r| r.files.contains(&f) && !r.replaced.contains_key(&f));
@@ -433,6 +559,29 @@ fn remove_record(dir: &Path, recs: &mut Records, i: usize) -> Result<String> {
         }
     }
     Ok(rec.name)
+}
+
+/// A mod of a game without a loader can have thousands of files: they go to the trash as one
+/// folder with the mod's name.
+fn remove_files(dir: &Path, recs: &mut Records, i: usize) -> Result<String> {
+    let before = recs.mods[i].clone();
+    if before.off.is_none() {
+        let mut tx = Deploy::new(dir);
+        switch(dir, recs, &mut tx, i, false)?;
+        tx.commit();
+        prune_all(dir, &before);
+    }
+    if let Some(off) = recs.mods[i].off.clone().filter(|o| is_safe(o) && exists(&dir.join(o))) {
+        let named = dir.join(DISABLED).join(id_of(&before));
+        let from = dir.join(&off);
+        let to = if exists(&named) || fs::rename(&from, &named).is_err() { from.clone() } else { named };
+        if let Err(e) = trash(&to) {
+            let _ = fs::rename(&to, &from);
+            return Err(e);
+        }
+        remove_empty(&dir.join(DISABLED));
+    }
+    Ok(recs.mods.remove(i).name)
 }
 
 /// Sends one path to the trash, enabled or disabled, leaving the files listed in `theirs`,
@@ -508,13 +657,13 @@ pub fn restore(game: &Game) -> Result<Restored> {
     let mods = recs.mods.len();
     let result = (|| {
         while let Some(last) = recs.mods.len().checked_sub(1) {
-            remove_record(dir, &mut recs, last)?;
+            remove_record(game, &mut recs, last)?;
         }
         remove_loader(dir, &mut recs)
     })();
     records::save(appid, &recs)?;
     let loader = result?;
-    if loader.is_some()
+    if (loader.is_some() || game.loader == Loader::Files)
         && let Err(e) = crate::proton::unfix(game)
     {
         crate::log::line(&format!("restoring {}: {e:#}", game.steam.name));

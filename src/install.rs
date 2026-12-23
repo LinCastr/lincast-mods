@@ -1,6 +1,7 @@
 //! Installs a mod from an archive (.zip natively; .7z/.rar through 7z or bsdtar).
 
 use crate::deploy::{DISABLED, Deploy, Names, exists};
+use crate::defs::GameDef;
 use crate::games::{Game, Loader};
 use crate::records::{self, NexusSource, Record, TsSource};
 use anyhow::{Context, Result, bail};
@@ -183,6 +184,15 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool) -> Result<
     let configs: Vec<String> = plan.configs.iter().filter(|_| plan.own_configs).map(|(_, rel)| text(rel)).collect();
     rec.files = files.iter().chain(&configs).cloned().collect();
     let me = recs.same_mod(&rec);
+    let is_files = game.loader == Loader::Files;
+    if is_files {
+        // The name identifies the mod in the list.
+        let taken = |n: &str| recs.mods.iter().enumerate().any(|(i, r)| Some(i) != me && r.name == n);
+        if taken(&rec.name) {
+            let n = (2..).find(|n| !taken(&format!("{} ({n})", rec.name))).unwrap_or(2);
+            rec.name = format!("{} ({n})", rec.name);
+        }
+    }
     // Where a path is now: with its mod's folder in `.lincast-disabled` when that is disabled.
     let at = |root: &Path, rel: &Path| if !exists(&dir.join(root)) && exists(&off.join(root)) { off.join(rel) } else { dir.join(rel) };
     let root_of = |recs: &records::Records, rel: &Path| match (&plan.group, recs.owner(&text(rel))) {
@@ -209,6 +219,9 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool) -> Result<
     }
 
     let mut tx = Deploy::new(&dir);
+    if let Some(i) = me.filter(|i| recs.mods[*i].off.is_some()) {
+        crate::mods::switch(&dir, &mut recs, &mut tx, i, true)?;
+    }
     for (src, rel) in &plan.units {
         let dst = at(rel, rel);
         let old = if exists(&dst) { Some(tx.set_aside(&dst)?) } else { None };
@@ -246,7 +259,12 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool) -> Result<
                 let kept = recs.keep_path(&name);
                 tx.move_to(&dst, &dir.join(&kept))?;
                 recs.mods[i].replaced.insert(name, kept);
-            } else if rel.file_name().is_some_and(|n| n == "config.json") {
+            } else if is_files && recs.owner(&name).is_none() {
+                // The game's own file, or one put there by hand.
+                let kept = recs.keep_path(&name);
+                tx.move_to(&dst, &dir.join(&kept))?;
+                recs.originals.insert(name, kept);
+            } else if !is_files && rel.file_name().is_some_and(|n| n == "config.json") {
                 continue;
             }
         }
@@ -321,7 +339,7 @@ fn plan_smapi(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
         if !is_plain_name(&name) {
             bail!("{}", tr!("invalid mod folder name: {name}", "nome de pasta de mod inválido: {name}"));
         }
-        plan.units.push((src, Path::new(game.loader.mods_dir()).join(name)));
+        plan.units.push((src, Path::new(game.mods_rel()).join(name)));
     }
     Ok(plan)
 }
@@ -357,7 +375,7 @@ fn plan_unity(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
     };
     // The loader's own spelling, whatever the archive's.
     let spelled = |names: &[&'static str], c: &str| names.iter().find(|k| k.eq_ignore_ascii_case(c)).copied();
-    let mods_dir = Path::new(game.loader.mods_dir());
+    let mods_dir = Path::new(game.mods_rel());
     let mut plan = Plan { own_configs: true, ..Plan::default() };
     let mut loose: Vec<PathBuf> = Vec::new();
     for f in &files {
@@ -400,6 +418,93 @@ fn plan_unity(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
     }
     if plan.files.is_empty() && plan.configs.is_empty() {
         bail!("{}", tr!("nothing to install found (no DLL or {} folder)", "não achei nada para instalar (nenhuma DLL nem pasta do {})", game.loader.label()));
+    }
+    Ok(plan)
+}
+
+/// Games without a loader: finds what the archive has that the game knows (see docs/games.md)
+/// and lays it over the game folder. Every file is recorded.
+fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    let rel = |f: &Path| f.strip_prefix(root).unwrap_or(f).to_path_buf();
+    files.retain(|f| !rel(f).components().any(|c| c.as_os_str().eq_ignore_ascii_case("fomod")));
+    files.sort();
+    let mods = Path::new(&def.mods);
+    let mut plan = Plan::default();
+    let top_doc = |r: &Path| r.components().count() == 1 && is_doc(&r.to_string_lossy());
+    // The folder closest to the top for which `hit` accepts a file's path inside it.
+    let base = |hit: &dyn Fn(&Path) -> bool| {
+        files
+            .iter()
+            .flat_map(|f| {
+                let r = rel(f);
+                r.ancestors().skip(1).filter(|a| hit(r.strip_prefix(a).unwrap_or(&r))).map(Path::to_path_buf).collect::<Vec<_>>()
+            })
+            .min_by_key(|a| a.components().count())
+    };
+    let first = |r: &Path| r.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
+    let is_root = |r: &Path| r.components().count() > 1 && def.roots.iter().any(|x| x.eq_ignore_ascii_case(&first(r)));
+    let is_inside = |r: &Path| {
+        let (name, deep) = (first(r).to_lowercase(), r.components().count() > 1);
+        def.inside.iter().any(|i| match i.strip_prefix("*.") {
+            Some(ext) => !deep && name.ends_with(&format!(".{}", ext.to_lowercase())),
+            None => deep && name.eq_ignore_ascii_case(i),
+        })
+    };
+    if let Some(b) = base(&is_root) {
+        for f in &files {
+            if let Ok(r) = rel(f).strip_prefix(&b)
+                && !top_doc(r)
+            {
+                plan.files.push((f.clone(), r.to_path_buf()));
+            }
+        }
+        return Ok(plan);
+    }
+    if let Some(marker) = &def.marker {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        for f in &files {
+            let r = rel(f);
+            let comps: Vec<_> = r.components().collect();
+            if let Some(i) = comps.iter().position(|c| c.as_os_str().eq_ignore_ascii_case(marker)) {
+                let d: PathBuf = comps[..i].iter().collect();
+                if !dirs.contains(&d) {
+                    dirs.push(d);
+                }
+            }
+        }
+        for d in &dirs {
+            let name = if d.as_os_str().is_empty() { format!("{}{}", def.prefix, stem.replace(' ', "")) } else { name_of(d) };
+            let to = def.folders.iter().find(|(p, _)| name.to_lowercase().starts_with(&p.to_lowercase())).map_or(mods, |(_, dir)| Path::new(dir));
+            for f in &files {
+                if let Ok(r) = rel(f).strip_prefix(d) {
+                    plan.files.push((f.clone(), to.join(&name).join(r)));
+                }
+            }
+        }
+        if !dirs.is_empty() {
+            return Ok(plan);
+        }
+    }
+    if let Some(b) = base(&is_inside) {
+        for f in &files {
+            if let Ok(r) = rel(f).strip_prefix(&b)
+                && !top_doc(r)
+            {
+                plan.files.push((f.clone(), mods.join(r)));
+            }
+        }
+        return Ok(plan);
+    }
+    for f in &files {
+        let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if let Some(dir) = def.loose.get(&ext) {
+            plan.files.push((f.clone(), Path::new(dir).join(name_of(f))));
+        }
+    }
+    if plan.files.is_empty() {
+        bail!("{}", tr!("nothing in this archive looks like a mod for {}", "nada neste arquivo parece um mod para {}", def.name));
     }
     Ok(plan)
 }
@@ -492,7 +597,7 @@ fn install_from(
         drop(tmp);
         return install_thunderstore(game, archive, &folder, &name.unwrap_or_else(|| pkg_name.replace('_', " ")), source, replace);
     }
-    let warning = dll_loader(&tmp.0).filter(|l| *l != game.loader).map(|l| {
+    let warning = dll_loader(&tmp.0).filter(|l| *l != game.loader && game.loader != Loader::Files).map(|l| {
         tr!(
             "this mod was made for {}, but the game uses {}: it won't load. Look for the {} version on the mod page.",
             "este mod foi feito para {}, mas o jogo usa {}: ele não vai carregar. Procure a versão para {} na página do mod.",
@@ -504,6 +609,7 @@ fn install_from(
     let plan = match game.loader {
         Loader::Smapi => plan_smapi(game, &tmp.0, &stem),
         Loader::MelonLoader | Loader::BepInEx => plan_unity(game, &tmp.0, &stem),
+        Loader::Files => plan_files(game.def.context("game definition")?, &tmp.0, &stem),
     }?;
     let rec = Record {
         name: name.unwrap_or(stem),
@@ -513,6 +619,7 @@ fn install_from(
         thunderstore,
         installed_at: records::now(),
         replaced: Default::default(),
+        off: None,
         warning,
     };
     place(game, plan, rec, replace)
@@ -588,6 +695,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
         thunderstore: source,
         installed_at: records::now(),
         replaced: Default::default(),
+        off: None,
         warning,
     };
     place(game, plan, rec, replace)

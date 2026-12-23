@@ -1,0 +1,56 @@
+# Adding a game
+
+lincast-mods knows the games in [`assets/games.toml`](../assets/games.toml). To add one, or to
+change how one of those works, put a `.toml` file in `~/.config/lincast-mods/games/` and open the
+app again. Your definitions win over the built-in ones. `lincast-mods games` says what is wrong
+with a file it can't read.
+
+A game with a mod loader needs four lines:
+
+```toml
+[[game]]
+name = "Slime Rancher 2"
+steam = [1657630]
+loader = "melonloader"     # or "smapi", "bepinex", "files"
+nexus = "slimerancher2"    # the game's name in Nexus addresses
+```
+
+`steam` lists the AppIDs. Without it, and for games from other launchers, the name has to match
+(capital letters and punctuation don't count).
+
+## Games without a loader
+
+With `loader = "files"`, mods are files copied into the game folder. The app looks in the archive
+for the first of these that it finds:
+
+| Key | Meaning |
+| --- | --- |
+| `roots` | Folders that exist in the game folder. An archive that has one is laid over the game folder. |
+| `marker` | A file or folder every mod has. The folder holding it is the mod, and goes to `mods`. |
+| `inside` | What a mod puts directly in `mods`: folder names, or `"*.ext"`. |
+| `loose` | Loose files by extension, and the folder each goes to. |
+
+And these say where things go:
+
+| Key | Meaning |
+| --- | --- |
+| `mods` | Where mods go. `""` is the game folder itself. |
+| `prefix` | Put before a mod folder's name when the archive doesn't name it. |
+| `folders` | Mod folders whose name starts with the key go to another folder. |
+| `dlls` | DLLs that Proton has to load from the game folder, when a mod brings them. |
+
+```toml
+[[game]]
+name = "The Witcher 3: Wild Hunt"
+steam = [292030]
+loader = "files"
+nexus = "witcher3"
+mods = "Mods"
+roots = ["Mods", "DLC", "bin"]
+marker = "content"
+prefix = "mod"
+folders = { dlc = "DLC" }
+```
+
+Every path has to stay inside the game folder. The app lists the mods it installed; in these games
+it can't tell the ones you copied by hand from the game's own files.

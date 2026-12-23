@@ -17,12 +17,16 @@ pub struct Config {
     pub lang: String,
 }
 
-fn path() -> PathBuf {
+pub fn dir() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("lincast-mods/config.json")
+        .join("lincast-mods")
+}
+
+fn path() -> PathBuf {
+    dir().join("config.json")
 }
 
 pub fn load() -> Config {

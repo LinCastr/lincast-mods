@@ -2748,6 +2748,7 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "toml",
  "trash",
  "ureq",
  "zip",

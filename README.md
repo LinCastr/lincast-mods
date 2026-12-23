@@ -94,6 +94,10 @@ sideloaded), Lutris or Bottles that has, or can get, one of:
 | MelonLoader | Unity games (Mono and IL2CPP) | yes |
 | BepInEx | Unity games (Mono and IL2CPP) | yes |
 
+Games without a loader work too when the app knows where their mods go: **The Witcher 3**,
+**Kingdom Come: Deliverance** (I and II), **Cyberpunk 2077**, **Skyrim**, **Fallout**, **Oblivion**
+and **Starfield**. You can [add a game with a few lines of TOML](docs/games.md).
+
 Games that run through Proton need the loader DLL to be loaded from the game folder
 (`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). lincast-mods
 checks for it and sets it in the prefix (`user.reg`, backed up first) when you press **Fix**.

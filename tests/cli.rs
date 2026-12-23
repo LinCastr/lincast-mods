@@ -678,3 +678,67 @@ fn games_from_other_launchers_get_mods_too() {
     let (ok, text) = h.run(&["vcrun", "epic one"]);
     assert!(!ok && text.contains("Heroic"), "{text}");
 }
+
+/// Files of a game without a loader (Skyrim's Data folder): order, disabling and restoring.
+#[test]
+fn files_mixed_with_the_games_come_apart_again() {
+    let h = Home::new("files");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    fs::create_dir_all(game.join("Data/Textures")).unwrap();
+    fs::write(game.join("Data/Textures/sky.dds"), "vanilla").unwrap();
+    let before = tree(&game);
+    let sky = game.join("Data/Textures/sky.dds");
+    let a = h.zip("Blue.zip", &[("Blue Sky/textures/SKY.dds", "blue"), ("Blue Sky/Blue.esp", "a"), ("readme.txt", "x")]);
+    let b = h.zip("Red.zip", &[("Data/textures/sky.dds", "red"), ("Data/Red.esp", "b"), ("red_loader.exe", "exe")]);
+    h.ok(&["install", "skyrim", a.to_str().unwrap()]);
+    assert_eq!(read(sky.clone()), "blue");
+    assert!(game.join("Data/Blue.esp").is_file() && !game.join("Data/readme.txt").exists());
+    let (ok, text) = h.run(&["install", "skyrim", b.to_str().unwrap()]);
+    assert!(!ok && text.contains("Blue"), "{text}");
+    h.ok(&["install", "--replace", "skyrim", b.to_str().unwrap()]);
+    assert_eq!(read(sky.clone()), "red");
+    assert!(game.join("red_loader.exe").is_file(), "files beside Data go beside Data");
+
+    h.ok(&["disable", "skyrim", "Blue"]);
+    assert_eq!(read(sky.clone()), "red");
+    assert!(!game.join("Data/Blue.esp").exists() && h.ok(&["mods", "skyrim"]).contains("off  Blue"));
+    h.ok(&["disable", "skyrim", "Red"]);
+    assert_eq!(read(sky.clone()), "vanilla");
+    h.ok(&["enable", "skyrim", "Blue"]);
+    assert_eq!(read(sky.clone()), "blue");
+    // Updating a disabled mod turns it on.
+    h.ok(&["install", "--replace", "skyrim", b.to_str().unwrap()]);
+    assert_eq!(read(sky.clone()), "red");
+    h.ok(&["remove", "skyrim", "Red"]);
+    assert_eq!(read(sky.clone()), "blue");
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!(tree(&game), before);
+}
+
+#[test]
+fn games_can_be_defined_by_the_user() {
+    let h = Home::new("defs");
+    let game = h.game(777, "My Game", &["Game.exe"]);
+    assert!(!h.ok(&["games"]).contains("My Game"));
+    let dir = h.0.join(".config/lincast-mods/games");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("mine.toml"), "[[game]]\nname = \"My Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\nmarker = \"mod.info\"\n").unwrap();
+    fs::write(dir.join("bad.toml"), "[[game]]\nname = \"Bad\"\nloader = \"files\"\nmods = \"../..\"\n").unwrap();
+    let text = h.ok(&["games"]);
+    assert!(text.contains("My Game  [Mods folder") && text.contains("bad.toml"), "{text}");
+    let z = h.zip("Pack.zip", &[("wrap/One/mod.info", ""), ("wrap/One/a.txt", "1"), ("wrap/Two/mod.info", "")]);
+    h.ok(&["install", "my game", z.to_str().unwrap()]);
+    assert!(game.join("Mods/One/a.txt").is_file() && game.join("Mods/Two/mod.info").is_file());
+    let odd = h.zip("Odd.zip", &[("picture.png", "")]);
+    assert!(!h.run(&["install", "my game", odd.to_str().unwrap()]).0);
+}
+
+/// Every file under a folder, with its content.
+fn tree(dir: &std::path::Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    for e in fs::read_dir(dir).unwrap().flatten() {
+        if e.path().is_dir() { out.extend(tree(&e.path())) } else { out.push((e.path(), read(e.path()))) }
+    }
+    out.sort();
+    out
+}

@@ -3,6 +3,7 @@
 mod i18n;
 mod browse;
 mod config;
+mod defs;
 mod deploy;
 mod deps;
 mod desktop;
@@ -86,13 +87,16 @@ fn run(args: &[String]) -> Result<()> {
         ("help" | "-h" | "--help", _) => println!("{USAGE}"),
         ("games", []) => {
             require_launcher()?;
+            for p in defs::problems() {
+                eprintln!("{p}");
+            }
             let list = games::moddable_games();
             if list.is_empty() {
                 println!("{}", tr!("No game with a mod loader. `lincast-mods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `lincast-mods unity` lista os jogos Unity que podem receber um."));
             }
             for g in list {
                 let state = match g.installed_loader {
-                    Some(l) => l.label().to_string(),
+                    Some(_) => g.kind(),
                     None => format!("{} not installed", g.loader.label()),
                 };
                 let proton = if g.steam.uses_proton() { " · Proton" } else { "" };
@@ -136,7 +140,7 @@ fn run(args: &[String]) -> Result<()> {
         ("fix", [q]) => {
             let g = game(q)?;
             proton::fix(&g)?;
-            println!("{}", tr!("{} will load {} now.", "{} vai carregar o {} agora.", g.steam.name, g.loader.label()));
+            println!("{}", tr!("{} will load its mods now ({}).", "{} vai carregar os mods agora ({}).", g.steam.name, g.kind()));
         }
         ("vcrun", [q]) => {
             let g = game(q)?;

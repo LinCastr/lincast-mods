@@ -49,16 +49,20 @@ impl State {
 /// Proton only loads the loader's DLL when told to: by the prefix's settings (what the "Fix"
 /// link sets), the launch option, or the session's WINEDLLOVERRIDES. Returns the launch option.
 fn proton_override_missing(g: &Game) -> Option<String> {
-    let dll = g.loader.proxy_dll()?;
-    if g.installed_loader.is_none() || !g.steam.uses_proton() {
+    let dlls = g.dlls();
+    if dlls.is_empty() || g.installed_loader.is_none() || !g.steam.uses_proton() {
         return None;
     }
-    let has = |s: &str| s.contains("WINEDLLOVERRIDES") && s.contains(dll);
     let env = std::env::var("WINEDLLOVERRIDES").unwrap_or_default();
-    if env.contains(dll) || crate::proton::has_override(&g.steam, dll) || steam::launch_options(g.steam.appid).iter().any(|o| has(o)) {
+    let options = steam::launch_options(g.steam.appid);
+    let set = |dll: &str| {
+        env.contains(dll) || crate::proton::has_override(&g.steam, dll) || options.iter().any(|o| o.contains("WINEDLLOVERRIDES") && o.contains(dll))
+    };
+    if dlls.iter().all(|d| set(d)) {
         return None;
     }
-    Some(format!("WINEDLLOVERRIDES=\"{dll}=n,b\" %command%"))
+    let list: Vec<String> = dlls.iter().map(|d| format!("{d}=n,b")).collect();
+    Some(format!("WINEDLLOVERRIDES=\"{}\" %command%", list.join(";")))
 }
 
 /// The game's status line, whether it is a warning, and the launch option to copy (if missing).
@@ -68,7 +72,7 @@ fn status_of(g: &Game) -> (String, bool, String) {
     }
     if let Some(opt) = proton_override_missing(g) {
         return (
-            tr!("Proton will ignore {}: mods won't load.", "O Proton vai ignorar o {}: os mods não vão carregar.", g.loader.label()),
+            tr!("Proton will ignore {}: mods won't load.", "O Proton vai ignorar o {}: os mods não vão carregar.", if g.loader == games::Loader::Files { g.dlls().join(", ") } else { g.loader.label().into() }),
             true,
             opt,
         );
@@ -78,7 +82,7 @@ fn status_of(g: &Game) -> (String, bool, String) {
         None if g.steam.uses_proton() => " · Proton".into(),
         None => String::new(),
     };
-    (format!("{}{from}", g.loader.label()), false, String::new())
+    (format!("{}{from}", g.kind()), false, String::new())
 }
 
 /// Copies to the clipboard (wl-copy on Wayland, xclip/xsel on X11).
@@ -400,7 +404,8 @@ fn properties(g: &Game, id: &str) -> Option<(String, Vec<PropRow>)> {
     add(tr!("Size", "Tamanho"), tr!("{} in {files} files", "{} em {files} arquivos", human_size(bytes)));
     add(tr!("Location", "Local"), path.display().to_string());
     let recs = crate::records::load(g.steam.appid);
-    if let Some(r) = recs.owner(&format!("{}/{}", g.loader.mods_dir(), id)).map(|i| &recs.mods[i]) {
+    let owner = if g.loader == games::Loader::Files { recs.mods.iter().position(|r| r.name == m.name) } else { recs.owner(&format!("{}/{}", g.mods_rel(), id)) };
+    if let Some(r) = owner.map(|i| &recs.mods[i]) {
         add(tr!("Installed on", "Instalado em"), date(r.installed_at));
         add(tr!("From file", "Do arquivo"), r.archive.clone());
         if r.files.len() > 1 {
@@ -493,8 +498,8 @@ fn game_items(games: &[Game]) -> Vec<GameItem> {
             appid: g.steam.appid as i32,
             name: g.steam.name.clone().into(),
             loader: match (g.installed_loader, &g.steam.other) {
-                (Some(l), Some(o)) => format!("{} · {}", l.label(), o.name).into(),
-                (Some(l), None) => l.label().into(),
+                (Some(_), Some(o)) => format!("{} · {}", g.kind(), o.name).into(),
+                (Some(_), None) => g.kind().into(),
                 (None, _) => tr!("{} not installed", "{} não instalado", g.loader.label()).into(),
             },
             icon: load_image(steam::icon(g.steam.appid)),
@@ -1828,6 +1833,9 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     if let Some(url) = initial_nxm {
         ui.invoke_nxm_received(url.into());
+    }
+    for p in crate::defs::problems() {
+        set_msg(&ui, p.clone(), true);
     }
     snapshot_mode(&ui, &state);
     let r = ui.run();
