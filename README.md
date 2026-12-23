@@ -60,6 +60,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 - Reinstalling or updating a mod keeps the settings you edited.
 - When a mod would replace another mod's file, the app says whose it is and asks. The replaced
   copy is kept and comes back when you remove the newer mod.
+- **Profiles**: several lists of mods for one game, changed in the menu above "Play". Each keeps which
+  mods are on, whose copy of a shared file is used, and the plugin order. The mods are on disk once.
 - The **Conflicts** tab shows mods with the same files and switches which one's copies the game
   uses, without reinstalling.
 - An install that fails partway is undone.
@@ -166,6 +168,10 @@ lincast-mods plugins <game> [sort | on <plugin> | off <plugin>]
 lincast-mods profile <game> <code>
 lincast-mods collection <game> <address>
 lincast-mods prefer <game> <mod> <other>
+lincast-mods profiles <game>      list the profiles
+lincast-mods profiles <game> new [--empty] <name>
+lincast-mods profiles <game> use|delete <name>
+lincast-mods profiles <game> rename <name> <new name>
 lincast-mods unity                list Unity games without a loader
 lincast-mods loader <game> melonloader|bepinex
 lincast-mods updates <game>       check Nexus mods for new versions

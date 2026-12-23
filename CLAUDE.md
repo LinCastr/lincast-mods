@@ -91,12 +91,14 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/browse.rs` | Search: Nexus GraphQL (`api.nexusmods.com/v2/graphql`, no key) and Thunderstore lists; "already installed / similar" matching. |
 | `src/deps.rs` | Missing dependencies (SMAPI manifests → smapi.io, Nexus requirements). |
 | `src/collections.rs` | Nexus collections: link, list (GraphQL, no key), what is missing. |
+| `src/profiles.rs` | Profiles: the one in use is what is on disk, the others are lists in the record. `enter` changes everything in one `Deploy`. |
 | `src/profile_code.rs` | Thunderstore profile codes (r2modman): reads the list and settings, installs the exact versions. |
 | `src/r2modman.rs` | Import an r2modman profile into the game folder. |
 | `src/gui/browse_tab.rs` | The Browse tab and the confirmation dialog. |
 | `src/gui/replace_prompt.rs` | Installs that stop to ask (`Stop`), "Replace files of other mods?" and "Restore to vanilla". |
 | `src/gui/update_check.rs` | Background update check, the Settings section and "Restart now". |
 | `src/gui/import_list.rs` | "Import a list": profile codes and Nexus collections (free accounts: one page at a time). |
+| `src/gui/profile_menu.rs` | The profile menu and its dialogs. |
 | `src/gui/plugins_tab.rs` | The Plugins tab. |
 | `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
