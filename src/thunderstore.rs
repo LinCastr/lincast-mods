@@ -298,13 +298,17 @@ pub fn install(game: &Game, r: &PackageRef, replace: bool, mut on_step: impl FnM
             continue;
         }
         on_step(&format!("{} {}", p.display_name(), p.version));
-        let zip = download(p, |_, _| {})?;
-        let source = crate::records::TsSource { namespace: p.namespace.clone(), name: p.name.clone(), version: p.version.clone() };
-        let rec = crate::install::install_thunderstore(game, &zip, &p.folder(), &p.display_name(), Some(source), replace)
-            .with_context(|| tr!("installing {}", "instalando {}", p.folder()))?;
-        done.push(rec);
+        done.push(put(game, p, replace)?);
     }
     Ok(done)
+}
+
+/// Downloads and installs one package, without its dependencies.
+pub fn put(game: &Game, p: &Package, replace: bool) -> Result<Record> {
+    let zip = download(p, |_, _| {})?;
+    let source = crate::records::TsSource { namespace: p.namespace.clone(), name: p.name.clone(), version: p.version.clone() };
+    crate::install::install_thunderstore(game, &zip, &p.folder(), &p.display_name(), Some(source), replace)
+        .with_context(|| tr!("installing {}", "instalando {}", p.folder()))
 }
 
 #[cfg(test)]

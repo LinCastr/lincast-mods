@@ -21,6 +21,7 @@ mod migrate;
 mod mods;
 mod nexus;
 mod plugins;
+mod profile_code;
 mod proton;
 mod r2modman;
 mod records;
@@ -56,6 +57,7 @@ Mods
   search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  profile <game> <code>           install the mods of a Thunderstore profile code
   r2modman                        list r2modman profiles of installed games
   r2modman import <game> [profile]
                                   copy an r2modman profile (with BepInEx) into the game
@@ -332,6 +334,15 @@ fn run(args: &[String]) -> Result<()> {
                 };
                 let launcher = g.other.map(|o| o.name).unwrap_or_default();
                 println!("{:>10}  {launcher:<7} {}  [{kind}]  {}", g.appid, g.name, g.dir.display());
+            }
+        }
+        ("profile", [q, code]) => {
+            let g = game(q)?;
+            let p = profile_code::fetch(code)?;
+            let r = profile_code::install(&g, &p, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
+            println!("{}", profile_code::report_text(&p, &r));
+            if !r.failed.is_empty() {
+                bail!("{}", tr!("some mods weren't installed", "alguns mods não foram instalados"));
             }
         }
         ("ts" | "thunderstore", ["install", q, pkg]) => {

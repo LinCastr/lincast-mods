@@ -281,3 +281,6 @@ msgstr "O jogo carrega de cima para baixo; o último vence."
 
 msgid "Sort with LOOT"
 msgstr "Ordenar com o LOOT"
+
+msgid "Import a list"
+msgstr "Importar uma lista"

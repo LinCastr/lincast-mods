@@ -12,6 +12,8 @@ serde_json = "1"
 toml = "1"
 roxmltree = "0.21"
 libloot = "0.29"
+saphyr = "0.2"
+base64 = "0.22"
 libloadorder = "18.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit-wayland", "backend-winit-x11", "renderer-femtovg", "image-default-formats", "unstable-winit-030"] }

@@ -1455,6 +1455,10 @@ export component AppWindow inherits Window {
     callback browse-results(int, string, string);
     callback browse-icons(int);
     callback confirm-accept();
+    // The dialog has a text field.
+    in-out property <bool> confirm-input;
+    in-out property <string> confirm-value;
+    callback import-list();
     // Files of other mods an install would replace, and the waiting installs (JSON).
     callback replace-prompt(int, string, string);
     callback fomod-click(int, int);
@@ -1702,6 +1706,11 @@ export component AppWindow inherits Window {
                     text: @tr("Install Visual C++");
                     vertical-alignment: center;
                     clicked => { root.install-vcrun(); }
+                }
+                if root.game-tab == 0 && root.has-thunderstore: LinkText {
+                    text: @tr("Import a list");
+                    vertical-alignment: center;
+                    clicked => { root.import-list(); }
                 }
                 if root.game-tab == 0: LinkText {
                     text: @tr("Restore to vanilla");
@@ -2171,6 +2180,28 @@ export component AppWindow inherits Window {
                     color: Theme.dim;
                     font-size: 13px;
                     wrap: word-wrap;
+                }
+                if root.confirm-input: Rectangle {
+                    height: 32px;
+                    border-radius: Theme.radius;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: field.has-focus ? Theme.line.brighter(0.5) : Theme.line;
+                    clip: true;
+                    field := TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        text <=> root.confirm-value;
+                        color: Theme.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        init => { self.focus(); }
+                        accepted => {
+                            root.confirm-open = false;
+                            root.confirm-accept();
+                        }
+                    }
                 }
                 HorizontalLayout {
                     alignment: end;

@@ -12,6 +12,7 @@ slint::include_modules!();
 
 mod browse_tab;
 mod fomod_prompt;
+mod import_list;
 mod plugins_tab;
 mod replace_prompt;
 
@@ -955,6 +956,10 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     if std::env::var("LINCAST_RESTORE").as_deref() == Ok("1") {
         ui.invoke_restore_game();
     }
+    if let Ok(v) = std::env::var("LINCAST_IMPORT") {
+        ui.invoke_import_list();
+        ui.set_confirm_value(v.into());
+    }
     if let Some(tab) = std::env::var("LINCAST_TAB").ok().and_then(|t| t.parse().ok()) {
         ui.set_game_tab(tab);
         ui.invoke_open_plugins();
@@ -1732,6 +1737,14 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_import_list(move || {
+            if let Some(ui) = weak.upgrade() {
+                import_list::ask(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_prefer_mod(move |name, over| {

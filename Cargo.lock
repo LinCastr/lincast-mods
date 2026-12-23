@@ -2905,6 +2905,7 @@ name = "lincast-mods"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "image",
  "keyring",
  "libloadorder",
@@ -2913,6 +2914,7 @@ dependencies = [
  "png 0.17.16",
  "rfd",
  "roxmltree",
+ "saphyr",
  "serde",
  "serde_json",
  "slint",
