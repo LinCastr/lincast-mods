@@ -197,3 +197,113 @@ launch = [
 "shader/" = "Game/mod"
 "sound/" = "Game/mod"
 "*.dll" = "Game/mods"
+
+# Capcom's RE Engine: REFramework (dinput8.dll) makes the games read loose files from "natives".
+
+[[game]]
+name = "Resident Evil 2"
+steam = [883710]
+loader = "files"
+nexus = "residentevil22019"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Resident Evil 3"
+steam = [952060]
+loader = "files"
+nexus = "residentevil32020"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Resident Evil 4"
+steam = [2050650]
+loader = "files"
+nexus = "residentevil42023"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Resident Evil 7 Biohazard"
+steam = [418370]
+loader = "files"
+nexus = "residentevil7"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Resident Evil Village"
+steam = [1196590]
+loader = "files"
+nexus = "residentevilvillage"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Resident Evil Requiem"
+steam = [3764200]
+loader = "files"
+nexus = "residentevilrequiem"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "MONSTER HUNTER RISE"
+steam = [1446780]
+loader = "files"
+nexus = "monsterhunterrise"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Monster Hunter Wilds"
+steam = [2246340]
+loader = "files"
+nexus = "monsterhunterwilds"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Devil May Cry 5"
+steam = [601150]
+loader = "files"
+nexus = "devilmaycry5"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Dragon's Dogma 2"
+steam = [2054970]
+loader = "files"
+nexus = "dragonsdogma2"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Street Fighter 6"
+steam = [1364780]
+loader = "files"
+nexus = "streetfighter6"
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Monster Hunter: World"
+steam = [582010]
+loader = "files"
+nexus = "monsterhunterworld"
+roots = ["nativePC"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]

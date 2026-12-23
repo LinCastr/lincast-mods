@@ -7,6 +7,7 @@ use crate::games::{Game, Loader};
 use crate::records::{self, NexusSource, Record, TsSource};
 use anyhow::{Context, Result, bail};
 use std::fs;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -506,6 +507,35 @@ fn plan_unity(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
     Ok(plan)
 }
 
+/// An archive with several folders that each fit over the game folder: the user has to choose.
+fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    let is_root = |c: &std::path::Component| def.roots.iter().any(|x| c.as_os_str().eq_ignore_ascii_case(x));
+    let mut found: BTreeMap<PathBuf, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for f in &files {
+        let comps: Vec<_> = f.strip_prefix(root).ok()?.components().collect();
+        if let Some(i) = comps.iter().position(is_root).filter(|i| i + 1 < comps.len()) {
+            found.entry(comps[..i].iter().collect()).or_default().insert(comps[i].as_os_str().to_string_lossy().to_string());
+        }
+    }
+    if found.len() < 2 || found.contains_key(Path::new("")) {
+        return None;
+    }
+    let folder = |(dir, tops): (PathBuf, std::collections::BTreeSet<String>)| {
+        // What Fluffy Mod Manager shows about each one.
+        let ini = String::from_utf8_lossy(&fs::read(root.join(&dir).join("modinfo.ini")).unwrap_or_default()).to_string();
+        let get = |key: &str| ini.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case(key)).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty());
+        fomod::Folder {
+            name: get("name").unwrap_or_else(|| text(&dir)),
+            description: get("description").unwrap_or_default().replace("\\n", "\n"),
+            image: get("screenshot").map(|s| text(&dir.join(s))).filter(|s| records::is_safe(s)),
+            items: tops.into_iter().map(|t| (text(&dir.join(&t)), t)).collect(),
+        }
+    };
+    Some(fomod::folders(stem, found.into_iter().map(folder).collect()))
+}
+
 /// Games without a loader: finds what the archive has that the game knows (see docs/games.md)
 /// and lays it over the game folder. Every file is recorded.
 fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
@@ -733,7 +763,7 @@ fn install_from(
     let mut tmp = tmp;
     let mut staged = false;
     if game.loader != Loader::Smapi
-        && let Some((base, module)) = fomod::find(&tmp.0)
+        && let Some((base, module)) = fomod::find(&tmp.0).or_else(|| Some((tmp.0.clone(), Ok(variants(game.def.filter(|_| game.loader == Loader::Files)?, &tmp.0, &stem)?))))
     {
         let module = module?;
         let has = |f: &str| has_file(game, f);

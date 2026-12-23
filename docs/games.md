@@ -25,7 +25,7 @@ for the first of these that it finds:
 
 | Key | Meaning |
 | --- | --- |
-| `roots` | Folders that exist in the game folder. An archive that has one is laid over the game folder. |
+| `roots` | Folders that exist in the game folder. An archive that has one is laid over the game folder; when several of its folders have one, the app asks which to install. |
 | `marker` | A file or folder every mod has. The folder holding it is the mod, and goes to `mods`. |
 | `inside` | What a mod puts directly in `mods`: folder names, or `"*.ext"`. |
 | `beside` | A file, a folder (`"Name/"`) or `"*.ext"`, and where the folder of the archive that has it goes. Names come before `"*.ext"`. |

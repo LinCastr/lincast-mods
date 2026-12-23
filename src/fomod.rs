@@ -206,6 +206,31 @@ pub fn parse(xml: &str) -> Result<Module> {
     })
 }
 
+/// One of the folders an archive offers, for `folders`.
+pub struct Folder {
+    pub name: String,
+    pub description: String,
+    pub image: Option<String>,
+    /// What to copy: path in the archive and where it goes.
+    pub items: Vec<(String, String)>,
+}
+
+/// The same question for an archive without an installer that has the mod in several versions,
+/// each in a folder.
+pub fn folders(name: &str, list: Vec<Folder>) -> Module {
+    let option = |f: Folder| Opt {
+        name: f.name,
+        description: f.description,
+        image: f.image,
+        flags: Vec::new(),
+        items: f.items.into_iter().map(|(source, to)| Item { source, destination: Some(to), folder: true, priority: 0 }).collect(),
+        default: Type::Optional,
+        patterns: Vec::new(),
+    };
+    let group = Group { name: tr!("What to install", "O que instalar"), kind: Kind::AtLeastOne, options: list.into_iter().map(option).collect() };
+    Module { name: name.into(), required: Vec::new(), steps: vec![Step { name: String::new(), visible: None, groups: vec![group] }], conditional: Vec::new() }
+}
+
 /// ModuleConfig.xml is UTF-8 or UTF-16, with or without a mark saying which.
 fn decode(b: &[u8]) -> String {
     let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| f(*c)).collect::<Vec<_>>());

@@ -1461,3 +1461,23 @@ fn elden_ring_mods_go_beside_their_loader() {
     let out = h.ok(&["diagnose", "1245620"]);
     assert!(out.contains("exec \"${@/%start_protected_game.exe/eldenring.exe}\""), "{out}");
 }
+
+/// RE Engine: loose files over the game folder, and an archive with two versions asks which.
+#[test]
+fn an_archive_with_several_versions_asks() {
+    let h = Home::new("re4");
+    let g = h.game(2050650, "RESIDENT EVIL 4  BIOHAZARD RE4", &["re4.exe"]);
+    let z = h.zip("REFramework.zip", &[("dinput8.dll", "x"), ("reframework/autorun/a.lua", "a")]);
+    h.ok(&["install", "2050650", z.to_str().unwrap()]);
+    assert!(g.join("dinput8.dll").is_file() && g.join("reframework/autorun/a.lua").is_file());
+    let file = "natives/STM/a.tex";
+    let ini = "name=Long hair\ndescription=Down to here\nscreenshot=a.jpg\n";
+    let z = h.zip("Hair.zip", &[(&format!("Short/{file}"), "short"), ("Long/modinfo.ini", ini), (&format!("Long/{file}"), "long")]);
+    // The command line takes the first one unless told otherwise.
+    let out = h.ok(&["install", "2050650", z.to_str().unwrap()]);
+    assert!(out.contains("What to install=Long hair"), "{out}");
+    assert_eq!(read(g.join(file)), "long");
+    h.ok(&["install", "--option", "What to install=Short", "2050650", z.to_str().unwrap()]);
+    assert_eq!(read(g.join(file)), "short");
+    assert!(!g.join("modinfo.ini").exists());
+}
