@@ -14,7 +14,7 @@ const API: &str = "https://thunderstore.io/api/experimental/package";
 
 /// A package as the user names it: `Namespace-Name`, `Namespace-Name-1.2.3`, a
 /// thunderstore.io page or an r2modman `ror2mm://` link.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PackageRef {
     pub namespace: String,
     pub name: String,

@@ -257,6 +257,11 @@ pub fn file_info(link: &NxmLink, key: &str) -> Result<FileInfo> {
     })
 }
 
+/// The files of a mod's page, as the site lists them.
+pub fn files(domain: &str, mod_id: u64, key: &str) -> Result<serde_json::Value> {
+    get_json(&format!("/games/{domain}/mods/{mod_id}/files.json"), key)
+}
+
 /// Address to download the link's file from. It has a key: never log it.
 pub fn address(link: &NxmLink, key: &str) -> Result<String> {
     let mut q = String::new();

@@ -48,6 +48,14 @@ export struct DownloadItem {
     state: int,
 }
 
+// A line in a list of choices.
+export struct PickItem {
+    title: string,
+    detail: string,
+    // The one in use.
+    current: bool,
+}
+
 export struct UnityItem {
     appid: int,
     name: string,
@@ -584,6 +592,7 @@ component ModRow inherits Rectangle {
     callback properties();
     callback update();
     callback get-deps();
+    callback versions();
     property <length> menu-x;
     property <length> menu-y;
     // First click on "Remove" asks for confirmation; it goes away by itself after 3 s.
@@ -631,6 +640,10 @@ component ModRow inherits Rectangle {
                 if root.item.page != "": MenuItem {
                     text: @tr("Open mod page");
                     clicked => { root.open-url(root.item.page); }
+                }
+                if root.item.source != 0: MenuItem {
+                    text: @tr("Versions…");
+                    clicked => { root.versions(); }
                 }
                 MenuItem {
                     text: @tr("Properties");
@@ -1822,6 +1835,13 @@ export component AppWindow inherits Window {
     callback lang-changed(int);
     callback open-mod-folder(string);
     callback show-properties(string);
+    callback show-versions(string);
+    callback versions-found(int, string, string);
+    // A list to choose one line from.
+    in-out property <bool> pick-open;
+    in property <string> pick-title;
+    in property <[PickItem]> pick-items;
+    callback picked(int);
     callback check-updates();
     callback update-mod(string);
     callback update-all();
@@ -2324,6 +2344,7 @@ export component AppWindow inherits Window {
                         open-url(u) => { root.open-url(u); }
                         open-folder => { root.open-mod-folder(m.id); }
                         properties => { root.show-properties(m.id); }
+                        versions => { root.show-versions(m.id); }
                         update => { root.update-mod(m.id); }
                         get-deps => { root.get-deps(m.id); }
                     }
@@ -2613,6 +2634,86 @@ export component AppWindow inherits Window {
                         text: root.fomod-last ? @tr("Install") : @tr("Next");
                         primary: true;
                         clicked => { root.fomod-next(); }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.pick-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.pick-open = false; }
+        }
+        Rectangle {
+            width: min(460px, parent.width - 80px);
+            height: min(96px + root.pick-items.length * 46px, parent.height - 80px);
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            VerticalLayout {
+                padding: 22px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    vertical-stretch: 0;
+                    Text {
+                        text: root.pick-title;
+                        color: Theme.text;
+                        font-size: 17px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        for p[i] in root.pick-items: Rectangle {
+                            height: 46px;
+                            border-radius: Theme.radius;
+                            background: pick-ta.has-hover && !p.current ? #ffffff0a : transparent;
+                            pick-ta := TouchArea {
+                                enabled: !p.current;
+                                mouse-cursor: pointer;
+                                clicked => { root.picked(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 14px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: p.title;
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        overflow: elide;
+                                    }
+                                    if p.detail != "": Text {
+                                        text: p.detail;
+                                        color: Theme.faint;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+                                if p.current: Text {
+                                    text: @tr("in use");
+                                    color: Theme.accent;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 0;
+                                }
+                            }
+                        }
                     }
                 }
             }

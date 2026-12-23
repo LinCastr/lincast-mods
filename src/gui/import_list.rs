@@ -200,7 +200,7 @@ fn download_all(ui: &AppWindow, plan: Plan) {
                     done += 1;
                 }
                 Err(e) => match replace_prompt::stop(e) {
-                    Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None }, s)),
+                    Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false }, s)),
                     Err(e) => {
                         log::line(&format!("collection, {}: {e:#}", i.name));
                         failed.push(i.name.clone());

@@ -497,7 +497,7 @@ pub fn prune_unit(game: &Game, recs: &Records, record: Option<usize>, id: &str) 
     }
 }
 
-fn remove_empty(dir: &Path) {
+pub fn remove_empty(dir: &Path) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         if e.file_type().is_ok_and(|t| t.is_dir()) {
             remove_empty(&e.path());
@@ -708,7 +708,7 @@ fn move_file(from: &Path, to: &Path) -> Result<()> {
 
 /// Removes the folders left empty above `p` (e.g. UserLibs/<mod>/), but not the loader's own:
 /// the game folder's first level, and BepInEx's.
-fn prune(dir: &Path, p: &Path) {
+pub fn prune(dir: &Path, p: &Path) {
     let mut cur = p.parent();
     while let Some(d) = cur {
         let Ok(rel) = d.strip_prefix(dir) else { return };

@@ -7,7 +7,7 @@ use crate::nexus::{self, Downloaded, NxmLink};
 use crate::records::{self, NexusSource};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -49,6 +49,8 @@ pub struct Item {
 struct List {
     items: Vec<Item>,
     links: HashMap<u64, NxmLink>,
+    /// Files (of a mod's page) that the user chose to take the place of the installed version.
+    fresh: HashSet<(u64, u64)>,
 }
 
 static LIST: Mutex<Option<List>> = Mutex::new(None);
@@ -66,7 +68,7 @@ fn with<T>(f: impl FnOnce(&mut List) -> T) -> T {
         for i in items.iter_mut().filter(|i| matches!(i.state, State::Running | State::Waiting)) {
             i.state = State::Paused;
         }
-        List { items, links: HashMap::new() }
+        List { items, links: HashMap::new(), fresh: HashSet::new() }
     });
     f(list)
 }
@@ -229,6 +231,21 @@ pub fn clean() -> u64 {
         save(l);
         freed
     })
+}
+
+/// The next install of this file takes the place of the installed version, instead of adding to it.
+pub fn want_fresh(s: &NexusSource) {
+    with(|l| l.fresh.insert((s.mod_id, s.file_id)));
+}
+
+pub fn take_fresh(s: &NexusSource) -> bool {
+    with(|l| l.fresh.remove(&(s.mod_id, s.file_id)))
+}
+
+/// Files of a mod that are still here.
+pub fn kept(domain: &str, mod_id: u64) -> Vec<(NexusSource, PathBuf)> {
+    let of_mod = |i: &Item| i.state == State::Done && i.source.mod_id == mod_id && i.source.domain.eq_ignore_ascii_case(domain) && i.path.is_file();
+    list().into_iter().filter(of_mod).map(|i| (i.source, i.path)).collect()
 }
 
 /// Waits for a place in the queue and downloads. `changed` is called when there is something

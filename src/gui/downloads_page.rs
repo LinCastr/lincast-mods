@@ -74,7 +74,7 @@ fn start(ui: &AppWindow, state: &State, id: u64) {
         return set_msg(ui, tr!("{} is not among the detected games.", "{} não está entre os jogos detectados.", item.game), true);
     };
     if item.state == Step::Done {
-        let job = replace_prompt::Job::Archive { path: item.path, name: Some(item.name), nexus: Some(item.source), choices: None };
+        let job = replace_prompt::Job::Archive { path: item.path, name: Some(item.name), nexus: Some(item.source), choices: None, fresh: false };
         return replace_prompt::run(ui, state, item.appid, vec![job], false);
     }
     let weak = ui.as_weak();

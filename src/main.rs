@@ -37,6 +37,7 @@ mod theme;
 mod thunderstore;
 mod update;
 mod vdf;
+mod versions;
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -48,15 +49,18 @@ const USAGE: &str = "usage:
 
 Mods
   mods <game>                     list a game's mods
-  install [--replace] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
+  install [--replace] [--clean] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
                                   --replace: go ahead when it replaces another mod's files
                                   (they come back when this mod is removed)
+                                  --clean: another version of a mod that is installed; the
+                                  files that only the installed one has go away
                                   --option: answer a mod's installer (FOMOD); the options
                                   you don't name are the ones it suggests
   enable|disable <game> <mod>
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
   prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  versions <game> <mod> [version] list a mod's versions, or change to one of them
   profiles <game>                 list the profiles; * is the one in use
   profiles <game> new [--empty] <name>
                                   start a profile with the mods that are on (or none)
@@ -158,6 +162,7 @@ fn run(args: &[String]) -> Result<()> {
             loop {
                 match args {
                     ["--replace", more @ ..] => (how.replace, args) = (true, more),
+                    ["--clean", more @ ..] => (how.fresh, args) = (true, more),
                     ["--option", o, more @ ..] => {
                         let (g, o) = o.split_once('=').context("--option <group>=<option>")?;
                         options.push((g.trim().to_string(), o.trim().to_string()));
@@ -203,6 +208,32 @@ fn run(args: &[String]) -> Result<()> {
             println!("{} was moved to the trash", mods::uninstall(&g, id)?);
             if !others.is_empty() {
                 println!("{}", tr!("It also left these profiles: {}", "Ele também saiu destes perfis: {}", others.join(", ")));
+            }
+        }
+        ("versions", [q, id]) => {
+            let (_, list) = versions_of(q, id)?;
+            for v in list {
+                let mark = if v.installed { "*" } else { " " };
+                let kept = if v.kept.is_some() { tr!("  (already downloaded)", "  (já baixado)") } else { String::new() };
+                println!("{mark} {:<14} {}{kept}", v.number, v.name);
+            }
+        }
+        ("versions", [q, id, number]) => {
+            let (g, list) = versions_of(q, id)?;
+            let v = list.into_iter().find(|v| v.number == *number).with_context(|| tr!("{id} has no version {number}", "{id} não tem a versão {number}"))?;
+            let rec = match v.from {
+                versions::From::Package(p) => thunderstore::install(&g, &p, false, |_| {})?.pop(),
+                versions::From::Nexus { source, whole } => {
+                    let how = install::How { fresh: whole, ..Default::default() };
+                    let link = nexus::NxmLink { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, key: None, expires: None };
+                    let dl = downloads::run(downloads::add(g.steam.appid, &g.steam.name, link), &|| {})?;
+                    let rec = install::install_archive(&g, &dl.path, Some(dl.mod_name), Some(dl.source), &how)?;
+                    downloads::installed(&dl.path);
+                    Some(rec)
+                }
+            };
+            if let Some(r) = rec {
+                println!("{}", tr!("Installed: {} {number}", "Instalado: {} {number}", r.name));
             }
         }
         ("diagnose", []) => print!("{}", diagnose::report(None)),
@@ -429,6 +460,14 @@ fn run(args: &[String]) -> Result<()> {
         _ => bail!("{}\n\n{USAGE}", tr!("unknown command or wrong arguments", "comando desconhecido ou argumentos errados")),
     }
     Ok(())
+}
+
+fn versions_of(q: &str, id: &str) -> Result<(games::Game, Vec<versions::Version>)> {
+    let g = game(q)?;
+    let m = mods::list(&g).into_iter().find(|m| m.id == id || m.name.eq_ignore_ascii_case(id));
+    let m = m.with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?;
+    let list = versions::list(&g, &m)?;
+    Ok((g, list))
 }
 
 /// Result of "Restore to vanilla", for the command line and the window.

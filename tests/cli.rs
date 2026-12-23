@@ -1136,3 +1136,45 @@ fn the_report_has_the_game_and_no_personal_paths() {
     assert!(out.contains("Stardew Valley (413150") && out.contains("[x] Cool Mod 1.2.0") && out.contains("opened ~/x"), "{out}");
     assert!(!out.contains(h.0.to_str().unwrap()), "{out}");
 }
+
+#[test]
+fn another_version_leaves_nothing_of_the_old_one() {
+    let h = Home::new("clean");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let other = h.zip("Other.zip", &[("textures/shared.dds", "other")]);
+    let v1 = h.zip("Mod-5-1-0.zip", &[("textures/a.dds", "1"), ("textures/shared.dds", "mod"), ("textures/old/x.dds", "1"), ("SKSE/Plugins/mod.ini", "mine")]);
+    let v2 = h.zip("Mod-5-2-0.zip", &[("textures/a.dds", "2")]);
+    h.ok(&["install", "489830", other.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "489830", v1.to_str().unwrap()]);
+    h.ok(&["install", "--clean", "489830", v2.to_str().unwrap()]);
+    let read = |p: &str| fs::read_to_string(g.join("Data").join(p)).unwrap_or_default();
+    assert_eq!((read("textures/a.dds"), read("textures/shared.dds"), read("SKSE/Plugins/mod.ini")), ("2".into(), "other".into(), "mine".into()));
+    assert!(!g.join("Data/textures/old").exists() && !g.join(".lincast-replaced").exists());
+    // A loose BepInEx mod has a folder of its own.
+    let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
+    let v1 = h.zip("Cool-7-1-0.zip", &[("Cool.dll", "1"), ("CoolOld.dll", "1")]);
+    let v2 = h.zip("Cool-7-2-0.zip", &[("Cool.dll", "2")]);
+    h.ok(&["install", "3527290", v1.to_str().unwrap()]);
+    fs::write(g.join("BepInEx/plugins/Cool/settings.json"), "mine").unwrap();
+    h.ok(&["install", "--clean", "3527290", v2.to_str().unwrap()]);
+    let dir = g.join("BepInEx/plugins/Cool");
+    assert!(dir.join("settings.json").exists() && !dir.join("CoolOld.dll").exists());
+    assert_eq!(fs::read_to_string(dir.join("Cool.dll")).unwrap(), "2");
+}
+
+#[test]
+fn lists_the_versions_of_a_package() {
+    let h = Home::new("versions");
+    let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
+    let dir = g.join("BepInEx/plugins/Owner-Cool_Mod");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("manifest.json"), r#"{"name":"Cool_Mod","version_number":"1.1.0","dependencies":[]}"#).unwrap();
+    let cache = h.0.join(".cache/lincast-mods/thunderstore");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("schema.json"), r#"{"games":{"peak":{"distributions":[{"platform":"steam","identifier":"3527290"}]}}}"#).unwrap();
+    let page = r#"[{"owner":"Owner","name":"Cool_Mod","categories":[],"versions":[{"version_number":"1.2.0","date_created":"2026-02-01"},{"version_number":"1.1.0","date_created":"2026-01-01"}]}]"#;
+    fs::write(cache.join("peak-packages.json"), page).unwrap();
+    let out = h.ok(&["versions", "peak", "Owner-Cool_Mod"]);
+    let lines: Vec<&str> = out.lines().map(str::trim).collect();
+    assert_eq!(lines, ["1.2.0", "* 1.1.0"], "{out}");
+}

@@ -9,6 +9,8 @@
 - Signing in to the Nexus through the browser is ready, and shows up once the Nexus registers the app.
 - Downloads page: a queue you can pause, resume and cancel. The files are kept (you choose where, or
   turn it off), so a mod can be installed again without downloading it.
+- "Versions…" in a mod's menu: go to another version from its page or from the files kept. `versions` on
+  the command line; `install --clean` does it with a file of yours.
 
 ## 0.2.2
 

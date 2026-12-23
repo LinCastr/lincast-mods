@@ -18,6 +18,7 @@ mod plugins_tab;
 mod profile_menu;
 mod replace_prompt;
 mod update_check;
+mod versions_prompt;
 
 struct State {
     games: Vec<Game>,
@@ -31,6 +32,8 @@ struct State {
     browse_gen: u64,
     /// What the confirmation dialog does on "OK".
     pending: Option<browse_tab::Pending>,
+    /// What the open list of choices is for.
+    pick: Option<versions_prompt::Pick>,
     /// Missing dependencies of the open game's mods (mod id → them), and the mods seen
     /// at the last check (a new one with missing dependencies gets a prompt).
     deps: std::collections::HashMap<String, Vec<crate::deps::Missing>>,
@@ -704,7 +707,9 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
         };
         let mod_id = dl.source.mod_id;
         let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Installing…", "Instalando…")));
-        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &install::How::default()) {
+        let fresh = downloads::take_fresh(&dl.source);
+        let how = install::How { fresh, ..Default::default() };
+        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &how) {
             Ok(rec) => {
                 downloads::installed(&dl.path);
                 changed();
@@ -725,7 +730,7 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
                         replace_prompt::Stop::Choose(_) => tr!("It asks what to install: choose in the window.", "Ele pergunta o que instalar: escolha na janela."),
                     };
                     notify(&dl.mod_name, &what, false);
-                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None };
+                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh };
                     replace_prompt::ask(&weak, &game, vec![(job, stop)]);
                 }
                 Err(e) => finish(
@@ -1195,6 +1200,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         browse: Vec::new(),
         browse_gen: 0,
         pending: None,
+        pick: None,
         deps: Default::default(),
         deps_seen: None,
     }));
@@ -1792,6 +1798,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         });
     }
     downloads_page::connect(&ui, &state);
+    versions_prompt::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

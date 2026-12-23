@@ -122,12 +122,8 @@ pub struct How {
     pub replace: bool,
     /// Options of the mod's installer (FOMOD).
     pub choices: Option<Choices>,
-}
-
-impl How {
-    pub fn replace(replace: bool) -> How {
-        How { replace, choices: None }
-    }
+    /// Another version of the same mod: what only the installed one has goes away.
+    pub fresh: bool,
 }
 
 /// Is this file (relative to the mods folder) in the game? For the conditions of installers.
@@ -178,7 +174,7 @@ pub fn same_content(a: &Path, b: &Path) -> bool {
 
 /// Writes the plan to the game folder and records it. On any error the folder goes back to
 /// how it was. Without `replace`, stops with a `Conflict` before writing over another mod.
-fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool) -> Result<Record> {
+fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: bool) -> Result<Record> {
     let appid = game.steam.appid;
     let _lock = records::lock(appid)?;
     let mut recs = records::load(appid);
@@ -240,6 +236,7 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool) -> Result<
         }
     }
 
+    let mut gone: Vec<PathBuf> = Vec::new();
     let mut tx = Deploy::new(&dir);
     if let Some(i) = me.filter(|i| recs.mods[*i].off.is_some()) {
         crate::mods::switch(&dir, &mut recs, &mut tx, i, true)?;
@@ -304,9 +301,55 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool) -> Result<
             rec.files.push(name);
         }
     }
+    if let Some(i) = me.filter(|_| fresh) {
+        // Settings the mod wrote stay.
+        let stale = |f: &str| !is_config(Path::new(f)) && !Path::new(f).extension().is_some_and(is_setting);
+        for f in recs.mods[i].files.clone() {
+            let shared = records::is_shared_dir(&f) || recs.mods.iter().enumerate().any(|(j, r)| j != i && r.files.iter().any(|x| *x == f && !r.replaced.contains_key(x) || records::is_inside(x, &f)));
+            if rec.files.contains(&f) || !records::is_safe(&f) || shared && !recs.mods[i].replaced.contains_key(&f) || !stale(&f) {
+                continue;
+            }
+            recs.mods[i].files.retain(|x| *x != f);
+            if let Some(kept) = recs.mods[i].replaced.remove(&f) {
+                if records::is_safe(&kept) && exists(&dir.join(&kept)) {
+                    tx.set_aside(&dir.join(kept))?;
+                }
+                continue;
+            }
+            let now = at(Path::new(&f), Path::new(&f));
+            if exists(&now) {
+                tx.set_aside(&now)?;
+            }
+            if now.starts_with(&off) {
+                continue;
+            }
+            if let Some(kept) = recs.take_kept(&f).filter(|k| exists(&dir.join(k))) {
+                tx.move_to(&dir.join(kept), &dir.join(&f))?;
+            }
+            gone.push(dir.join(f));
+        }
+        if let Some(g) = &plan.group {
+            let mut old = Vec::new();
+            let root = at(g, g);
+            walk(&root, &mut old);
+            for p in old {
+                let rel = g.join(p.strip_prefix(&root)?);
+                let name = text(&rel);
+                let other = recs.owner(&name).is_some_and(|j| j != i);
+                if !other && stale(&name) && !plan.files.iter().any(|(_, r)| *r == rel) {
+                    tx.set_aside(&p)?;
+                    gone.push(p);
+                }
+            }
+        }
+    }
     recs.put(rec.clone());
     records::save(appid, &recs)?;
     tx.commit();
+    if fresh {
+        gone.iter().for_each(|p| crate::mods::prune(&dir, p));
+        crate::mods::remove_empty(&dir.join(crate::deploy::KEPT));
+    }
     Ok(rec)
 }
 
@@ -380,9 +423,11 @@ fn name_of(p: &Path) -> String {
 /// Settings the user may have edited: everything in BepInEx/config, and the setting files
 /// (not images or other assets) in MelonLoader's UserData.
 fn is_config(rel: &Path) -> bool {
-    let ext = rel.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    rel.starts_with("BepInEx/config")
-        || (rel.starts_with("UserData") && ["cfg", "ini", "json", "toml", "txt", "xml", "yaml", "yml"].contains(&ext.as_str()))
+    rel.starts_with("BepInEx/config") || (rel.starts_with("UserData") && rel.extension().is_some_and(is_setting))
+}
+
+fn is_setting(ext: &std::ffi::OsStr) -> bool {
+    ["cfg", "ini", "json", "toml", "txt", "xml", "yaml", "yml"].contains(&ext.to_string_lossy().to_lowercase().as_str())
 }
 
 /// MelonLoader/BepInEx: folders with a known name go to their place; a loose DLL goes
@@ -691,7 +736,7 @@ fn install_from(
         warning,
     };
     let before = crate::plugins::present(game);
-    let mut rec = place(game, plan, rec, how.replace)?;
+    let mut rec = place(game, plan, rec, how.replace, how.fresh)?;
     if let Err(e) = crate::plugins::turn_on_new(game, &before) {
         rec.warning = Some(tr!("its plugins are off: {e:#}", "os plugins dele estão desligados: {e:#}"));
     }
@@ -709,7 +754,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
     if game.loader != Loader::BepInEx {
         // MelonLoader packages use the game's own folders (Mods/, UserLibs/): the
         // normal install already places them.
-        return install_from(game, archive, Some(name.to_string()), None, source, &How::replace(replace));
+        return install_from(game, archive, Some(name.to_string()), None, source, &How { replace, fresh: true, choices: None });
     }
     if !is_plain_name(folder) {
         bail!("{}", tr!("invalid package name: {folder}", "nome de pacote inválido: {folder}"));
@@ -775,7 +820,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
         uid: 0,
         warning,
     };
-    place(game, plan, rec, replace)
+    place(game, plan, rec, replace, true)
 }
 
 #[cfg(test)]

@@ -17,6 +17,9 @@ pub enum Job {
         name: Option<String>,
         nexus: Option<NexusSource>,
         choices: Option<Choices>,
+        /// See `How::fresh`.
+        #[serde(default)]
+        fresh: bool,
     },
     /// Thunderstore package, as "Owner-Name-1.2.3".
     Package(String),
@@ -24,7 +27,7 @@ pub enum Job {
 
 impl Job {
     pub fn archive(path: &Path) -> Job {
-        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None }
+        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None, fresh: false }
     }
 
     pub fn label(&self) -> String {
@@ -107,7 +110,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
     let mut archives = Vec::new();
     for j in jobs {
         match j {
-            Job::Archive { path, name, nexus, choices } => archives.push((path, name, nexus, How { replace, choices })),
+            Job::Archive { path, name, nexus, choices, fresh } => archives.push((path, name, nexus, How { replace, choices, fresh })),
             Job::Package(p) => {
                 if let Ok(r) = crate::thunderstore::PackageRef::parse(&p) {
                     install_package(ui, r, Some(game.clone()), Vec::new(), replace);
@@ -138,7 +141,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
                 }
                 Err(e) => match stop(e) {
                     Ok(s) => {
-                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices }, s)]);
+                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices, fresh: how.fresh }, s)]);
                         continue;
                     }
                     Err(e) => (format!("{label}: {e:#}"), true),

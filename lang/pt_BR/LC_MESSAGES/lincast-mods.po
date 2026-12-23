@@ -377,3 +377,9 @@ msgstr "Apagar os já instalados"
 
 msgid "Nothing yet. What you download with the Nexus \"Mod Manager Download\" button shows up here."
 msgstr "Nada ainda. O que você baixar com o botão \"Mod Manager Download\" do Nexus aparece aqui."
+
+msgid "Versions…"
+msgstr "Versões…"
+
+msgid "in use"
+msgstr "em uso"
