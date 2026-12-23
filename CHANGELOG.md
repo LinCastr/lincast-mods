@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Profiles: several lists of mods for one game, changed in the menu above "Play" or with `profiles`.
   Each keeps which mods are on, whose copy of a shared file is used, and the plugin order.
