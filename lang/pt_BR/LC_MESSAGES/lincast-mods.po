@@ -455,3 +455,6 @@ msgstr "Saves próprios"
 
 msgid "Share…"
 msgstr "Compartilhar…"
+
+msgid "Add the mods of another…"
+msgstr "Juntar os mods de outro…"

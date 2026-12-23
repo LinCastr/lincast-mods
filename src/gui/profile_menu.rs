@@ -1,7 +1,8 @@
 //! The profile menu of the game page: which list of mods is in use, and changing it.
 
 use super::browse_tab::{self, Pending};
-use super::{AppWindow, INSTALL_LOCK, State, copy_text, log, refresh_mods, set_msg, set_progress};
+use super::versions_prompt::{self, Pick};
+use super::{AppWindow, INSTALL_LOCK, PickItem, State, copy_text, log, refresh_mods, set_msg, set_progress};
 use crate::games::Game;
 use crate::sets::{self, What};
 use crate::{mods, profile_code, profiles, records};
@@ -53,6 +54,15 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
             let options = [tr!("Code", "Código"), tr!("Code without settings", "Código sem configurações"), tr!("File", "Arquivo")];
             ui.set_confirm_options(ModelRc::new(VecModel::from(options.map(SharedString::from).to_vec())));
         }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_merge_profile(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut st = st.borrow_mut();
+        let Some(mut names) = st.game().map(profiles::names) else { return };
+        let title = tr!("Turn on in {} the mods of…", "Ligar em {} os mods de…", names.remove(0));
+        let items = names.iter().map(|n| PickItem { title: n.into(), ..Default::default() }).collect();
+        versions_prompt::show(&ui, &mut st, &title, items, Pick::Merge(names));
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_own_set(move |what, on| {
@@ -147,6 +157,12 @@ pub fn share(ui: &AppWindow, state: &State) {
             }
         });
     });
+}
+
+pub fn merge(ui: &AppWindow, state: &State, name: String) {
+    if let Some(g) = state.game().cloned() {
+        change(ui, g, move |g| profiles::merge(g, &name));
+    }
 }
 
 fn by_code(g: &Game) -> bool {

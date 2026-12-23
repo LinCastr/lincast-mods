@@ -133,7 +133,8 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
         sets::swap(g, &mut tx, w, left.own.of(w), target.own.of(w))?;
     }
     recs.own = target.own;
-    let gone = if keep { sets::Own::default() } else { left.own };
+    // Going to the same profile (a merge) drops nothing.
+    let gone = if keep || recs.profile == to { sets::Own::default() } else { left.own };
     let from = std::mem::replace(&mut recs.profile, to);
     if keep {
         recs.profiles.insert(from, left);
@@ -214,6 +215,33 @@ pub fn switch_to(g: &Game, name: &str) -> Result<Option<String>> {
     let recs = records::load(g.steam.appid);
     let to = find(&recs, name)?;
     if to == recs.profile { Ok(None) } else { enter(g, recs, to, true) }
+}
+
+/// Turns on here what is on in another profile too. This profile's own choices stay: its order
+/// of the mods, whose files win and the order of its plugins.
+pub fn merge(g: &Game, other: &str) -> Result<Option<String>> {
+    let _lock = records::lock(g.steam.appid)?;
+    let mut recs = records::load(g.steam.appid);
+    let key = find(&recs, other)?;
+    let from = recs.profiles.get(&key).cloned().with_context(|| tr!("this is the profile in use", "este é o perfil em uso"))?;
+    let mut to = current(g, &mut recs);
+    to.on.extend(from.on);
+    for (f, s) in from.stacks {
+        to.stacks.entry(f).or_insert(s);
+    }
+    if let (Some(ours), Some(theirs)) = (&mut to.plugins, from.plugins) {
+        for (name, on) in theirs {
+            match ours.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(&name)) {
+                Some(p) => p.1 |= on,
+                None => ours.push((name, on)),
+            }
+        }
+    }
+    let name = recs.profile.clone();
+    let own = to.own;
+    recs.profiles.insert(name.clone(), to);
+    debug_assert_eq!(own, recs.own);
+    enter(g, recs, name, false)
 }
 
 pub fn rename(g: &Game, name: &str, new: &str) -> Result<()> {

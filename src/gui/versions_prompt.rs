@@ -12,6 +12,8 @@ pub enum Pick {
     Version(u32, Vec<Version>),
     /// The group of these mods.
     Group(Vec<String>),
+    /// The profile whose mods come to this one.
+    Merge(Vec<String>),
     /// A value for this setting.
     Setting(usize, Vec<String>),
 }
@@ -110,6 +112,7 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         match pick {
             Some(Pick::Version(appid, mut list)) if (i as usize) < list.len() => install(&ui, &st.borrow(), appid, list.swap_remove(i as usize)),
             Some(Pick::Group(ids)) => super::labels_menu::picked(&ui, &mut st.borrow_mut(), ids, i as usize),
+            Some(Pick::Merge(names)) if (i as usize) < names.len() => super::profile_menu::merge(&ui, &st.borrow(), names[i as usize].clone()),
             Some(Pick::Setting(row, all)) if (i as usize) < all.len() => super::settings_tab::picked(&ui, &st.borrow(), row, &all[i as usize]),
             _ => {}
         }

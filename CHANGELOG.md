@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- The mods of a profile can be added to another.
 - "Share…" in the profile menu: a code that also works in r2modman, or a file.
 - Lists and collections can go straight into a new profile. Profile files (.r2z) are read too.
 - A profile can have settings and saves of its own.

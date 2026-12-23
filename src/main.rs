@@ -322,10 +322,11 @@ fn run(args: &[String]) -> Result<()> {
             sets::set_own(&game(q)?, what, *on == "on")?;
         }
         ("profiles", [q, "rename", name, new]) => profiles::rename(&game(q)?, name, new)?,
-        ("profiles", [q, what @ ("new" | "use" | "delete"), rest @ ..]) => {
+        ("profiles", [q, what @ ("new" | "use" | "delete" | "merge"), rest @ ..]) => {
             let g = game(q)?;
             let warning = match (*what, rest) {
                 ("new", ["--empty", name]) => profiles::create(&g, name, true)?,
+                ("merge", [name]) => profiles::merge(&g, name)?,
                 ("new", [name]) => profiles::create(&g, name, false)?,
                 ("use", [name]) => profiles::switch_to(&g, name)?,
                 ("delete", [name]) => profiles::delete(&g, name)?,

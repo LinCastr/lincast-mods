@@ -1295,6 +1295,21 @@ fn a_profile_can_have_its_own_settings_and_saves() {
     assert_eq!(fs::metadata(&save).unwrap().modified().unwrap(), old, "the date of the save changed");
     h.ok(&["profiles", "skyrim", "use", "Hard"]);
     assert_eq!((read(save.clone()), read(ini.clone()), docs.join("Saves/2.ess").exists()), ("hard".into(), "hard".into(), true));
+    // The mods of another profile come without its settings and saves.
+    for m in ["A", "B"] {
+        let z = h.zip(&format!("{m}.zip"), &[(&format!("textures/{m}.dds"), m)]);
+        h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    }
+    let there = |m: &str| g.join(format!("Data/textures/{m}.dds")).exists();
+    h.ok(&["disable", "skyrim", "A"]);
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert!(!there("A") && !there("B"));
+    h.ok(&["enable", "skyrim", "A"]);
+    h.ok(&["profiles", "skyrim", "use", "Hard"]);
+    h.ok(&["profiles", "skyrim", "merge", "Default"]);
+    assert!(there("A") && there("B") && h.ok(&["profiles", "skyrim"]).starts_with("* Hard\n  Default\n"));
+    assert_eq!((read(save.clone()), read(ini.clone())), ("hard".into(), "hard".into()));
+    assert!(!h.run(&["profiles", "skyrim", "merge", "Hard"]).0);
     // A new profile starts with the shared ones; deleting it changes nobody's.
     h.ok(&["profiles", "skyrim", "new", "Third"]);
     assert_eq!(read(save.clone()), "main");
