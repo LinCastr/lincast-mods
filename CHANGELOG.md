@@ -11,6 +11,8 @@
   turn it off), so a mod can be installed again without downloading it.
 - "Versions…" in a mod's menu: go to another version from its page or from the files kept. `versions` on
   the command line; `install --clean` does it with a file of yours.
+- Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
+  together.
 
 ## 0.2.2
 

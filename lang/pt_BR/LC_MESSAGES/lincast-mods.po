@@ -383,3 +383,24 @@ msgstr "Versões…"
 
 msgid "in use"
 msgstr "em uso"
+
+msgid "Select"
+msgstr "Selecionar"
+
+msgid "Unselect"
+msgstr "Tirar da seleção"
+
+msgid "1 mod selected"
+msgstr "1 mod selecionado"
+
+msgid "{} mods selected"
+msgstr "{} mods selecionados"
+
+msgid "Remove…"
+msgstr "Remover…"
+
+msgid "Select all"
+msgstr "Selecionar todos"
+
+msgid "Clear selection"
+msgstr "Limpar seleção"

@@ -35,6 +35,7 @@ pub enum Pending {
     DeleteProfile(String),
     /// Remove a mod that other profiles use too.
     RemoveMod(String),
+    RemoveSelected,
 }
 
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
@@ -311,6 +312,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::RenameProfile(name)) => super::profile_menu::rename(ui, state, &name),
         Some(Pending::DeleteProfile(name)) => super::profile_menu::delete(ui, state, name),
         Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
+        Some(Pending::RemoveSelected) => super::selection::remove_now(ui, state),
         None => {}
     }
 }

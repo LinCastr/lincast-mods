@@ -17,6 +17,7 @@ mod import_list;
 mod plugins_tab;
 mod profile_menu;
 mod replace_prompt;
+mod selection;
 mod update_check;
 mod versions_prompt;
 
@@ -34,6 +35,7 @@ struct State {
     pending: Option<browse_tab::Pending>,
     /// What the open list of choices is for.
     pick: Option<versions_prompt::Pick>,
+    selection: selection::Selection,
     /// Missing dependencies of the open game's mods (mod id → them), and the mods seen
     /// at the last check (a new one with missing dependencies gets a prompt).
     deps: std::collections::HashMap<String, Vec<crate::deps::Missing>>,
@@ -165,6 +167,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         all.reverse();
     }
     let total = all.len();
+    ui.set_selected(all.iter().filter(|m| state.selection.ids.contains(&m.id)).count() as i32);
     let on = all.iter().filter(|m| m.enabled).count();
     ui.set_show_author(all.iter().any(|m| m.author.is_some()));
     let q = ui.get_filter().to_lowercase();
@@ -188,6 +191,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 .or_else(|| m.nexus_key.as_ref().map(|(d, id)| crate::meta::nexus_icon(d, *id)).filter(|p| p.is_file()));
             let icon = icon_path.map(|p| state.icon(&p)).unwrap_or_default();
             ModItem {
+                selected: state.selection.ids.contains(&m.id),
                 has_icon: icon.size().width > 0,
                 icon,
                 page: match (&m.ts_key, &m.nexus_key, &community) {
@@ -233,6 +237,9 @@ fn show_status(ui: &AppWindow, g: &Game) {
 }
 
 fn select(ui: &AppWindow, state: &mut State, i: usize) {
+    if state.current != Some(i) {
+        state.selection = Default::default();
+    }
     state.current = Some(i);
     let Some(g) = state.game() else { return };
     ui.set_game_name(g.steam.name.clone().into());
@@ -1201,6 +1208,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         browse_gen: 0,
         pending: None,
         pick: None,
+        selection: Default::default(),
         deps: Default::default(),
         deps_seen: None,
     }));
@@ -1799,6 +1807,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     downloads_page::connect(&ui, &state);
     versions_prompt::connect(&ui, &state);
+    selection::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

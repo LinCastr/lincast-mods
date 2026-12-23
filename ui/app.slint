@@ -71,6 +71,7 @@ export struct Notice {
 }
 
 export struct ModItem {
+    selected: bool,
     id: string,
     name: string,
     author: string,
@@ -593,6 +594,7 @@ component ModRow inherits Rectangle {
     callback update();
     callback get-deps();
     callback versions();
+    callback picked(bool, bool);
     property <length> menu-x;
     property <length> menu-y;
     // First click on "Remove" asks for confirmation; it goes away by itself after 3 s.
@@ -600,10 +602,13 @@ component ModRow inherits Rectangle {
     property <bool> hovered: ta.has-hover || rm.has-hover;
     height: 44px;
     border-radius: Theme.radius;
-    background: hovered ? #ffffff06 : transparent;
-    // Right click: the mod's menu.
+    background: item.selected ? Theme.accent.transparentize(0.84) : hovered ? #ffffff06 : transparent;
+    // Right click: the mod's menu. Ctrl or Shift + click: selects.
     ta := TouchArea {
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.picked(e.modifiers.control, e.modifiers.shift);
+            }
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.menu-x = self.mouse-x;
                 root.menu-y = self.mouse-y;
@@ -628,6 +633,10 @@ component ModRow inherits Rectangle {
                 MenuItem {
                     text: root.item.enabled ? @tr("Disable") : @tr("Enable");
                     clicked => { root.toggled(!root.item.enabled); }
+                }
+                MenuItem {
+                    text: root.item.selected ? @tr("Unselect") : @tr("Select");
+                    clicked => { root.picked(true, false); }
                 }
                 MenuItem {
                     text: @tr("Show in folder");
@@ -1806,6 +1815,13 @@ export component AppWindow inherits Window {
     callback select-game(int);
     callback toggle-mod(string, bool);
     callback remove-mod(string);
+    // Mods selected in the list.
+    in property <int> selected;
+    // Its id, and whether Ctrl and Shift were held.
+    callback mod-clicked(string, bool, bool);
+    callback select-all(bool);
+    callback toggle-selected(bool);
+    callback remove-selected();
     callback add-mod();
     callback play();
     callback open-folder();
@@ -2206,8 +2222,52 @@ export component AppWindow inherits Window {
             }
 
             if root.game-tab == 0: VerticalLayout {
+            // With mods selected: what to do with them.
+            if root.selected > 0: HorizontalLayout {
+                height: 48px;
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 4px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                Text {
+                    text: root.selected == 1 ? @tr("1 mod selected") : @tr("{} mods selected", root.selected);
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                Rectangle { width: 4px; }
+                Button {
+                    text: @tr("Enable");
+                    clicked => { root.toggle-selected(true); }
+                }
+                Button {
+                    text: @tr("Disable");
+                    clicked => { root.toggle-selected(false); }
+                }
+                Button {
+                    text: @tr("Remove…");
+                    clicked => { root.remove-selected(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                LinkText {
+                    text: @tr("Select all");
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    clicked => { root.select-all(true); }
+                }
+                LinkText {
+                    text: @tr("Clear selection");
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    clicked => { root.select-all(false); }
+                }
+            }
             // List bar: search, filter and count.
-            HorizontalLayout {
+            if root.selected == 0: HorizontalLayout {
+                height: 48px;
                 padding-left: 28px;
                 padding-right: 28px;
                 padding-top: 4px;
@@ -2345,6 +2405,7 @@ export component AppWindow inherits Window {
                         open-folder => { root.open-mod-folder(m.id); }
                         properties => { root.show-properties(m.id); }
                         versions => { root.show-versions(m.id); }
+                        picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
                         update => { root.update-mod(m.id); }
                         get-deps => { root.get-deps(m.id); }
                     }
