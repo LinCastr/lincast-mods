@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 struct Home(PathBuf);
@@ -16,7 +16,7 @@ impl Drop for Home {
 
 impl Home {
     fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("linex-cli-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lincast-cli-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(p.join(".local/share/Steam/steamapps/common")).unwrap();
         Home(p)
@@ -59,11 +59,11 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> (bool, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_linex-mods"))
+        let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods"))
             .args(args)
             .env_clear()
             .env("HOME", &self.0)
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("PATH", format!("{}:{}", self.0.join("bin").display(), std::env::var("PATH").unwrap_or_default()))
             .env("LANG", "C")
             .output()
             .unwrap();
@@ -73,12 +73,12 @@ impl Home {
 
     fn ok(&self, args: &[&str]) -> String {
         let (ok, text) = self.run(args);
-        assert!(ok, "linex-mods {args:?} failed:\n{text}");
+        assert!(ok, "lincast-mods {args:?} failed:\n{text}");
         text
     }
 
     fn records(&self, appid: u32) -> serde_json::Value {
-        let p = self.0.join(format!(".local/share/linex-mods/{appid}.json"));
+        let p = self.0.join(format!(".local/share/lincast-mods/{appid}.json"));
         serde_json::from_str(&fs::read_to_string(p).unwrap_or_else(|_| "{}".into())).unwrap()
     }
 
@@ -115,7 +115,7 @@ fn smapi_mod_lifecycle() {
 
     h.ok(&["disable", "413150", "CoolMod"]);
     assert!(!game.join("Mods/CoolMod").exists());
-    assert!(game.join(".linex-disabled/Mods/CoolMod/manifest.json").is_file());
+    assert!(game.join(".lincast-disabled/Mods/CoolMod/manifest.json").is_file());
     assert!(h.ok(&["mods", "413150"]).contains("off  Cool Mod"));
 
     // Reinstalling a disabled mod keeps it disabled.
@@ -239,8 +239,8 @@ fn remove_ignores_record_paths_outside_the_game() {
     fs::write(&outside, "keep").unwrap();
     let files = serde_json::json!(["Mods/Bad", "..", "../Stardew Valley", outside, ""]);
     let rec = serde_json::json!({"mods": [{"name": "Bad", "files": files, "archive": "bad.zip"}]});
-    fs::create_dir_all(h.0.join(".local/share/linex-mods")).unwrap();
-    fs::write(h.0.join(".local/share/linex-mods/413150.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lincast-mods/413150.json"), rec.to_string()).unwrap();
     h.ok(&["remove", "413150", "Bad"]);
     assert!(!game.join("Mods/Bad").exists());
     assert!(game.join("StardewValley.exe").is_file(), "the game folder went to the trash");
@@ -251,7 +251,7 @@ fn remove_ignores_record_paths_outside_the_game() {
 fn help_and_missing_steam() {
     let h = Home::new("help");
     assert!(h.ok(&["--help"]).contains("usage:"));
-    assert!(h.ok(&["games"]).contains("No Steam game with a mod loader"));
+    assert!(h.ok(&["games"]).contains("No game with a mod loader"));
     fs::remove_dir_all(h.0.join(".local/share/Steam")).unwrap();
     let (ok, text) = h.run(&["games"]);
     assert!(!ok && text.contains("Steam not found"), "{text}");
@@ -300,4 +300,613 @@ fn thunderstore_package_uses_the_r2modman_layout() {
     for sub in ["plugins", "patchers", "core"] {
         assert!(!game.join(format!("BepInEx/{sub}/Owner-Cool_Mod")).exists(), "{sub} left behind");
     }
+}
+
+/// A BepInEx game with the loader folders in place.
+fn peak(h: &Home) -> PathBuf {
+    h.game(3527290, "PEAK", &["BepInEx/core/", "BepInEx/plugins/", "BepInEx/config/", "PEAK.exe", "UnityPlayer.dll"])
+}
+
+fn read(p: PathBuf) -> String {
+    fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+#[test]
+fn shared_file_asks_and_comes_back() {
+    let h = Home::new("shared");
+    let game = peak(&h);
+    let shared = game.join("BepInEx/plugins/Shared.dll");
+    let a = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/plugins/Shared.dll", "from A")]);
+    let b = h.zip("ModB.zip", &[("BepInEx/plugins/B.dll", "b"), ("BepInEx/plugins/Shared.dll", "from B")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+
+    // Without --replace nothing is written, and the message names the file and its owner.
+    let (ok, text) = h.run(&["install", "peak", b.to_str().unwrap()]);
+    assert!(!ok && text.contains("Shared.dll") && text.contains("ModA") && text.contains("--replace"), "{text}");
+    assert!(!game.join("BepInEx/plugins/B.dll").exists());
+    assert_eq!(read(shared.clone()), "from A");
+
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    assert_eq!(read(shared.clone()), "from B");
+    assert_eq!(record_names(&h.records(3527290)), ["ModA", "ModB"]);
+
+    // Updating A while B covers the file: B's copy stays in use, A's new one is kept.
+    let a2 = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a2"), ("BepInEx/plugins/Shared.dll", "from A2")]);
+    h.ok(&["install", "peak", a2.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "a2");
+    assert_eq!(read(shared.clone()), "from B");
+
+    h.ok(&["remove", "peak", "B.dll"]);
+    assert_eq!(read(shared.clone()), "from A2");
+    assert!(game.join("BepInEx/plugins/A.dll").is_file());
+
+    h.ok(&["remove", "peak", "A.dll"]);
+    assert!(!shared.exists());
+    assert!(!game.join(".lincast-replaced").exists(), "kept copies left behind");
+}
+
+#[test]
+fn removing_the_older_mod_leaves_the_newer_copy() {
+    let h = Home::new("older");
+    let game = peak(&h);
+    let a = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/plugins/Shared.dll", "from A")]);
+    let b = h.zip("ModB.zip", &[("BepInEx/plugins/B.dll", "b"), ("BepInEx/plugins/Shared.dll", "from B")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "A.dll"]);
+    assert_eq!(read(game.join("BepInEx/plugins/Shared.dll")), "from B");
+    h.ok(&["remove", "peak", "B.dll"]);
+    assert!(!game.join("BepInEx/plugins/Shared.dll").exists());
+}
+
+#[test]
+fn a_file_replaced_inside_another_mods_folder() {
+    let h = Home::new("inside");
+    let game = peak(&h);
+    let a = h.zip("Pack.zip", &[("Pack.dll", "BepInEx"), ("skin.png", "original")]);
+    let b = h.zip("Skin.zip", &[("BepInEx/plugins/Pack/skin.png", "new skin"), ("BepInEx/plugins/Skin.dll", "s")]);
+    let skin = game.join("BepInEx/plugins/Pack/skin.png");
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    assert_eq!(read(skin.clone()), "new skin");
+    h.ok(&["remove", "peak", "Skin.dll"]);
+    assert_eq!(read(skin.clone()), "original");
+    // The other way round: removing the pack leaves the skin mod's file alone.
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "Pack"]);
+    assert_eq!(read(skin), "new skin");
+    assert!(!game.join("BepInEx/plugins/Pack/Pack.dll").exists());
+}
+
+#[test]
+fn edited_config_survives_reinstall() {
+    let h = Home::new("config");
+    let game = peak(&h);
+    let zip = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/config/a.cfg", "default")]);
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/config/a.cfg")), "default");
+    fs::write(game.join("BepInEx/config/a.cfg"), "mine").unwrap();
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/config/a.cfg")), "mine");
+}
+
+#[test]
+fn letter_case_follows_the_game_folder() {
+    let h = Home::new("case");
+    let game = peak(&h);
+    let zip = h.zip("ModA.zip", &[("bepinex/Plugins/A.dll", "a"), ("bepinex/plugins/Data/x.txt", "x"), ("bepinex/plugins/data/y.txt", "y")]);
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert!(!game.join("bepinex").exists());
+    assert!(game.join("BepInEx/plugins/A.dll").is_file());
+    let data = fs::read_dir(game.join("BepInEx/plugins")).unwrap().flatten().filter(|e| e.path().is_dir()).count();
+    assert_eq!(data, 1, "Data and data must be one folder");
+    assert!(h.ok(&["mods", "peak"]).contains("A.dll"));
+    // The same file spelled differently replaces the old one instead of sitting beside it.
+    let zip = h.zip("ModA.zip", &[("BepInEx/plugins/a.DLL", "a2")]);
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "a2");
+    assert!(!game.join("BepInEx/plugins/a.DLL").exists());
+}
+
+#[test]
+fn failed_install_leaves_no_trace() {
+    let h = Home::new("undo");
+    let game = peak(&h);
+    fs::write(game.join("BepInEx/plugins/A.dll"), "old").unwrap();
+    // A file sits where the archive needs a folder. Configs are copied last, so the other
+    // files are already in place when this fails.
+    fs::write(game.join("BepInEx/config/zz"), "in the way").unwrap();
+    let zip = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "new"), ("BepInEx/plugins/N/n.dll", "n"), ("BepInEx/config/zz/b.cfg", "b")]);
+    let (ok, text) = h.run(&["install", "peak", zip.to_str().unwrap()]);
+    assert!(!ok, "{text}");
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "old");
+    assert_eq!(read(game.join("BepInEx/config/zz")), "in the way");
+    assert!(!game.join("BepInEx/plugins/N").exists());
+    assert!(!game.join(".lincast-replaced").exists());
+    assert!(record_names(&h.records(3527290)).is_empty());
+}
+
+#[test]
+fn optional_file_keeps_the_main_mod() {
+    let h = Home::new("optional");
+    let game = peak(&h);
+    // Same clean name, different files: like a main and an optional file of one mod page.
+    let main = h.zip("Mod-12-1-0-1700000000.zip", &[("BepInEx/plugins/Main.dll", "m")]);
+    let extra = h.zip("Mod-12-1-0-1700000001.zip", &[("BepInEx/plugins/Extra.dll", "e")]);
+    h.ok(&["install", "peak", main.to_str().unwrap()]);
+    h.ok(&["install", "peak", extra.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "Main.dll"]);
+    assert!(!game.join("BepInEx/plugins/Main.dll").exists() && !game.join("BepInEx/plugins/Extra.dll").exists());
+}
+
+#[test]
+fn disabled_mod_stays_disabled_when_updated() {
+    let h = Home::new("off-update");
+    let game = peak(&h);
+    let v1 = h.zip("Fast.zip", &[("Fast.dll", "v1")]);
+    h.ok(&["install", "peak", v1.to_str().unwrap()]);
+    h.ok(&["disable", "peak", "Fast"]);
+    let v2 = h.zip("Fast.zip", &[("Fast.dll", "v2"), ("New.dll", "n")]);
+    h.ok(&["install", "peak", v2.to_str().unwrap()]);
+    assert!(!game.join("BepInEx/plugins/Fast").exists(), "part of a disabled mod was enabled");
+    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
+    assert!(game.join(".lincast-disabled/BepInEx/plugins/Fast/New.dll").is_file());
+}
+
+#[test]
+fn restore_removes_installed_mods_and_names_the_rest() {
+    let h = Home::new("restore");
+    let game = peak(&h);
+    fs::write(game.join("BepInEx/plugins/ByHand.dll"), "x").unwrap();
+    let a = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/plugins/Shared.dll", "1")]);
+    let b = h.zip("ModB.zip", &[("BepInEx/plugins/B.dll", "b"), ("BepInEx/plugins/Shared.dll", "2")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    h.ok(&["disable", "peak", "A.dll"]);
+    let out = h.ok(&["restore", "peak"]);
+    assert!(out.contains("2 mods") && out.contains("By Hand") && out.contains("BepInEx"), "{out}");
+    for f in ["A.dll", "B.dll", "Shared.dll"] {
+        assert!(!game.join("BepInEx/plugins").join(f).exists(), "{f} left behind");
+    }
+    assert!(!game.join(".lincast-disabled").exists() && !game.join(".lincast-replaced").exists());
+    assert!(game.join("BepInEx/plugins/ByHand.dll").is_file(), "a mod installed by hand was removed");
+    assert!(game.join("PEAK.exe").is_file());
+    assert!(record_names(&h.records(3527290)).is_empty());
+}
+
+#[test]
+fn restore_puts_the_game_back() {
+    let h = Home::new("vanilla");
+    let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll", "winhttp.dll", "BepInEx/core/b.dll", "BepInEx/LogOutput.log", "BepInEx/config/x.cfg"]);
+    // As the loader install leaves it: its files, the folders it brought and the game's own dll.
+    fs::write(game.join("winhttp.dll"), "loader").unwrap();
+    fs::create_dir_all(game.join(".lincast-replaced/000001")).unwrap();
+    fs::write(game.join(".lincast-replaced/000001/winhttp.dll"), "game").unwrap();
+    let rec = serde_json::json!({
+        "mods": [],
+        "loader": {"name": "BepInEx_win_x64_5.zip", "files": ["winhttp.dll", "BepInEx/core/b.dll", "../PEAK/PEAK.exe"], "dirs": ["BepInEx", ".."]},
+        "originals": {"winhttp.dll": ".lincast-replaced/000001/winhttp.dll"}, "kept": 1
+    });
+    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    let a = h.zip("ModA.zip", &[("A.dll", "BepInEx")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    let out = h.ok(&["restore", "peak"]);
+    assert!(out.contains("1 mod and the loader (BepInEx_win_x64_5.zip)") && !out.contains("still there"), "{out}");
+    let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["PEAK.exe", "UnityPlayer.dll", "winhttp.dll"]);
+    assert_eq!(read(game.join("winhttp.dll")), "game");
+}
+
+#[test]
+fn r2modman_import_is_recorded_and_can_be_restored() {
+    let h = Home::new("r2");
+    let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll"]);
+    let schema = serde_json::json!({"games": {"peak": {"r2modman": [{"internalFolderName": "PEAK", "distributions": [{"platform": "steam", "identifier": "3527290"}]}]}}});
+    // Fresh cache: the import doesn't go to the network.
+    let find_cache = h.0.join(".cache/lincast-mods/thunderstore");
+    fs::create_dir_all(&find_cache).unwrap();
+    fs::write(find_cache.join("schema.json"), schema.to_string()).unwrap();
+    let prof = h.0.join(".config/r2modmanPlus-local/PEAK/profiles/Default");
+    for (f, data) in [
+        ("winhttp.dll", "loader"),
+        ("BepInEx/core/BepInEx.dll", "core"),
+        ("BepInEx/config/a.cfg", "cfg"),
+        ("BepInEx/plugins/Own-On/On.dll", "on"),
+        ("BepInEx/plugins/Own-Off/Off.dll.old", "off"),
+        ("mods.yml", "- manifestVersion: 1\n  name: Own-On\n  enabled: true\n- manifestVersion: 1\n  name: Own-Off\n  enabled: false\n"),
+    ] {
+        fs::create_dir_all(prof.join(f).parent().unwrap()).unwrap();
+        fs::write(prof.join(f), data).unwrap();
+    }
+    let out = h.ok(&["r2modman", "import", "peak"]);
+    assert!(out.contains("2 mods imported") && out.contains("BepInEx was installed too"), "{out}");
+    assert!(game.join("BepInEx/plugins/Own-On/On.dll").is_file());
+    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
+    assert!(!game.join(".lincast-replaced").exists());
+    h.ok(&["restore", "peak"]);
+    let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["PEAK.exe", "UnityPlayer.dll"]);
+}
+
+#[test]
+fn renamed_archive_of_the_same_mod_is_an_update() {
+    let h = Home::new("renamed");
+    let game = peak(&h);
+    let files = |v: &'static str| [("BepInEx/plugins/A.dll", v), ("BepInEx/config/a.cfg", "default")];
+    let v1 = h.zip("Mod v1.zip", &files("1"));
+    let v2 = h.zip("Mod v2.zip", &files("2"));
+    h.ok(&["install", "peak", v1.to_str().unwrap()]);
+    h.ok(&["install", "peak", v2.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "2");
+    assert_eq!(record_names(&h.records(3527290)), ["Mod v2"]);
+    // A config that belongs to the user, not to the mod, is never the mod's to remove.
+    fs::write(game.join("BepInEx/config/mine.cfg"), "mine").unwrap();
+    let other = h.zip("Other.zip", &[("BepInEx/plugins/O.dll", "o"), ("BepInEx/config/mine.cfg", "default")]);
+    h.ok(&["install", "peak", other.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "O.dll"]);
+    assert_eq!(read(game.join("BepInEx/config/mine.cfg")), "mine");
+}
+
+#[test]
+fn data_from_the_old_name_moves_over() {
+    let h = Home::new("migrate");
+    let game = peak(&h);
+    let file = |p: PathBuf, data: &str| {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    };
+    file(game.join(".linex-disabled/BepInEx/plugins/Off.dll"), "off");
+    file(game.join(".linex-replaced/000001/BepInEx/plugins/S.dll"), "from A");
+    file(game.join("BepInEx/plugins/S.dll"), "from B");
+    let rec = serde_json::json!({"mods": [
+        {"name": "A", "files": ["BepInEx/plugins/S.dll"], "archive": "", "replaced": {"BepInEx/plugins/S.dll": ".linex-replaced/000001/BepInEx/plugins/S.dll"}},
+        {"name": "B", "files": ["BepInEx/plugins/S.dll"], "archive": ""}], "kept": 1});
+    file(h.0.join(".local/share/linex-mods/3527290.json"), &rec.to_string());
+    file(h.0.join(".config/linex-mods/config.json"), r#"{"lang":"en"}"#);
+    assert!(h.ok(&["mods", "peak"]).contains("Off"));
+    assert!(h.0.join(".config/lincast-mods/config.json").is_file() && !h.0.join(".config/linex-mods").exists());
+    h.ok(&["remove", "peak", "S.dll"]);
+    assert_eq!(read(game.join("BepInEx/plugins/S.dll")), "from A");
+    // A second run changes nothing, and existing data is never overwritten.
+    file(h.0.join(".local/share/linex-mods/3527290.json"), "{}");
+    assert_eq!(record_names(&h.records(3527290)), ["A"]);
+    h.ok(&["games"]);
+    assert_eq!(record_names(&h.records(3527290)), ["A"]);
+}
+
+/// Creates the game's Proton prefix, as the first run does.
+fn prefix(h: &Home, appid: u32) -> PathBuf {
+    let p = h.steamapps().join(format!("compatdata/{appid}/pfx"));
+    fs::create_dir_all(p.join("drive_c/windows/system32")).unwrap();
+    fs::write(p.join("user.reg"), "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\DllOverrides] 2\n\"atiadlxx\"=\"disabled\"\n\n[Z] 3\n").unwrap();
+    p
+}
+
+#[test]
+fn proton_fix_edits_the_prefix_and_restore_undoes_it() {
+    let h = Home::new("proton");
+    let game = peak(&h);
+    let (ok, text) = h.run(&["fix", "peak"]);
+    assert!(!ok && text.contains("open PEAK once"), "{text}");
+    let p = prefix(&h, 3527290);
+    let before = read(p.join("user.reg"));
+    h.ok(&["fix", "peak"]);
+    let reg = read(p.join("user.reg"));
+    assert!(reg.contains("\"winhttp\"=\"native,builtin\"\n\"atiadlxx\"=\"disabled\""), "{reg}");
+    assert_eq!(read(p.join("user.reg.lincast-backup")), before);
+    // With the loader recorded as the app's, restoring takes the setting back too.
+    let rec = serde_json::json!({"loader": {"name": "b.zip", "files": [], "dirs": ["BepInEx"]}});
+    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    h.ok(&["restore", "peak"]);
+    assert_eq!(read(p.join("user.reg")), before);
+    assert!(!game.join("BepInEx").exists());
+}
+
+#[test]
+fn vcrun_goes_through_protontricks_and_is_checked() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("vcrun");
+    peak(&h);
+    let dll = prefix(&h, 3527290).join("drive_c/windows/system32/vcruntime140.dll");
+    fs::write(&dll, "MZ................................Wine builtin DLL").unwrap();
+    let tool = h.0.join("bin/protontricks");
+    fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    let script = |body: &str| {
+        fs::write(&tool, format!("#!/bin/sh\necho \"$@\" > '{}'\n{body}\n", h.0.join("args").display())).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // Says it worked but installed nothing: that is a failure.
+    script("exit 0");
+    assert!(!h.run(&["vcrun", "peak"]).0);
+    script(&format!("printf 'MZ microsoft' > '{}'", dll.display()));
+    h.ok(&["vcrun", "peak"]);
+    assert_eq!(read(h.0.join("args")).trim(), "3527290 -q vcrun2022");
+}
+
+/// Mods, the record and the Wine setting of a game that isn't from Steam.
+#[test]
+fn games_from_other_launchers_get_mods_too() {
+    let h = Home::new("others");
+    let write = |p: PathBuf, data: String| {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    };
+    let unity = |rel: &str| {
+        let d = h.0.join(rel);
+        fs::create_dir_all(d.join("BepInEx/core")).unwrap();
+        for f in ["Game.exe", "UnityPlayer.dll"] {
+            fs::write(d.join(f), "").unwrap();
+        }
+        d
+    };
+    let reg = "WINE REGISTRY Version 2\n".to_string();
+    let heroic = h.0.join(".config/heroic");
+    let epic = unity("Games/Heroic/EpicOne");
+    write(heroic.join("legendaryConfig/legendary/installed.json"), serde_json::json!({"abc": {"title": "Epic One", "install_path": epic}}).to_string());
+    write(heroic.join("GamesConfig/abc.json"), serde_json::json!({"abc": {"winePrefix": h.0.join("pfx-epic")}}).to_string());
+    write(h.0.join("pfx-epic/pfx/user.reg"), reg.clone());
+    let gog = unity("Games/Heroic/gogdir");
+    write(heroic.join("gog_store/installed.json"), serde_json::json!({"installed": [{"appName": "77", "install_path": gog}]}).to_string());
+    write(heroic.join("store_cache/gog_library.json"), serde_json::json!({"games": [{"app_name": "77", "title": "Gog Two"}]}).to_string());
+    let bottle = h.0.join(".local/share/bottles/bottles/Gaming");
+    let inside = unity(".local/share/bottles/bottles/Gaming/drive_c/Three");
+    write(bottle.join("bottle.yml"), "External_Programs:\n  a:\n    name: Bottle Three\n    path: C:\\\\Three\\\\Game.exe\nName: Gaming\n".replace("\\\\", "\\"));
+    write(bottle.join("user.reg"), reg);
+    // Already in Steam: shown once, as Steam's.
+    let game = peak(&h);
+    write(h.0.join(".local/share/lutris/games/peak-1.yml"), format!("game:\n  exe: {}/PEAK.exe\nname: PEAK lutris\n", game.display()));
+
+    let list = h.ok(&["games"]);
+    for n in ["Epic One", "Gog Two", "Bottle Three", "PEAK"] {
+        assert!(list.contains(n), "{n} missing: {list}");
+    }
+    assert!(!list.contains("PEAK lutris"), "{list}");
+
+    let z = h.zip("Cool.zip", &[("BepInEx/plugins/Cool.dll", "x")]);
+    for (name, dir, prefix) in [("epic one", &epic, h.0.join("pfx-epic/pfx")), ("bottle three", &inside, bottle.clone())] {
+        h.ok(&["install", name, z.to_str().unwrap()]);
+        assert!(dir.join("BepInEx/plugins/Cool.dll").is_file(), "{name}");
+        h.ok(&["fix", name]);
+        assert!(read(prefix.join("user.reg")).contains("\"winhttp\"=\"native,builtin\""), "{name}");
+        h.ok(&["remove", name, "Cool.dll"]);
+        assert!(!dir.join("BepInEx/plugins/Cool.dll").exists(), "{name}");
+    }
+    let (ok, text) = h.run(&["vcrun", "epic one"]);
+    assert!(!ok && text.contains("Heroic"), "{text}");
+}
+
+/// Files of a game without a loader (Skyrim's Data folder): order, disabling and restoring.
+#[test]
+fn files_mixed_with_the_games_come_apart_again() {
+    let h = Home::new("files");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    fs::create_dir_all(game.join("Data/Textures")).unwrap();
+    fs::write(game.join("Data/Textures/sky.dds"), "vanilla").unwrap();
+    let before = tree(&game);
+    let sky = game.join("Data/Textures/sky.dds");
+    let a = h.zip("Blue.zip", &[("Blue Sky/textures/SKY.dds", "blue"), ("Blue Sky/Blue.esp", "a"), ("readme.txt", "x")]);
+    let b = h.zip("Red.zip", &[("Data/textures/sky.dds", "red"), ("Data/Red.esp", "b"), ("red_loader.exe", "exe")]);
+    h.ok(&["install", "skyrim", a.to_str().unwrap()]);
+    assert_eq!(read(sky.clone()), "blue");
+    assert!(game.join("Data/Blue.esp").is_file() && !game.join("Data/readme.txt").exists());
+    let (ok, text) = h.run(&["install", "skyrim", b.to_str().unwrap()]);
+    assert!(!ok && text.contains("Blue"), "{text}");
+    h.ok(&["install", "--replace", "skyrim", b.to_str().unwrap()]);
+    assert_eq!(read(sky.clone()), "red");
+    assert!(game.join("red_loader.exe").is_file(), "files beside Data go beside Data");
+
+    let text = h.ok(&["conflicts", "skyrim"]);
+    assert!(text.contains("Red wins over Blue") && text.contains("Data/Textures/sky.dds"), "{text}");
+    h.ok(&["prefer", "skyrim", "Blue", "Red"]);
+    assert_eq!(read(sky.clone()), "blue");
+    assert!(!h.run(&["prefer", "skyrim", "Blue", "Red"]).0, "nothing left to change");
+
+    h.ok(&["disable", "skyrim", "Blue"]);
+    assert_eq!(read(sky.clone()), "red");
+    assert!(!game.join("Data/Blue.esp").exists() && h.ok(&["mods", "skyrim"]).contains("off  Blue"));
+    h.ok(&["disable", "skyrim", "Red"]);
+    assert_eq!(read(sky.clone()), "vanilla");
+    h.ok(&["enable", "skyrim", "Blue"]);
+    assert_eq!(read(sky.clone()), "blue");
+    // Updating a disabled mod turns it on.
+    h.ok(&["install", "--replace", "skyrim", b.to_str().unwrap()]);
+    assert_eq!(read(sky.clone()), "red");
+    h.ok(&["remove", "skyrim", "Red"]);
+    assert_eq!(read(sky.clone()), "blue");
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!(tree(&game), before);
+}
+
+#[test]
+fn games_can_be_defined_by_the_user() {
+    let h = Home::new("defs");
+    let game = h.game(777, "My Game", &["Game.exe"]);
+    assert!(!h.ok(&["games"]).contains("My Game"));
+    let dir = h.0.join(".config/lincast-mods/games");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("mine.toml"), "[[game]]\nname = \"My Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\nmarker = \"mod.info\"\n").unwrap();
+    fs::write(dir.join("bad.toml"), "[[game]]\nname = \"Bad\"\nloader = \"files\"\nmods = \"../..\"\n").unwrap();
+    let text = h.ok(&["games"]);
+    assert!(text.contains("My Game  [Mods folder") && text.contains("bad.toml"), "{text}");
+    let z = h.zip("Pack.zip", &[("wrap/One/mod.info", ""), ("wrap/One/a.txt", "1"), ("wrap/Two/mod.info", "")]);
+    h.ok(&["install", "my game", z.to_str().unwrap()]);
+    assert!(game.join("Mods/One/a.txt").is_file() && game.join("Mods/Two/mod.info").is_file());
+    let odd = h.zip("Odd.zip", &[("picture.png", "")]);
+    assert!(!h.run(&["install", "my game", odd.to_str().unwrap()]).0);
+}
+
+/// Every file under a folder, with its content.
+fn tree(dir: &std::path::Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    for e in fs::read_dir(dir).unwrap().flatten() {
+        if e.path().is_dir() { out.extend(tree(&e.path())) } else { out.push((e.path(), read(e.path()))) }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn installers_ask_what_to_install() {
+    let h = Home::new("fomod");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let xml = r#"<config><moduleName>Sky</moduleName>
+      <requiredInstallFiles><file source="core.esp" destination="core.esp"/></requiredInstallFiles>
+      <installSteps><installStep name="S"><optionalFileGroups><group name="Size" type="SelectExactlyOne"><plugins order="Explicit">
+        <plugin name="Small"><files><folder source="small" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        <plugin name="Big"><files><folder source="big" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+      </plugins></group></optionalFileGroups></installStep></installSteps></config>"#;
+    let z = h.zip("Sky.zip", &[("Sky/FOMOD/moduleconfig.xml", xml), ("Sky/core.esp", "c"), ("Sky/small/sky.dds", "small"), ("Sky/big/sky.dds", "big")]);
+    let file = z.to_str().unwrap();
+    let text = h.ok(&["install", "skyrim", file]);
+    assert!(text.contains("Size=Small"), "{text}");
+    assert_eq!(read(game.join("Data/Textures/sky.dds")), "small");
+    h.ok(&["install", "--option", "size=big", "skyrim", file]);
+    assert_eq!(read(game.join("Data/Textures/sky.dds")), "big");
+    assert!(game.join("Data/core.esp").is_file() && !game.join("Data/FOMOD").exists());
+    assert!(!h.run(&["install", "--option", "size=huge", "skyrim", file]).0);
+    h.ok(&["remove", "skyrim", "Sky"]);
+    assert!(!game.join("Data/core.esp").exists() && !game.join("Data/Textures").exists());
+}
+
+/// A plugin file with nothing but its header, like the ones of these games. `master`: .esm flag.
+fn plugin(master: bool, needs: &[&str]) -> String {
+    let mut data = String::from("HEDR\u{c}\0\0\0\0?\0\0\0\0\0\u{8}\0\0");
+    for n in needs {
+        data += &format!("MAST{}\0{n}\0DATA\u{8}\0\0\0\0\0\0\0\0\0", char::from(n.len() as u8 + 1));
+    }
+    assert!(data.is_ascii() && data.len() < 128);
+    format!("TES4{}\0\0\0{}\0\0\0\0\0\0\0\0\0\0\0\u{2c}\0\0\0{data}", char::from(data.len() as u8), char::from(master as u8))
+}
+
+#[test]
+fn plugins_are_turned_on_and_sorted() {
+    let h = Home::new("plugins");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/"]);
+    fs::write(game.join("Data/Skyrim.esm"), plugin(true, &[])).unwrap();
+    let a = h.zip("Alpha.zip", &[("Alpha.esp", &plugin(false, &["Skyrim.esm"]))]);
+    // The game was never opened: the mod goes in and the app says why its plugin is off.
+    let text = h.ok(&["install", "skyrim", a.to_str().unwrap()]);
+    assert!(text.contains("plugins are off") && text.contains("once"), "{text}");
+    h.ok(&["remove", "skyrim", "Alpha"]);
+
+    let pfx = h.steamapps().join("compatdata/489830/pfx");
+    let local = pfx.join("drive_c/users/steamuser/AppData/Local/Skyrim Special Edition");
+    fs::create_dir_all(&local).unwrap();
+    fs::write(pfx.join("user.reg"), "WINE REGISTRY Version 2\n").unwrap();
+    // As the launcher writes it: another letter case.
+    fs::write(local.join("plugins.txt"), "").unwrap();
+    let b = h.zip("Beta.zip", &[("Beta.esp", &plugin(false, &["Skyrim.esm", "Gone.esm"]))]);
+    for z in [&a, &b] {
+        h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    }
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\n*Beta.esp\n");
+    assert!(!local.join("plugins.txt").exists());
+    let text = h.ok(&["plugins", "skyrim"]);
+    assert!(text.contains("[x] Skyrim.esm\n[x] Alpha.esp\n[x] Beta.esp  (needs Gone.esm)"), "{text}");
+
+    // LOOT's list, as if downloaded today.
+    let loot = h.0.join(".cache/lincast-mods/loot");
+    for (f, text) in [("skyrimse/masterlist.yaml", "plugins:\n  - name: 'Alpha.esp'\n    after: ['Beta.esp']\n"), ("prelude/prelude.yaml", "common: []\n")] {
+        fs::create_dir_all(loot.join(f).parent().unwrap()).unwrap();
+        fs::write(loot.join(f), text).unwrap();
+    }
+    h.ok(&["plugins", "skyrim", "sort"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\n*Alpha.esp\n");
+
+    // A plugin turned off by hand stays off when its mod is updated.
+    h.ok(&["plugins", "skyrim", "off", "alpha.esp"]);
+    h.ok(&["install", "skyrim", a.to_str().unwrap()]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\nAlpha.esp\n");
+    h.ok(&["disable", "skyrim", "Beta"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "Alpha.esp\n");
+    h.ok(&["enable", "skyrim", "Beta"]);
+    assert!(read(local.join("Plugins.txt")).contains("*Beta.esp"));
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!(read(local.join("Plugins.txt")), "");
+}
+
+#[test]
+fn restore_takes_what_the_mods_created() {
+    let h = Home::new("generated");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let z = h.zip("Blue.zip", &[("textures/sky.dds", "b")]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    fs::create_dir_all(game.join("Data/SKSE")).unwrap();
+    fs::write(game.join("Data/SKSE/a.ini"), "").unwrap();
+    // As the window records it after the game closes. A path outside the game is ignored.
+    let p = h.0.join(".local/share/lincast-mods/489830.json");
+    let mut recs = h.records(489830);
+    recs["generated"] = serde_json::json!(["Data/SKSE/a.ini", "Data/gone.ini", "../../../keep.txt"]);
+    fs::write(&p, recs.to_string()).unwrap();
+    let keep = game.join("../../../keep.txt");
+    fs::write(&keep, "").unwrap();
+    assert_eq!(h.ok(&["generated", "skyrim"]).trim(), "Data/SKSE/a.ini");
+    let out = h.ok(&["restore", "skyrim"]);
+    assert!(out.contains("created, also in the trash: 1."), "{out}");
+    assert!(!game.join("Data/SKSE").exists() && game.join("Data/Skyrim.esm").is_file() && keep.is_file());
+    assert_eq!(h.ok(&["generated", "skyrim"]).trim(), "");
+}
+
+/// Answers every request with one of the files, until the test ends.
+fn serve(files: Vec<(String, Vec<u8>)>) -> String {
+    use std::io::{BufRead, BufReader};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}", l.local_addr().unwrap());
+    let base = addr.clone();
+    std::thread::spawn(move || {
+        for mut s in l.incoming().flatten() {
+            let mut lines = BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|l| !l.is_empty());
+            let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_string();
+            lines.for_each(drop);
+            let body = files.iter().find(|(p, _)| *p == path).map(|(_, b)| String::from_utf8_lossy(b).replace("BASE", &base).into_bytes()).unwrap_or_default();
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+            let _ = s.write_all(&body);
+        }
+    });
+    addr
+}
+
+#[test]
+fn the_app_replaces_itself_only_with_what_it_can_verify() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("update");
+    let exe = h.0.join("lincast-mods");
+    let asset = format!("lincast-mods-{}", std::env::consts::ARCH);
+    let update = |new: &str, sum: &str| -> (bool, String) {
+        fs::copy(env!("CARGO_BIN_EXE_lincast-mods"), &exe).unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        let latest = format!(r#"{{"tag_name":"v9.9.9","assets":[{{"name":"{asset}","browser_download_url":"BASE/file","digest":"sha256:{sum}"}}]}}"#);
+        let server = serve(vec![("/latest".into(), latest.into_bytes()), ("/file".into(), new.as_bytes().to_vec())]);
+        let mut cmd = Command::new(&exe);
+        cmd.arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINCAST_UPDATE_SERVER", server);
+        // "Text file busy": a program started by another test may hold the copy open for an instant.
+        let out = loop {
+            match cmd.output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(20)),
+                r => break r.unwrap(),
+            }
+        };
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr))
+    };
+    let sum = |s: &str| {
+        let p = h.0.join("sum");
+        fs::write(&p, s).unwrap();
+        String::from_utf8(Command::new("sha256sum").arg(p).output().unwrap().stdout).unwrap()[..64].to_string()
+    };
+    let same = |exe: &Path| fs::read(exe).unwrap() == fs::read(env!("CARGO_BIN_EXE_lincast-mods")).unwrap();
+    let good = "#!/bin/sh\necho lincast-mods 9.9.9\n";
+
+    let (ok, text) = update(good, &"0".repeat(64));
+    assert!(!ok && text.contains("damaged") && same(&exe), "{text}");
+    let broken = "#!/bin/sh\nexit 1\n";
+    let (ok, text) = update(broken, &sum(broken));
+    assert!(!ok && text.contains("doesn't start") && same(&exe), "{text}");
+    let (ok, text) = update(good, &sum(good));
+    assert!(ok && text.contains("9.9.9 was installed"), "{text}");
+    assert_eq!(read(exe.clone()), good);
+    assert!(!h.0.join(".lincast-mods.new").exists());
 }

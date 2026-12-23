@@ -4,6 +4,7 @@
 
 use crate::games::{Game, Loader};
 use crate::records::Record;
+use crate::steam::SteamGame;
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashSet;
 use std::fs;
@@ -85,6 +86,14 @@ impl PackageRef {
         Ok(PackageRef { namespace: ns.into(), name: name.into(), version })
     }
 
+    /// With the version, when the name came with one: `parse` reads it back.
+    pub fn versioned(&self) -> String {
+        match &self.version {
+            Some(v) => format!("{}-{v}", self.full_name()),
+            None => self.full_name(),
+        }
+    }
+
     pub fn full_name(&self) -> String {
         format!("{}-{}", self.namespace, self.name)
     }
@@ -98,7 +107,7 @@ pub fn is_loader_pack(r: &PackageRef) -> bool {
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .user_agent(concat!("linex-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
 }
@@ -160,7 +169,7 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("linex-mods/thunderstore")
+        .join("lincast-mods/thunderstore")
 }
 
 /// Downloads the package zip (cached: a version never changes).
@@ -209,28 +218,32 @@ pub fn schema() -> Option<serde_json::Value> {
 }
 
 /// Community from the cached game list only (never touches the network): for the UI.
-pub fn community_cached(appid: u32) -> Option<String> {
+pub fn community_cached(game: &SteamGame) -> Option<String> {
     let v = serde_json::from_str(&fs::read_to_string(cache_dir().join("schema.json")).ok()?).ok()?;
-    community_in(&v, appid)
+    community_in(&v, game)
 }
 
 pub fn package_page(community: &str, namespace: &str, name: &str) -> String {
     format!("https://thunderstore.io/c/{community}/p/{namespace}/{name}/")
 }
 
-/// Thunderstore community of a Steam game, if it has one.
-pub fn community_for(appid: u32) -> Option<String> {
-    community_in(&schema()?, appid)
+/// Thunderstore community of a game, if it has one.
+pub fn community_for(game: &SteamGame) -> Option<String> {
+    community_in(&schema()?, game)
 }
 
-fn community_in(schema: &serde_json::Value, appid: u32) -> Option<String> {
-    let id = appid.to_string();
+fn community_in(schema: &serde_json::Value, game: &SteamGame) -> Option<String> {
+    let id = game.appid.to_string();
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let name = plain(&game.name);
     schema["games"].as_object()?.iter().find_map(|(key, g)| {
-        let on_steam = g["distributions"]
+        // Games of other launchers go by name.
+        let same_name = game.other.is_some() && g["meta"]["displayName"].as_str().is_some_and(|n| plain(n) == name);
+        let on_steam = game.other.is_none() && g["distributions"]
             .as_array()?
             .iter()
             .any(|d| d["platform"] == "steam" && d["identifier"].as_str() == Some(id.as_str()));
-        if !on_steam {
+        if !on_steam && !same_name {
             return None;
         }
         // The community is in the package index URL: .../c/<community>/api/...
@@ -262,19 +275,19 @@ fn plain_slug(s: &str) -> bool {
 pub fn game_for<'a>(r: &PackageRef, games: &'a [Game]) -> Option<&'a Game> {
     games
         .iter()
-        .filter(|g| g.loader != Loader::Smapi)
-        .find(|g| community_for(g.steam.appid).is_some_and(|c| in_community(&c, r)))
+        .filter(|g| !matches!(g.loader, Loader::Smapi | Loader::Files))
+        .find(|g| community_for(&g.steam).is_some_and(|c| in_community(&c, r)))
 }
 
 /// Is this package (any version) already in the game? Then a dependency is not reinstalled.
 pub fn installed(game: &Game, p: &Package) -> bool {
     let unit = format!("BepInEx/plugins/{}", p.folder());
-    game.dir().join(&unit).exists() || game.dir().join(".linex-disabled").join(&unit).exists()
+    game.dir().join(&unit).exists() || game.dir().join(crate::deploy::DISABLED).join(&unit).exists()
 }
 
 /// Installs the package with its dependencies. Returns the records, root package last.
-pub fn install(game: &Game, r: &PackageRef, mut on_step: impl FnMut(&str)) -> Result<Vec<Record>> {
-    if game.loader == Loader::Smapi {
+pub fn install(game: &Game, r: &PackageRef, replace: bool, mut on_step: impl FnMut(&str)) -> Result<Vec<Record>> {
+    if matches!(game.loader, Loader::Smapi | Loader::Files) {
         bail!("{}", tr!("Thunderstore packages are for BepInEx and MelonLoader games", "pacotes da Thunderstore são para jogos com BepInEx ou MelonLoader"));
     }
     let list = resolve(r)?;
@@ -285,13 +298,17 @@ pub fn install(game: &Game, r: &PackageRef, mut on_step: impl FnMut(&str)) -> Re
             continue;
         }
         on_step(&format!("{} {}", p.display_name(), p.version));
-        let zip = download(p, |_, _| {})?;
-        let source = crate::records::TsSource { namespace: p.namespace.clone(), name: p.name.clone(), version: p.version.clone() };
-        let rec = crate::install::install_thunderstore(game, &zip, &p.folder(), &p.display_name(), Some(source))
-            .with_context(|| tr!("installing {}", "instalando {}", p.folder()))?;
-        done.push(rec);
+        done.push(put(game, p, replace)?);
     }
     Ok(done)
+}
+
+/// Downloads and installs one package, without its dependencies.
+pub fn put(game: &Game, p: &Package, replace: bool) -> Result<Record> {
+    let zip = download(p, |_, _| {})?;
+    let source = crate::records::TsSource { namespace: p.namespace.clone(), name: p.name.clone(), version: p.version.clone() };
+    crate::install::install_thunderstore(game, &zip, &p.folder(), &p.display_name(), Some(source), replace)
+        .with_context(|| tr!("installing {}", "instalando {}", p.folder()))
 }
 
 #[cfg(test)]
@@ -317,12 +334,16 @@ mod tests {
         let schema = serde_json::json!({"games": {
             "peak": {"distributions": [{"platform": "steam", "identifier": "3527290"}],
                      "r2modman": [{"packageIndex": "https://thunderstore.io/c/peak/api/v1/package-listing-index/"}]},
-            "other": {"distributions": [{"platform": "epic-games-store", "identifier": "3527290"}]},
+            "other": {"meta": {"displayName": "Other: Game"}, "distributions": [{"platform": "epic-games-store", "identifier": "3527290"}]},
             "ror2": {"distributions": [{"platform": "steam", "identifier": "632360"}]}
         }});
-        assert_eq!(community_in(&schema, 3527290).as_deref(), Some("peak"));
-        assert_eq!(community_in(&schema, 632360).as_deref(), Some("ror2"));
-        assert_eq!(community_in(&schema, 1), None);
+        let steam = |appid| SteamGame { appid, name: "Other Game".into(), dir: PathBuf::new(), other: None };
+        assert_eq!(community_in(&schema, &steam(3527290)).as_deref(), Some("peak"));
+        assert_eq!(community_in(&schema, &steam(632360)).as_deref(), Some("ror2"));
+        assert_eq!(community_in(&schema, &steam(1)), None);
+        // From another launcher: by name.
+        let epic = crate::launchers::Launcher { name: "Heroic", run: Vec::new(), prefix: None };
+        assert_eq!(community_in(&schema, &SteamGame { other: Some(epic), ..steam(1) }).as_deref(), Some("other"));
     }
 
     #[test]

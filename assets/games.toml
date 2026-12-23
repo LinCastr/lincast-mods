@@ -1,0 +1,129 @@
+# Games lincast-mods knows. Your own go in ~/.config/lincast-mods/games/*.toml, in the same
+# format, and win over the ones here. See docs/games.md.
+
+[[game]]
+name = "Stardew Valley"
+steam = [413150]
+loader = "smapi"
+nexus = "stardewvalley"
+
+[[game]]
+name = "Slime Rancher 2"
+steam = [1657630]
+loader = "melonloader"
+nexus = "slimerancher2"
+
+[[game]]
+name = "Bloons TD 6"
+steam = [960090]
+loader = "melonloader"
+nexus = "bloonstd6"
+
+[[game]]
+name = "The Witcher 3: Wild Hunt"
+steam = [292030]
+loader = "files"
+nexus = "witcher3"
+mods = "Mods"
+roots = ["Mods", "DLC", "bin"]
+marker = "content"
+prefix = "mod"
+folders = { dlc = "DLC" }
+
+[[game]]
+name = "Kingdom Come: Deliverance"
+steam = [379430]
+loader = "files"
+nexus = "kingdomcomedeliverance"
+mods = "Mods"
+roots = ["Mods"]
+marker = "mod.manifest"
+
+[[game]]
+name = "Kingdom Come: Deliverance II"
+steam = [1771300]
+loader = "files"
+nexus = "kingdomcomedeliverance2"
+mods = "Mods"
+roots = ["Mods"]
+marker = "mod.manifest"
+
+[[game]]
+name = "Cyberpunk 2077"
+steam = [1091500]
+loader = "files"
+nexus = "cyberpunk2077"
+mods = ""
+roots = ["archive", "bin", "engine", "mods", "r6", "red4ext"]
+loose = { archive = "archive/pc/mod", xl = "archive/pc/mod", reds = "r6/scripts" }
+dlls = ["bin/x64/version.dll", "bin/x64/winmm.dll"]
+
+[[game]]
+name = "The Elder Scrolls V: Skyrim Special Edition"
+steam = [489830]
+loader = "files"
+nexus = "skyrimspecialedition"
+mods = "Data"
+plugins = "skyrimse"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "nemesis_engine"]
+
+[[game]]
+name = "The Elder Scrolls V: Skyrim"
+steam = [72850]
+loader = "files"
+nexus = "skyrim"
+mods = "Data"
+plugins = "skyrim"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video"]
+
+[[game]]
+name = "Fallout 4"
+steam = [377160]
+loader = "files"
+nexus = "fallout4"
+mods = "Data"
+plugins = "fallout4"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "music", "seq", "strings", "f4se", "tools", "video"]
+
+[[game]]
+name = "Fallout: New Vegas"
+steam = [22380]
+loader = "files"
+nexus = "newvegas"
+mods = "Data"
+plugins = "falloutnv"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "nvse", "config", "video"]
+
+[[game]]
+name = "Fallout 3"
+steam = [22300, 22370]
+loader = "files"
+nexus = "fallout3"
+mods = "Data"
+plugins = "fallout3"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "fose", "video"]
+
+[[game]]
+name = "The Elder Scrolls IV: Oblivion"
+steam = [22330]
+loader = "files"
+nexus = "oblivion"
+mods = "Data"
+plugins = "oblivion"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "obse", "video"]
+
+[[game]]
+name = "Starfield"
+steam = [1716740]
+loader = "files"
+nexus = "starfield"
+mods = "Data"
+plugins = "starfield"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "geometries", "sfse", "video"]

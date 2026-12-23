@@ -1,15 +1,19 @@
 //! Which games can be modded, and with which loader.
 
+use crate::defs::{self, GameDef};
 use crate::steam::{self, SteamGame};
 use std::path::{Path, PathBuf};
 
 // "MelonLoader" is the product's name, not a stutter.
 #[allow(clippy::enum_variant_names)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Loader {
     MelonLoader,
     BepInEx,
     Smapi,
+    /// No loader: mods are files the game reads from its own folder (see `defs`).
+    Files,
 }
 
 impl Loader {
@@ -18,6 +22,7 @@ impl Loader {
             Loader::MelonLoader => "MelonLoader",
             Loader::BepInEx => "BepInEx",
             Loader::Smapi => "SMAPI",
+            Loader::Files => "",
         }
     }
 
@@ -27,6 +32,7 @@ impl Loader {
             Loader::MelonLoader => "Mods",
             Loader::BepInEx => "BepInEx/plugins",
             Loader::Smapi => "Mods",
+            Loader::Files => "",
         }
     }
 
@@ -35,23 +41,10 @@ impl Loader {
         match self {
             Loader::MelonLoader => Some("version"),
             Loader::BepInEx => Some("winhttp"),
-            Loader::Smapi => None,
+            Loader::Smapi | Loader::Files => None,
         }
     }
 }
-
-/// Known games: the expected loader and the game's "domain" on the Nexus.
-struct Known {
-    appid: u32,
-    loader: Loader,
-    nexus: &'static str,
-}
-
-const KNOWN: &[Known] = &[
-    Known { appid: 413150, loader: Loader::Smapi, nexus: "stardewvalley" },
-    Known { appid: 1657630, loader: Loader::MelonLoader, nexus: "slimerancher2" },
-    Known { appid: 960090, loader: Loader::MelonLoader, nexus: "bloonstd6" },
-];
 
 #[derive(Debug, Clone)]
 pub struct Game {
@@ -60,7 +53,9 @@ pub struct Game {
     pub installed_loader: Option<Loader>,
     /// Loader the game uses (the installed one or, for a known game, the expected one).
     pub loader: Loader,
-    pub nexus: Option<&'static str>,
+    pub nexus: Option<String>,
+    /// Definition of a game the app knows.
+    pub def: Option<&'static GameDef>,
 }
 
 /// "Slime Rancher 2" → "slimerancher2": how the Nexus builds the domain of most
@@ -74,25 +69,53 @@ impl Game {
     /// the Steam name in domain form.
     pub fn matches_nexus(&self, domain: &str) -> bool {
         let d = domain.to_lowercase();
-        self.nexus.map(|n| n == d).unwrap_or(false) || as_nexus_domain(&self.steam.name) == d
+        self.nexus.as_ref().is_some_and(|n| *n == d) || as_nexus_domain(&self.steam.name) == d
     }
 
     /// Game "domain" on the Nexus (stardewvalley, slimerancher2...).
     pub fn nexus_domain(&self) -> String {
-        self.nexus.map(String::from).unwrap_or_else(|| as_nexus_domain(&self.steam.name))
+        self.nexus.clone().unwrap_or_else(|| as_nexus_domain(&self.steam.name))
     }
 
     pub fn dir(&self) -> &Path {
         &self.steam.dir
     }
 
+    /// Folder of the enabled mods, relative to the game.
+    pub fn mods_rel(&self) -> &str {
+        match self.def {
+            Some(d) if self.loader == Loader::Files => &d.mods,
+            _ => self.loader.mods_dir(),
+        }
+    }
+
+    /// What loads the mods: the loader or, without one, the folder they go to.
+    pub fn kind(&self) -> String {
+        match (self.loader, self.mods_rel()) {
+            (Loader::Files, "") => tr!("Game folder", "Pasta do jogo"),
+            (Loader::Files, dir) => tr!("{dir} folder", "Pasta {dir}"),
+            (l, _) => l.label().to_string(),
+        }
+    }
+
+    /// DLLs that Proton must load from the game folder instead of its own.
+    pub fn dlls(&self) -> Vec<String> {
+        match self.def {
+            Some(d) if self.loader == Loader::Files => {
+                let there = d.dlls.iter().map(Path::new).filter(|p| self.dir().join(p).is_file());
+                there.filter_map(|p| p.file_stem()).map(|s| s.to_string_lossy().to_lowercase()).collect()
+            }
+            _ => self.loader.proxy_dll().map(String::from).into_iter().collect(),
+        }
+    }
+
     pub fn mods_dir(&self) -> PathBuf {
-        self.dir().join(self.loader.mods_dir())
+        self.dir().join(self.mods_rel())
     }
 
     /// Where disabled mods live (out of the loader's sight, never deleted).
     pub fn disabled_dir(&self) -> PathBuf {
-        self.dir().join(".linex-disabled").join(self.loader.mods_dir())
+        self.dir().join(crate::deploy::DISABLED).join(self.mods_rel())
     }
 }
 
@@ -109,20 +132,26 @@ pub fn detect_loader(dir: &Path) -> Option<Loader> {
 }
 
 fn from_steam(s: SteamGame) -> Option<Game> {
-    let known = KNOWN.iter().find(|k| k.appid == s.appid);
-    let installed = detect_loader(&s.dir);
-    let loader = installed.or(known.map(|k| k.loader))?;
-    Some(Game {
-        installed_loader: installed,
-        loader,
-        nexus: known.map(|k| k.nexus),
-        steam: s,
-    })
+    let def = defs::find(&s);
+    let installed = detect_loader(&s.dir).or(def.map(|d| d.loader).filter(|l| *l == Loader::Files));
+    let loader = installed.or(def.map(|d| d.loader))?;
+    Some(Game { installed_loader: installed, loader, nexus: def.and_then(|d| d.nexus.clone()), def, steam: s })
+}
+
+/// Every installed game: Steam's, then the other launchers' (a game that is in both, such as a
+/// Steam game added to Lutris, counts as Steam's).
+pub fn installed() -> Vec<SteamGame> {
+    let real = |g: &SteamGame| std::fs::canonicalize(&g.dir).unwrap_or_else(|_| g.dir.clone());
+    let mut all = steam::installed_games();
+    let dirs: std::collections::HashSet<_> = all.iter().map(real).collect();
+    all.extend(crate::launchers::installed_games().into_iter().filter(|g| !dirs.contains(&real(g))));
+    all.sort_by_key(|g| g.name.to_lowercase());
+    all
 }
 
 /// Installed games that have a loader or that the app knows how to mod.
 pub fn moddable_games() -> Vec<Game> {
-    steam::installed_games().into_iter().filter_map(from_steam).collect()
+    installed().into_iter().filter_map(from_steam).collect()
 }
 
 pub fn find(query: &str) -> Option<Game> {

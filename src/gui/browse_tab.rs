@@ -22,6 +22,13 @@ pub enum Pending {
     /// Download pages of missing dependencies.
     OpenPages(Vec<String>),
     Install(crate::thunderstore::PackageRef),
+    /// Installs (in this game) that replace files of other mods.
+    Replace(u32, Vec<super::replace_prompt::Job>),
+    /// Restore this game to vanilla.
+    Restore(u32),
+    /// A list of mods: what was typed in the dialog.
+    Import,
+    Collection(Box<super::import_list::Plan>),
 }
 
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
@@ -95,7 +102,7 @@ pub fn query_edited(ui: &AppWindow) {
 /// Sites available for the game, set when it is selected.
 pub fn on_select(ui: &AppWindow, state: &mut State) {
     let Some(g) = state.game() else { return };
-    let ts = crate::thunderstore::community_cached(g.steam.appid).is_some();
+    let ts = crate::thunderstore::community_cached(&g.steam).is_some();
     ui.set_has_nexus(true);
     ui.set_has_thunderstore(ts);
     // BepInEx games live on Thunderstore more than on the Nexus.
@@ -127,7 +134,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
     std::thread::spawn(move || {
         let domain = game.nexus_domain();
         let found = match source {
-            2 => match crate::thunderstore::community_for(game.steam.appid) {
+            2 => match crate::thunderstore::community_for(&game.steam) {
                 Some(c) => browse::ts_search(&c, &query, sort, hidden),
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },
@@ -135,7 +142,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         };
         let installed = mods::list(&game);
         let plugins = game.dir().join("BepInEx/plugins");
-        let off = game.dir().join(".linex-disabled/BepInEx/plugins");
+        let off = game.dir().join(".lincast-disabled/BepInEx/plugins");
         let (json, err) = match found {
             Ok(list) => {
                 let results = classify(list, &installed, |d| plugins.join(d).exists() || off.join(d).exists());
@@ -259,7 +266,7 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
 
 fn start_install(ui: &AppWindow, state: &State, pkg: crate::thunderstore::PackageRef, game: crate::games::Game) {
     super::set_progress(ui, tr!("Installing {}…", "Instalando {}…", pkg.name.replace('_', " ")));
-    install_package(ui, pkg, Some(game), state.games.clone());
+    install_package(ui, pkg, Some(game), state.games.clone(), false);
 }
 
 pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, button: &str, action: Pending) {
@@ -267,6 +274,7 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
     ui.set_confirm_title(title.into());
     ui.set_confirm_text(text.into());
     ui.set_confirm_button(button.into());
+    ui.set_confirm_input(false);
     ui.set_confirm_open(true);
 }
 
@@ -287,6 +295,10 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
                 start_install(ui, state, pkg, game);
             }
         }
+        Some(Pending::Replace(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, true),
+        Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
+        Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
+        Some(Pending::Import) => super::import_list::run(ui, state, &ui.get_confirm_value()),
         None => {}
     }
 }

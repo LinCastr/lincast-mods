@@ -1,10 +1,11 @@
 //! Record of what each mod installed, to uninstall without leftovers.
-//! Kept in ~/.local/share/linex-mods/<appid>.json, outside the game folder.
+//! Kept in ~/.local/share/lincast-mods/<appid>.json, outside the game folder.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NexusSource {
@@ -36,6 +37,13 @@ pub struct Record {
     pub thunderstore: Option<TsSource>,
     #[serde(default)]
     pub installed_at: u64,
+    /// Files of this mod that a newer mod replaced → where this mod's copy is kept
+    /// (`.lincast-replaced/<n>/...`, relative to the game folder).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub replaced: BTreeMap<String, String>,
+    /// Disabled, in a game without a loader: the folder that holds its files meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<String>,
     /// Install warning (e.g. mod made for another loader). Not saved.
     #[serde(skip)]
     pub warning: Option<String>,
@@ -45,6 +53,28 @@ pub struct Record {
 pub struct Records {
     #[serde(default)]
     pub mods: Vec<Record>,
+    /// The mod loader, when the app installed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loader: Option<LoaderRecord>,
+    /// The game's own files that the loader replaced → where they are kept.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub originals: BTreeMap<String, String>,
+    /// Files that mods created while the game ran.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub generated: BTreeSet<String>,
+    /// Numbers the kept copies: the highest one is the last to be replaced.
+    #[serde(default)]
+    pub kept: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoaderRecord {
+    /// Archive it came from (with the version).
+    pub name: String,
+    pub files: Vec<String>,
+    /// Loader folders that didn't exist before it: they go away with it.
+    #[serde(default)]
+    pub dirs: Vec<String>,
 }
 
 pub fn data_dir() -> PathBuf {
@@ -52,11 +82,27 @@ pub fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".local/share"))
-        .join("linex-mods")
+        .join("lincast-mods")
 }
 
 fn path(appid: u32) -> PathBuf {
     data_dir().join(format!("{appid}.json"))
+}
+
+/// Held while a game's files and record change, so two installs at once (two downloads, or
+/// the window and the command line) don't overwrite each other's record.
+pub fn lock(appid: u32) -> Result<fs::File> {
+    fs::create_dir_all(data_dir())?;
+    let p = data_dir().join(format!("{appid}.lock"));
+    let f = fs::File::create(&p).with_context(|| tr!("opening {}", "abrindo {}", p.display()))?;
+    f.lock()?;
+    Ok(f)
+}
+
+/// Paths in a record are used only when they stay inside the game folder: relative, with no
+/// "..", "." or empty part (a broken or edited record must not touch anything else).
+pub fn is_safe(rel: &str) -> bool {
+    Path::new(rel).is_relative() && rel.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
 }
 
 pub fn load(appid: u32) -> Records {
@@ -75,35 +121,79 @@ pub fn save(appid: u32, recs: &Records) -> Result<()> {
 }
 
 impl Records {
-    /// Record that owns this path (the path itself or a folder containing it).
+    /// Record whose copy is the one in use at this path (the path itself or a folder
+    /// containing it).
     pub fn owner(&self, rel: &str) -> Option<usize> {
         self.mods.iter().position(|r| {
-            r.files.iter().any(|f| f == rel || rel.starts_with(&format!("{f}/")))
+            r.off.is_none() && !r.replaced.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
         })
     }
 
-    /// Adds a record, dropping old ones that held the same paths (reinstall or update
-    /// of the same mod). A library in a shared folder (UserLibs/) doesn't count: two
-    /// different mods often ship the same one.
-    pub fn put(&mut self, rec: Record) {
-        self.mods.retain(|r| {
-            r.name != rec.name
-                && !r.files.iter().any(|f| !is_shared_dir(f) && rec.files.contains(f))
-        });
+    /// The installed record this one updates: the same mod on its site, or the same name, or
+    /// exactly the same files. With a known site on both sides, the name alone is not enough.
+    pub fn same_mod(&self, rec: &Record) -> Option<usize> {
+        let sited = |r: &Record| r.nexus.is_some() || r.thunderstore.is_some();
+        let same_files = |r: &Record| r.files.len() == rec.files.len() && r.files.iter().all(|f| rec.files.contains(f));
+        self.mods.iter().position(|r| match (&r.nexus, &rec.nexus, &r.thunderstore, &rec.thunderstore) {
+            (Some(a), Some(b), _, _) => a.mod_id == b.mod_id && a.domain.eq_ignore_ascii_case(&b.domain),
+            (_, _, Some(a), Some(b)) => a.namespace.eq_ignore_ascii_case(&b.namespace) && a.name.eq_ignore_ascii_case(&b.name),
+            _ => (r.name == rec.name && !(sited(r) && sited(rec))) || same_files(r),
+        })
+    }
+
+    /// Adds a record. An update of the same mod joins the old record: files that only the old
+    /// one had (an optional file from the same page) are still the mod's.
+    pub fn put(&mut self, mut rec: Record) {
+        if let Some(i) = self.same_mod(&rec) {
+            let old = self.mods.remove(i);
+            for f in old.files {
+                if !rec.files.contains(&f) {
+                    rec.files.push(f);
+                }
+            }
+            for (f, kept) in old.replaced {
+                rec.replaced.entry(f).or_insert(kept);
+            }
+            rec.nexus = rec.nexus.or(old.nexus);
+            rec.thunderstore = rec.thunderstore.or(old.thunderstore);
+        }
+        // The same folder under another name was replaced whole: it belongs to the new record.
+        // Libraries in UserLibs/ are often shipped by several mods, and replaced files stay
+        // with their mod.
+        for r in self.mods.iter_mut().filter(|r| r.off.is_none()) {
+            let covered = std::mem::take(&mut r.files);
+            r.files = covered
+                .into_iter()
+                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || !rec.files.contains(f) || rec.replaced.contains_key(f))
+                .collect();
+        }
+        self.mods.retain(|r| !r.files.is_empty());
         self.mods.push(rec);
     }
 
-    /// Does any other record (besides `except`) use this path? Dependencies in
-    /// UserLibs are often shared between mods.
-    pub fn shared(&self, rel: &str, except: usize) -> bool {
-        self.mods
-            .iter()
-            .enumerate()
-            .any(|(i, r)| i != except && r.files.iter().any(|f| f == rel))
+    /// New place for a copy of `rel` that is about to be replaced.
+    pub fn keep_path(&mut self, rel: &str) -> String {
+        self.kept += 1;
+        format!("{}/{:06}/{rel}", crate::deploy::KEPT, self.kept)
+    }
+
+    /// Takes the last kept copy of `rel` out of the records, to bring it back.
+    pub fn take_kept(&mut self, rel: &str) -> Option<String> {
+        let last = self.mods.iter_mut().filter(|r| r.replaced.contains_key(rel)).max_by_key(|r| r.replaced[rel].clone());
+        match last {
+            Some(r) => r.replaced.remove(rel),
+            None => self.originals.remove(rel),
+        }
+        .filter(|k| is_safe(k))
     }
 }
 
-fn is_shared_dir(rel: &str) -> bool {
+/// Is `rel` inside the folder `dir`?
+pub fn is_inside(rel: &str, dir: &str) -> bool {
+    rel.strip_prefix(dir).is_some_and(|r| r.starts_with('/'))
+}
+
+pub fn is_shared_dir(rel: &str) -> bool {
     let first = rel.split('/').next().unwrap_or("");
     first.eq_ignore_ascii_case("UserLibs")
 }
@@ -120,7 +210,7 @@ mod tests {
     use super::*;
 
     fn rec(name: &str, files: &[&str]) -> Record {
-        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, warning: None }
+        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), off: None, warning: None }
     }
 
     #[test]
@@ -129,10 +219,38 @@ mod tests {
         r.put(rec("A", &["Mods/A.dll", "UserLibs/L.dll"]));
         r.put(rec("B", &["Mods/B.dll", "UserLibs/L.dll"]));
         assert_eq!(r.mods.len(), 2);
-        assert!(r.shared("UserLibs/L.dll", 0));
         // Reinstalling A replaces only A.
         r.put(rec("A v2", &["Mods/A.dll", "UserLibs/L.dll"]));
         assert_eq!(r.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["B", "A v2"]);
         assert_eq!(r.owner("Mods/Pasta/sub"), None);
+    }
+
+    #[test]
+    fn the_same_name_on_two_sites_is_two_mods() {
+        let mut nexus = rec("Better UI", &["Mods/A.dll"]);
+        nexus.nexus = Some(NexusSource { domain: "g".into(), mod_id: 1, file_id: 1, version: None });
+        let mut other = rec("Better UI", &["Mods/B.dll"]);
+        other.nexus = Some(NexusSource { domain: "g".into(), mod_id: 2, file_id: 1, version: None });
+        let mut ts = rec("Better UI", &["Mods/C.dll"]);
+        ts.thunderstore = Some(TsSource { namespace: "o".into(), name: "Better_UI".into(), version: "1".into() });
+        let mut r = Records::default();
+        for m in [nexus.clone(), other, ts] {
+            r.put(m);
+        }
+        assert_eq!(r.mods.len(), 3);
+        // The Nexus page's optional file joins its record; so does a local file by name.
+        nexus.files = vec!["Mods/Extra.dll".into()];
+        r.put(nexus);
+        assert_eq!(r.mods.len(), 3);
+        assert_eq!(r.mods[2].files, ["Mods/Extra.dll", "Mods/A.dll"]);
+    }
+
+    #[test]
+    fn records_from_older_versions_load() {
+        let r: Records = serde_json::from_str(r#"{"mods":[{"name":"A","files":["Mods/A.dll"],"archive":"a.zip"}]}"#).unwrap();
+        assert!(r.mods[0].replaced.is_empty() && r.loader.is_none() && r.kept == 0);
+        for (p, ok) in [("Mods/A.dll", true), ("..", false), ("a/../b", false), ("/etc", false), ("", false), ("a//b", false)] {
+            assert_eq!(is_safe(p), ok, "{p}");
+        }
     }
 }

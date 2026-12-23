@@ -2,10 +2,15 @@
 #[macro_use]
 mod i18n;
 mod browse;
+mod collections;
 mod config;
+mod defs;
+mod deploy;
 mod deps;
 mod desktop;
+mod fomod;
 mod games;
+mod generated;
 mod gui;
 mod install;
 mod ipc;
@@ -13,49 +18,73 @@ mod launchers;
 mod loaders;
 mod log;
 mod meta;
+mod migrate;
 mod mods;
 mod nexus;
+mod plugins;
+mod profile_code;
+mod proton;
 mod r2modman;
 mod records;
 mod steam;
 mod theme;
 mod thunderstore;
+mod update;
 mod vdf;
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const USAGE: &str = "usage:
-  linex-mods                      open the window
-  linex-mods games                list games with a mod loader
-  linex-mods mods <game>          list a game's mods
-  linex-mods install <game> <file.zip|.7z|.rar>...
-  linex-mods enable <game> <mod>
-  linex-mods disable <game> <mod>
-  linex-mods remove <game> <mod>  (sends it to the trash)
-  linex-mods unity                list Unity games without a loader
-  linex-mods loader <game> melonloader|bepinex
-  linex-mods search <game> nexus|ts [words]
-                                  search mods on the Nexus or Thunderstore
-  linex-mods deps <game>          list missing dependencies (SMAPI)
-  linex-mods r2modman             list r2modman profiles of installed games
-  linex-mods r2modman import <game> [profile]
-                                  copy an r2modman profile (with BepInEx) into the game
-  linex-mods others               list Heroic and Lutris games (detection only for now)
-  linex-mods updates <game>       check the game's Nexus mods for new versions
-  linex-mods ts install <game> <package>
-                                  install a Thunderstore package and its dependencies
-                                  (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  lincast-mods                    open the window
+  update                          update the app itself (the builds from the releases page)
+  --version                       show the version
 
-<game> is the Steam AppID or part of the name.";
+Mods
+  mods <game>                     list a game's mods
+  install [--replace] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
+                                  --replace: go ahead when it replaces another mod's files
+                                  (they come back when this mod is removed)
+                                  --option: answer a mod's installer (FOMOD); the options
+                                  you don't name are the ones it suggests
+  enable|disable <game> <mod>
+  remove <game> <mod>             send it to the trash
+  conflicts <game>                files that more than one mod has, and whose is in use
+  prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
+  plugins <game> on|off <plugin>  turn a plugin on or off
+  plugins <game> sort             put them in the order LOOT suggests
+  generated <game>                list the files that mods created while you played
+  restore <game>                  send everything the app installed to the trash
+  deps <game>                     list missing dependencies (SMAPI)
+  updates <game>                  check the game's Nexus mods for new versions
+  search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
+  ts install <game> <package>     install a Thunderstore package and its dependencies
+                                  (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  collection <game> <address>     list what is missing of a Nexus collection (the window installs)
+  profile <game> <code>           install the mods of a Thunderstore profile code
+  r2modman                        list r2modman profiles of installed games
+  r2modman import <game> [profile]
+                                  copy an r2modman profile (with BepInEx) into the game
+
+Games
+  games                           list games with a mod loader
+  others                          list Heroic, Lutris and Bottles games
+  unity                           list Unity games without a loader
+  loader <game> melonloader|bepinex
+                                  install a mod loader
+  fix <game>                      make Proton load the game's mod loader
+  vcrun <game>                    install the Visual C++ runtime in the game's prefix
+
+<game> is the number shown in the lists (the Steam AppID) or part of the name.";
 
 fn game(q: &str) -> Result<games::Game> {
     games::find(q).with_context(|| format!("game not found (or it has no mod loader): {q}"))
 }
 
-/// Without Steam every list is empty; say why instead of printing nothing.
-fn require_steam() -> Result<()> {
-    if steam::steam_roots().is_empty() {
+/// Without a launcher every list is empty; say why instead of printing nothing.
+fn require_launcher() -> Result<()> {
+    if steam::steam_roots().is_empty() && launchers::installed_games().is_empty() {
         bail!("{}", tr!("Steam not found (looked in ~/.local/share/Steam, ~/.steam and the Flatpak folder)", "Steam não encontrada (procurei em ~/.local/share/Steam, ~/.steam e na pasta do Flatpak)"));
     }
     Ok(())
@@ -74,19 +103,27 @@ fn run(args: &[String]) -> Result<()> {
     let rest: Vec<&str> = args[1..].iter().map(String::as_str).collect();
     match (cmd, rest.as_slice()) {
         ("help" | "-h" | "--help", _) => println!("{USAGE}"),
+        ("update", []) => match update::run()? {
+            Some(v) => println!("{}", tr!("lincast-mods {v} was installed.", "O lincast-mods {v} foi instalado.")),
+            None => println!("{}", tr!("This is the latest version.", "Esta é a versão mais recente.")),
+        },
         ("games", []) => {
-            require_steam()?;
+            require_launcher()?;
+            for p in defs::problems() {
+                eprintln!("{p}");
+            }
             let list = games::moddable_games();
             if list.is_empty() {
-                println!("{}", tr!("No Steam game with a mod loader. `linex-mods unity` lists Unity games that can get one.", "Nenhum jogo da Steam com loader de mods. `linex-mods unity` lista os jogos Unity que podem receber um."));
+                println!("{}", tr!("No game with a mod loader. `lincast-mods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `lincast-mods unity` lista os jogos Unity que podem receber um."));
             }
             for g in list {
                 let state = match g.installed_loader {
-                    Some(l) => l.label().to_string(),
+                    Some(_) => g.kind(),
                     None => format!("{} not installed", g.loader.label()),
                 };
                 let proton = if g.steam.uses_proton() { " · Proton" } else { "" };
-                println!("{:>8}  {}  [{state}{proton}]", g.steam.appid, g.steam.name);
+                let from = g.steam.other.as_ref().map(|o| format!(" · {}", o.name)).unwrap_or_default();
+                println!("{:>10}  {}  [{state}{proton}{from}]", g.steam.appid, g.steam.name);
             }
         }
         ("mods", [q]) => {
@@ -102,11 +139,38 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{on}  {}{ver}{by}   ({})", m.name, m.id);
             }
         }
-        ("install", [q, files @ ..]) if !files.is_empty() => {
+        ("install", [_, _, ..]) => {
+            let mut how = install::How::default();
+            let mut options = Vec::new();
+            let mut args = rest.as_slice();
+            loop {
+                match args {
+                    ["--replace", more @ ..] => (how.replace, args) = (true, more),
+                    ["--option", o, more @ ..] => {
+                        let (g, o) = o.split_once('=').context("--option <group>=<option>")?;
+                        options.push((g.trim().to_string(), o.trim().to_string()));
+                        args = more;
+                    }
+                    _ => break,
+                }
+            }
+            let [q, files @ ..] = args else { bail!("{USAGE}") };
+            if files.is_empty() {
+                bail!("{USAGE}");
+            }
             let g = game(q)?;
             for f in files {
-                let rec = install::install_archive(&g, Path::new(f), None, None)
-                    .with_context(|| format!("installing {f}"))?;
+                let install = |how: &install::How| install::install_archive(&g, Path::new(f), None, None, how);
+                let mut result = install(&how);
+                if let Some(c) = result.as_ref().err().and_then(|e| e.downcast_ref::<fomod::Choose>()) {
+                    let choices = c.module.choose(&options, &|f| install::has_file(&g, f))?;
+                    println!("{}", tr!("Options: {}", "Opções: {}", c.module.describe(&choices).join(", ")));
+                    result = install(&install::How { choices: Some(choices), ..how.clone() });
+                }
+                let rec = match result {
+                    Err(e) if e.is::<install::Conflict>() => bail!("{f}: {e:#}\n{}", tr!("Nothing was installed. To replace them, use `install --replace`; they come back when this mod is removed.", "Nada foi instalado. Para substituir, use `install --replace`; eles voltam quando este mod for removido.")),
+                    r => r.with_context(|| format!("installing {f}"))?,
+                };
                 println!("{}:", rec.name);
                 for n in rec.files {
                     println!("  → {n}");
@@ -116,22 +180,73 @@ fn run(args: &[String]) -> Result<()> {
                 }
             }
         }
-        ("enable", [q, id]) => mods::set_enabled(&game(q)?, id, true)?,
-        ("disable", [q, id]) => mods::set_enabled(&game(q)?, id, false)?,
+        ("enable" | "disable", [q, id]) => {
+            if let Some(w) = mods::set_enabled(&game(q)?, id, cmd == "enable")? {
+                println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
+            }
+        }
         ("remove", [q, id]) => println!("{} was moved to the trash", mods::uninstall(&game(q)?, id)?),
+        ("fix", [q]) => {
+            let g = game(q)?;
+            proton::fix(&g)?;
+            println!("{}", tr!("{} will load its mods now ({}).", "{} vai carregar os mods agora ({}).", g.steam.name, g.kind()));
+        }
+        ("vcrun", [q]) => {
+            let g = game(q)?;
+            println!("{}", tr!("Installing the Visual C++ runtime; this takes a few minutes…", "Instalando o Visual C++; leva alguns minutos…"));
+            proton::install_vcrun(&g.steam)?;
+            println!("{}", tr!("Visual C++ installed.", "Visual C++ instalado."));
+        }
+        ("conflicts", [q]) => {
+            let list = mods::contests(&game(q)?);
+            if list.is_empty() {
+                println!("{}", tr!("No conflicts.", "Nenhum conflito."));
+            }
+            for c in list {
+                println!("{}", tr!("{} wins over {}:", "{} vence {}:", c.winner, c.loser));
+                for f in c.files {
+                    println!("  {f}");
+                }
+            }
+        }
+        ("prefer", [q, name, over]) => {
+            let n = mods::prefer(&game(q)?, name, over)?;
+            println!("{}", tr!("{name} now wins over {over} ({n} files).", "{name} agora vence {over} ({n} arquivos)."));
+        }
+        ("plugins", [q]) => {
+            for p in plugins::list(&game(q)?)? {
+                let mark = if p.active { "x" } else { " " };
+                let needs = if p.active && !p.missing.is_empty() { tr!("  (needs {})", "  (precisa de {})", p.missing.join(", ")) } else { String::new() };
+                println!("[{mark}] {}{needs}", p.name);
+            }
+        }
+        ("plugins", [q, "sort"]) => match plugins::sort(&game(q)?)? {
+            0 => println!("{}", tr!("Already in LOOT's order.", "Já está na ordem do LOOT.")),
+            n => println!("{}", tr!("{n} plugins changed place.", "{n} plugins mudaram de lugar.")),
+        },
+        ("plugins", [q, on @ ("on" | "off"), name]) => plugins::set_active(&game(q)?, name, *on == "on")?,
+        ("generated", [q]) => {
+            for f in generated::list(&game(q)?) {
+                println!("{f}");
+            }
+        }
+        ("restore", [q]) => {
+            let g = game(q)?;
+            println!("{}", restored_text(&mods::restore(&g)?));
+        }
         ("unity", []) => {
-            require_steam()?;
+            require_launcher()?;
             let list = loaders::unity_games_without_loader();
             if list.is_empty() {
                 println!("{}", tr!("No Unity game without a loader.", "Nenhum jogo Unity sem loader."));
             }
             for u in list {
-                println!("{:>8}  {}  [{}]", u.steam.appid, u.steam.name, if u.il2cpp { "IL2CPP" } else { "Mono" });
+                println!("{:>10}  {}  [{}]", u.steam.appid, u.steam.name, if u.il2cpp { "IL2CPP" } else { "Mono" });
             }
         }
         ("loader", [q, which]) => {
             let q = q.to_lowercase();
-            let g = steam::installed_games()
+            let g = games::installed()
                 .into_iter()
                 .find(|g| g.appid.to_string() == q || g.name.to_lowercase().contains(&q))
                 .with_context(|| format!("game not found: {q}"))?;
@@ -141,8 +256,14 @@ fn run(args: &[String]) -> Result<()> {
                 "bepinex" => games::Loader::BepInEx,
                 _ => bail!("loader: melonloader or bepinex"),
             };
-            let file = loaders::install(&g.dir, loader, il2cpp, |_, _| {})?;
+            let file = loaders::install(&g, loader, il2cpp, |_, _| {})?;
             println!("{file} installed in {}", g.dir.display());
+            // The first run creates the prefix: until then, `fix` has nothing to change.
+            if let Some(g) = games::find(&g.appid.to_string())
+                && let Err(e) = proton::fix(&g)
+            {
+                println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lincast-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lincast-mods fix`."));
+            }
         }
         ("updates", [q]) => updates(&game(q)?)?,
         ("search", [q, site, words @ ..]) => {
@@ -152,7 +273,7 @@ fn run(args: &[String]) -> Result<()> {
             let list = match *site {
                 "nexus" => browse::nexus_search(&g.nexus_domain(), &query, browse::Sort::Popular, false)?,
                 "ts" | "thunderstore" => {
-                    let c = thunderstore::community_for(g.steam.appid).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
+                    let c = thunderstore::community_for(&g.steam).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
                     browse::ts_search(&c, &query, browse::Sort::Popular, false)?
                 }
                 _ => bail!("search: nexus or ts"),
@@ -191,7 +312,7 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("No r2modman profiles found.", "Nenhum perfil do r2modman encontrado."));
             }
             for p in list {
-                println!("{:>8}  {}  [{}]  {} mods", p.game.appid, p.game.name, p.name, p.mods);
+                println!("{:>10}  {}  [{}]  {} mods", p.game.appid, p.game.name, p.name, p.mods);
             }
         }
         ("r2modman", ["import", q, rest @ ..]) => {
@@ -211,7 +332,7 @@ fn run(args: &[String]) -> Result<()> {
         ("others", []) => {
             let list = launchers::installed_games();
             if list.is_empty() {
-                println!("{}", tr!("No Heroic or Lutris games found.", "Nenhum jogo do Heroic ou do Lutris encontrado."));
+                println!("{}", tr!("No Heroic, Lutris or Bottles games found.", "Nenhum jogo do Heroic, do Lutris ou do Bottles encontrado."));
             }
             for g in list {
                 let kind = match (games::detect_loader(&g.dir), loaders::unity_kind(&g.dir)) {
@@ -220,13 +341,36 @@ fn run(args: &[String]) -> Result<()> {
                     (None, Some(false)) => "Unity Mono".into(),
                     (None, None) => "-".into(),
                 };
-                println!("{:<7} {}  [{kind}]  {}", g.launcher, g.name, g.dir.display());
+                let launcher = g.other.map(|o| o.name).unwrap_or_default();
+                println!("{:>10}  {launcher:<7} {}  [{kind}]  {}", g.appid, g.name, g.dir.display());
+            }
+        }
+        ("profile", [q, code]) => {
+            let g = game(q)?;
+            let p = profile_code::fetch(code)?;
+            let r = profile_code::install(&g, &p, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
+            println!("{}", profile_code::report_text(&p, &r));
+            if !r.failed.is_empty() {
+                bail!("{}", tr!("some mods weren't installed", "alguns mods não foram instalados"));
+            }
+        }
+        ("collection", [q, link]) => {
+            let g = game(q)?;
+            let link = collections::parse(link).context(tr!("not the address of a Nexus collection", "não é o endereço de uma coleção do Nexus"))?;
+            if !g.matches_nexus(&link.domain) {
+                bail!("{}", tr!("this collection is for another game ({})", "esta coleção é de outro jogo ({})", link.domain));
+            }
+            let c = collections::fetch(&link)?;
+            let missing = collections::missing(&g, &c);
+            println!("{}", tr!("{} (revision {}): {} mods, {} missing", "{} (revisão {}): {} mods, faltam {}", c.name, c.revision, c.items.len(), missing.len()));
+            for i in &missing {
+                println!("  {}  {}", i.name, collections::page(i));
             }
         }
         ("ts" | "thunderstore", ["install", q, pkg]) => {
             let g = game(q)?;
             let r = thunderstore::PackageRef::parse(pkg)?;
-            let recs = thunderstore::install(&g, &r, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
+            let recs = thunderstore::install(&g, &r, false, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
             if recs.is_empty() {
                 println!("{}", tr!("Nothing to install: only loader packs.", "Nada para instalar: só pacotes do loader."));
             }
@@ -243,6 +387,24 @@ fn run(args: &[String]) -> Result<()> {
         _ => bail!("{}\n\n{USAGE}", tr!("unknown command or wrong arguments", "comando desconhecido ou argumentos errados")),
     }
     Ok(())
+}
+
+/// Result of "Restore to vanilla", for the command line and the window.
+pub fn restored_text(r: &mods::Restored) -> String {
+    let mods = if r.mods == 1 { "1 mod".to_string() } else { format!("{} mods", r.mods) };
+    let mut out = match (r.mods, &r.loader) {
+        (0, None) if r.generated > 0 => String::new(),
+        (0, None) => tr!("There was nothing of the app's to remove.", "Não havia nada do app para remover."),
+        (_, None) => tr!("Moved to the trash: {mods}.", "Foram para a Lixeira: {mods}."),
+        (_, Some(l)) => tr!("Moved to the trash: {mods} and the loader ({l}).", "Foram para a Lixeira: {mods} e o loader ({l})."),
+    };
+    if r.generated > 0 {
+        out += &tr!(" Files the mods had created, also in the trash: {}.", " Arquivos que os mods tinham criado, também na Lixeira: {}.", r.generated);
+    }
+    if !r.left.is_empty() {
+        out += &tr!(" Not installed by the app, so still there: {}.", " Não foram instalados pelo app, então continuam lá: {}.", r.left.join(", "));
+    }
+    out
 }
 
 /// Nexus versions of the game's mods (cached for 6 h, like the window) against the
@@ -288,6 +450,11 @@ fn updates(g: &games::Game) -> Result<()> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The updater asks this of a copy that isn't installed yet: nothing is written.
+    if args.first().is_some_and(|a| a == "--version") {
+        return println!("lincast-mods {}", update::VERSION);
+    }
+    migrate::run();
     let is_link = |a: &str| a.starts_with("nxm://") || a.starts_with("ror2mm://");
     if args.is_empty() || is_link(&args[0]) {
         gui::prefer_x11();

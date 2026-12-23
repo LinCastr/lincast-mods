@@ -1,0 +1,36 @@
+# Maintainer: LinCastr
+pkgname=lincast-mods
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Native mod manager for Steam, Heroic, Lutris and Bottles games"
+arch=(x86_64)
+url="https://github.com/LinCastr/lincast-mods"
+license=(GPL-3.0-or-later)
+depends=(dbus fontconfig gcc-libs glibc xdg-utils)
+makedepends=(cargo git)
+optdepends=('7zip: .7z and .rar archives'
+            'protontricks: install the Visual C++ runtime')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=(SKIP)
+
+prepare() {
+    cd $pkgname
+    cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+    cd $pkgname
+    cargo build --release --frozen
+}
+
+check() {
+    cd $pkgname
+    cargo test --frozen
+}
+
+package() {
+    cd $pkgname
+    install -Dm755 target/release/lincast-mods -t "$pkgdir/usr/bin"
+    install -Dm644 packaging/lincast-mods.desktop -t "$pkgdir/usr/share/applications"
+    install -Dm644 assets/lincast-mods.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}

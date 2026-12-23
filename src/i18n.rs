@@ -1,6 +1,6 @@
 //! Interface language: English by default, Brazilian Portuguese when the system (or the
 //! user, in Settings) asks for it. The .slint texts use Slint's bundled translations
-//! (lang/pt_BR/LC_MESSAGES/linex-mods.po); messages built in Rust use `tr!`.
+//! (lang/pt_BR/LC_MESSAGES/lincast-mods.po); messages built in Rust use `tr!`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

@@ -4,7 +4,7 @@
 
 # lincast-mods
 
-**A native Linux mod manager for Steam games.**<br>
+**A native Linux mod manager for Steam, Heroic, Lutris and Bottles games.**<br>
 Vibecoded, works like Vortex, exists because modding on Linux is hard.
 
 ![Linux](https://img.shields.io/badge/platform-Linux-1d2026?style=flat-square&logo=linux&logoColor=white)
@@ -21,7 +21,7 @@ Vibecoded, works like Vortex, exists because modding on Linux is hard.
 
 Modding a Windows game on Linux means unzipping archives, guessing which folder each file
 goes to, and then finding out Proton silently ignored the mod loader. lincast-mods does the
-boring part: it finds your Steam games, installs mods in the right place, keeps track of
+boring part: it finds your games, installs mods in the right place, keeps track of
 what each mod put where, and tells you when something won't load.
 
 It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine inside.
@@ -40,13 +40,29 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 **Mods**
 - Install from `.zip`, `.7z` or `.rar` with the **Add mod** button or by **dragging files**
   onto the window.
+- **Files the mods create** while you play (settings, caches, logs), when the game is started from the
+  app: `Restore to vanilla` takes them too. Saves are never touched.
+- **Plugins** (Skyrim, Fallout, Oblivion, Starfield): turned on with their mod, listed in load order, with
+  the ones that need a missing file marked, and sorted by LOOT's own library and lists.
+- **Profile codes** from r2modman and the Thunderstore app: installs the same mods in the same versions,
+  with their settings.
+- **Nexus collections**, from the site's button or by address: skips what you already have. Premium accounts
+  install everything at once; free ones get the pages one at a time, because the Nexus asks for a click.
+- **FOMOD installers**: mods that ask what to install open their own steps, with pictures.
 - Turn mods on and off without deleting them; remove sends everything the mod installed to
   the trash, keeping shared libraries other mods still use.
 - Thunderstore packages go in r2modman's folder layout; a package zip downloaded by hand
   can be dropped on the window too.
 - **Import an r2modman profile** into the game folder (BepInEx included), so the game runs
   modded straight from Steam.
-- Reinstalling a SMAPI mod keeps its `config.json`.
+- Reinstalling or updating a mod keeps the settings you edited.
+- When a mod would replace another mod's file, the app says whose it is and asks. The replaced
+  copy is kept and comes back when you remove the newer mod.
+- The **Conflicts** tab shows mods with the same files and switches which one's copies the game
+  uses, without reinstalling.
+- An install that fails partway is undone.
+- **Restore to vanilla** sends every mod the app installed, and the loader if the app installed
+  it, to the trash. Mods you installed by hand stay.
 - Right-click a mod: enable/disable, show in folder, open its page, properties, remove.
 
 **Knowing what you have**
@@ -59,12 +75,19 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   download pages. Thunderstore dependencies install by themselves.
 - Warns when the same mod is installed twice from different sites.
 - Warns when a mod was built for a different loader (a MelonLoader mod in a BepInEx game).
-- Warns when Proton will ignore the loader DLL and copies the launch option that fixes it.
+- Warns when Proton will ignore the loader DLL and **fixes it in one click**, in the game's own
+  prefix. If you prefer the launch option, it copies that instead.
+- Installs the Visual C++ runtime through protontricks when the prefix doesn't have it (Steam games).
 
 **Loaders**
 - Detects **SMAPI**, **MelonLoader** and **BepInEx**.
 - Installs MelonLoader or BepInEx in Unity games with one click (BepInEx 5 for Mono games,
   BepInEx 6 bleeding edge for IL2CPP games).
+
+**Updates**
+- The AppImage and the binary from the releases page update themselves: once a day the app looks for a
+  new version, checks its checksum and that it starts, and uses it from the next time you open it.
+  There is a switch in Settings.
 
 **Looks**
 - Dark and minimal, with the game art from your Steam library.
@@ -78,7 +101,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 
 ## Supported games
 
-Any Steam game (native or Flatpak Steam, every library folder) that has, or can get, one of:
+Any game from Steam (native or Flatpak, every library folder), Heroic (Epic, GOG, Amazon,
+sideloaded), Lutris or Bottles that has, or can get, one of:
 
 | Loader | Games | Install from the app |
 | --- | --- | --- |
@@ -86,16 +110,34 @@ Any Steam game (native or Flatpak Steam, every library folder) that has, or can 
 | MelonLoader | Unity games (Mono and IL2CPP) | yes |
 | BepInEx | Unity games (Mono and IL2CPP) | yes |
 
+Games without a loader work too when the app knows where their mods go: **The Witcher 3**,
+**Kingdom Come: Deliverance** (I and II), **Cyberpunk 2077**, **Skyrim**, **Fallout**, **Oblivion**
+and **Starfield**. You can [add a game with a few lines of TOML](docs/games.md).
+
 Games that run through Proton need the loader DLL to be loaded from the game folder
 (`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). lincast-mods
-checks for it and gives you the exact launch option.
+checks for it and sets it in the prefix (`user.reg`, backed up first) when you press **Fix**.
+
+What the app writes, keeps and undoes is in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Install
 
-No releases yet, so build it:
+Download the AppImage from the [releases page](https://github.com/LinCastr/lincast-mods/releases/latest),
+allow it to run and open it:
 
 ```sh
-git clone https://github.com/Valcones47/lincast-mods
+chmod +x lincast-mods-x86_64.AppImage
+./lincast-mods-x86_64.AppImage
+```
+
+The same page has the program alone (`lincast-mods-x86_64`). Both need glibc 2.35 or newer (Ubuntu
+22.04, Debian 12, Fedora 36, Arch) and update themselves.
+
+On Arch, [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) builds a package with `makepkg -si`. To build
+it yourself anywhere, with Rust and the headers of dbus and fontconfig:
+
+```sh
+git clone https://github.com/LinCastr/lincast-mods
 cd lincast-mods
 cargo build --release
 ./target/release/lincast-mods
@@ -114,32 +156,36 @@ copying launch options.
 lincast-mods                      open the window
 lincast-mods games                list games with a mod loader
 lincast-mods mods <game>          list a game's mods
-lincast-mods install <game> <file>...
+lincast-mods install [--replace] [--option <group>=<option>]... <game> <file>...
 lincast-mods enable|disable|remove <game> <mod>
+lincast-mods restore <game>       send everything the app installed to the trash
+lincast-mods conflicts <game>     files that more than one mod has, and whose is in use
+lincast-mods plugins <game> [sort | on <plugin> | off <plugin>]
+lincast-mods profile <game> <code>
+lincast-mods collection <game> <address>
+lincast-mods prefer <game> <mod> <other>
 lincast-mods unity                list Unity games without a loader
 lincast-mods loader <game> melonloader|bepinex
 lincast-mods updates <game>       check Nexus mods for new versions
 lincast-mods search <game> nexus|ts [words]
 lincast-mods deps <game>          missing dependencies (SMAPI)
 lincast-mods r2modman [import <game> [profile]]
-lincast-mods others               list Heroic and Lutris games (detection only for now)
+lincast-mods fix <game>           make Proton load the game's mod loader
+lincast-mods vcrun <game>         install the Visual C++ runtime in the game's prefix
+lincast-mods others               list Heroic, Lutris and Bottles games
 lincast-mods ts install <game> <package>
                                 Thunderstore package + dependencies
                                 (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
 ```
 
-`<game>` is the Steam AppID or part of the name.
-
-## Roadmap
-
-- Nexus collections.
-- Heroic and Lutris games: detection is done (`lincast-mods others`); installing mods in them
-  is next.
+`<game>` is the number shown in the lists (the Steam AppID) or part of the name.
 
 ## Credits
 
 [Amethyst Mod Manager](https://github.com/ChrisDKN/Amethyst-Mod-Manager) was a great
-reference for how the Nexus links and loaders behave on Linux.
+reference for how the Nexus links and loaders behave on Linux. Plugins are read and sorted by
+[libloot](https://github.com/loot/libloot) and libloadorder, with the lists of the
+[LOOT](https://loot.github.io) team.
 
 ## License
 

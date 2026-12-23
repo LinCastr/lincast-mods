@@ -1,0 +1,148 @@
+//! Game definitions: the ones in assets/games.toml and the user's, in
+//! ~/.config/lincast-mods/games/*.toml. The format is documented in docs/games.md.
+
+use crate::games::Loader;
+use crate::records::is_safe;
+use crate::steam::SteamGame;
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::fs;
+use std::sync::OnceLock;
+
+const BUILT_IN: &str = include_str!("../assets/games.toml");
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameDef {
+    pub name: String,
+    #[serde(default)]
+    pub steam: Vec<u32>,
+    pub loader: Loader,
+    /// The game's "domain" on the Nexus.
+    #[serde(default)]
+    pub nexus: Option<String>,
+
+    // The rest is for `loader = "files"`: mods are files copied into the game folder.
+    /// Where mods go, relative to the game folder ("" is the game folder itself).
+    #[serde(default)]
+    pub mods: String,
+    /// Folders of the game folder. An archive with one of them is laid over the game folder.
+    #[serde(default)]
+    pub roots: Vec<String>,
+    /// File or folder that every mod folder has: the folder holding it is the mod.
+    #[serde(default)]
+    pub marker: Option<String>,
+    /// Put before the name of a mod folder the app has to name itself.
+    #[serde(default)]
+    pub prefix: String,
+    /// Mod folders whose name starts with the key go to this folder instead of `mods`.
+    #[serde(default)]
+    pub folders: BTreeMap<String, String>,
+    /// What a mod has directly in `mods`: names, or "*.ext".
+    #[serde(default)]
+    pub inside: Vec<String>,
+    /// Loose files by extension → their folder.
+    #[serde(default)]
+    pub loose: BTreeMap<String, String>,
+    /// DLLs that Proton must load from the game folder, when a mod brings them.
+    #[serde(default)]
+    pub dlls: Vec<String>,
+    /// Plugins with a load order (.esp, .esm, .esl), and which of LOOT's lists sorts them.
+    #[serde(default)]
+    pub plugins: Option<crate::plugins::Kind>,
+}
+
+#[derive(Deserialize)]
+struct File {
+    game: Vec<GameDef>,
+}
+
+fn parse(text: &str) -> Result<Vec<GameDef>> {
+    let f: File = toml::from_str(text)?;
+    for g in &f.game {
+        let dirs = [&g.mods].into_iter().filter(|m| !m.is_empty()).chain(g.folders.values()).chain(g.loose.values()).chain(&g.roots).chain(&g.dlls);
+        for d in dirs {
+            if !is_safe(d) {
+                bail!("{}: {}", g.name, tr!("{d:?} has to be a path inside the game folder", "{d:?} tem que ser um caminho dentro da pasta do jogo"));
+            }
+        }
+        if let Some(n) = &g.nexus
+            && (n.is_empty() || !n.chars().all(|c| c.is_ascii_alphanumeric()))
+        {
+            bail!("{}: {}", g.name, tr!("invalid Nexus name: {n:?}", "nome do Nexus inválido: {n:?}"));
+        }
+    }
+    Ok(f.game)
+}
+
+pub fn user_dir() -> std::path::PathBuf {
+    crate::config::dir().join("games")
+}
+
+struct Defs {
+    games: Vec<GameDef>,
+    problems: Vec<String>,
+}
+
+fn all() -> &'static Defs {
+    static ALL: OnceLock<Defs> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut d = Defs { games: Vec::new(), problems: Vec::new() };
+        let mut files: Vec<_> = fs::read_dir(user_dir()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
+        files.sort();
+        for p in files {
+            let r = fs::read_to_string(&p).map_err(anyhow::Error::from).and_then(|t| parse(&t));
+            match r.with_context(|| p.display().to_string()) {
+                Ok(g) => d.games.extend(g),
+                Err(e) => d.problems.push(format!("{e:#}")),
+            }
+        }
+        d.games.extend(parse(BUILT_IN).expect("assets/games.toml"));
+        d
+    })
+}
+
+/// Files of the user that couldn't be read, with the reason.
+pub fn problems() -> &'static [String] {
+    &all().problems
+}
+
+fn plain(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
+}
+
+/// Steam games go by AppID. The other launchers have none, and a definition may not list any:
+/// then by name.
+pub fn find(g: &SteamGame) -> Option<&'static GameDef> {
+    let name = plain(&g.name);
+    all().games.iter().find(|d| match g.other.is_none() && !d.steam.is_empty() {
+        true => d.steam.contains(&g.appid),
+        false => plain(&d.name) == name,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn built_in_games_are_valid() {
+        let g = parse(BUILT_IN).unwrap();
+        assert!(g.iter().all(|g| !g.steam.is_empty() && g.nexus.is_some()));
+        let mut ids: Vec<u32> = g.iter().flat_map(|g| g.steam.clone()).collect();
+        let n = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), n, "two games with the same AppID");
+    }
+
+    #[test]
+    fn bad_definitions_are_refused() {
+        let def = |extra: &str| parse(&format!("[[game]]\nname = \"X\"\nloader = \"files\"\n{extra}\n"));
+        assert!(def("mods = \"Data\"").is_ok());
+        for bad in ["mods = \"../x\"", "mods = \"/etc\"", "loose = { a = \"..\" }", "dlls = [\"../a.dll\"]", "nexus = \"a/b\"", "typo = 1"] {
+            assert!(def(bad).is_err(), "{bad}");
+        }
+    }
+}

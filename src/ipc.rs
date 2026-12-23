@@ -31,9 +31,9 @@ fn ours(p: &Path) -> bool {
 fn paths() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(d) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()) {
-        v.push(d.join("linex-mods.sock"));
+        v.push(d.join("lincast-mods.sock"));
     }
-    v.push(PathBuf::from(format!("/tmp/linex-mods-{}.sock", uid())));
+    v.push(PathBuf::from(format!("/tmp/lincast-mods-{}.sock", uid())));
     v
 }
 
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn only_our_own_sockets_are_trusted() {
-        let base = std::env::temp_dir().join(format!("linex-ipc-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lincast-ipc-{}", std::process::id()));
         fs::create_dir_all(&base).unwrap();
         let (missing, file, sock) = (base.join("missing"), base.join("file"), base.join("sock"));
         fs::write(&file, "").unwrap();

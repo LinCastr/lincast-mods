@@ -1,4 +1,4 @@
-//! App preferences in ~/.config/linex-mods/config.json.
+//! App preferences in ~/.config/lincast-mods/config.json.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -15,14 +15,24 @@ pub struct Config {
     /// Interface language: "auto" (empty), "en" or "pt".
     #[serde(default)]
     pub lang: String,
+    /// The app doesn't update itself.
+    #[serde(default)]
+    pub no_updates: bool,
+    /// When it last looked for a new version (seconds since 1970).
+    #[serde(default)]
+    pub update_checked: u64,
 }
 
-fn path() -> PathBuf {
+pub fn dir() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("linex-mods/config.json")
+        .join("lincast-mods")
+}
+
+fn path() -> PathBuf {
+    dir().join("config.json")
 }
 
 pub fn load() -> Config {
