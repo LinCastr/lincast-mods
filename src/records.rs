@@ -166,7 +166,8 @@ impl Records {
     /// Adds a record. An update of the same mod joins the old record: files that only the old
     /// one had (an optional file from the same page) are still the mod's.
     pub fn put(&mut self, mut rec: Record) {
-        if let Some(i) = self.same_mod(&rec) {
+        let at = self.same_mod(&rec);
+        if let Some(i) = at {
             let old = self.mods.remove(i);
             for f in old.files {
                 if !rec.files.contains(&f) {
@@ -191,8 +192,10 @@ impl Records {
                 .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || r.hidden.contains_key(f) || !rec.files.contains(f) || rec.replaced.contains_key(f) || rec.hidden.contains_key(f))
                 .collect();
         }
+        // An update keeps its place in the order.
+        let at = at.map_or(self.mods.len(), |i| i.min(self.mods.len()));
+        self.mods.insert(at, rec);
         self.mods.retain(|r| !r.files.is_empty());
-        self.mods.push(rec);
     }
 
     /// New place for a copy of `rel` that is about to be replaced.
@@ -245,7 +248,7 @@ mod tests {
         assert_eq!(r.mods.len(), 2);
         // Reinstalling A replaces only A.
         r.put(rec("A v2", &["Mods/A.dll", "UserLibs/L.dll"]));
-        assert_eq!(r.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["B", "A v2"]);
+        assert_eq!(r.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["A v2", "B"]);
         assert_eq!(r.owner("Mods/Pasta/sub"), None);
     }
 
@@ -266,7 +269,7 @@ mod tests {
         nexus.files = vec!["Mods/Extra.dll".into()];
         r.put(nexus);
         assert_eq!(r.mods.len(), 3);
-        assert_eq!(r.mods[2].files, ["Mods/Extra.dll", "Mods/A.dll"]);
+        assert_eq!(r.mods[0].files, ["Mods/Extra.dll", "Mods/A.dll"]);
     }
 
     #[test]

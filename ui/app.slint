@@ -1747,6 +1747,109 @@ component FomodLine inherits Rectangle {
     }
 }
 
+export struct OrderItem {
+    id: string,
+    name: string,
+    on: bool,
+    // Whose files it replaces, and who replaces its.
+    note: string,
+}
+
+// What a list whose rows can be dragged shares with its rows.
+struct Drag {
+    // Row being dragged (-1: none) and the gap it would go to.
+    from: int,
+    gap: int,
+}
+
+// The part of a row that drags it.
+component Grip inherits Rectangle {
+    in property <int> index;
+    in-out property <Drag> drag;
+    callback dropped();
+    // The mouse moved to this height of the window.
+    callback follow(length);
+    width: 22px;
+    for i in 3: Rectangle {
+        x: 5px;
+        y: (parent.height - 10px) / 2 + i * 4px;
+        width: 12px;
+        height: 1px;
+        background: ta.has-hover || ta.pressed ? Theme.text : Theme.faint;
+    }
+    ta := TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.drag = { from: root.index, gap: root.index };
+            } else if e.kind == PointerEventKind.up && root.drag.from >= 0 {
+                root.dropped();
+                root.drag = { from: -1, gap: 0 };
+            } else if e.kind == PointerEventKind.cancel {
+                root.drag = { from: -1, gap: 0 };
+            }
+        }
+        moved => { root.follow(self.absolute-position.y + self.mouse-y); }
+    }
+}
+
+component OrderRow inherits Rectangle {
+    in property <OrderItem> item;
+    in property <int> index;
+    in-out property <Drag> drag;
+    callback dropped();
+    callback follow(length);
+    height: 36px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    opacity: drag.from == index ? 0.4 : 1;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 12px;
+        spacing: 12px;
+        Grip {
+            index: root.index;
+            drag <=> root.drag;
+            dropped => { root.dropped(); }
+            follow(y) => { root.follow(y); }
+        }
+        Text {
+            width: 24px;
+            text: root.index + 1;
+            color: Theme.faint;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            text: item.name;
+            color: item.on ? Theme.text : Theme.faint;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        Text {
+            text: item.note;
+            color: Theme.faint;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+// Where the dragged row would go.
+component DropLine inherits Rectangle {
+    in property <Drag> drag;
+    height: 2px;
+    y: drag.gap * 36px - 1px;
+    background: Theme.accent;
+    visible: drag.from >= 0 && drag.gap != drag.from && drag.gap != drag.from + 1;
+}
+
 export struct PluginItem {
     name: string,
     on: bool,
@@ -1759,17 +1862,27 @@ export struct PluginItem {
 component PluginRow inherits Rectangle {
     in property <PluginItem> item;
     in property <int> place;
+    in-out property <Drag> drag;
+    callback dropped();
+    callback follow(length);
     callback toggled(bool);
     height: 36px;
+    opacity: drag.from == place - 1 ? 0.4 : 1;
     border-radius: Theme.radius;
     background: ta.has-hover ? #ffffff06 : transparent;
     ta := TouchArea { }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 4px;
         padding-right: 12px;
-        spacing: 14px;
+        spacing: 12px;
+        Grip {
+            index: root.place - 1;
+            drag <=> root.drag;
+            dropped => { root.dropped(); }
+            follow(y) => { root.follow(y); }
+        }
         Text {
-            width: 28px;
+            width: 24px;
             text: root.place;
             color: Theme.faint;
             font-size: 12px;
@@ -1880,6 +1993,18 @@ export component AppWindow inherits Window {
     in property <string> game-missing-loader;
     in property <[ConflictItem]> conflicts;
     in property <[PluginItem]> plugins;
+    in property <[OrderItem]> order;
+    callback move-mod(string, int);
+    callback move-plugin(string, int);
+    property <Drag> drag: { from: -1, gap: 0 };
+    // The gap under the mouse, in a list of `n` rows that starts at `top`.
+    pure function gap(y: length, top: length, n: int) -> int {
+        max(0, min(n, round((y - top) / 36px)))
+    }
+    // Place in the list without the row that moves.
+    pure function place() -> int {
+        root.drag.gap > root.drag.from ? root.drag.gap - 1 : root.drag.gap
+    }
     in property <bool> has-plugins;
     // Why there is no list.
     in property <string> plugins-note;
@@ -2334,8 +2459,8 @@ export component AppWindow inherits Window {
                         root.browse-search();
                     }
                 }
-                if root.conflicts.length > 0: TabLink {
-                    text: @tr("Conflicts");
+                if root.conflicts.length > 0 || root.order.length > 1: TabLink {
+                    text: root.order.length > 1 ? @tr("Order") : @tr("Conflicts");
                     selected: root.game-tab == 2;
                     clicked => { root.game-tab = 2; }
                 }
@@ -2604,29 +2729,89 @@ export component AppWindow inherits Window {
                         clicked => { root.sort-plugins(); }
                     }
                 }
-                ScrollView {
+                plugin-view := ScrollView {
                     VerticalLayout {
                         alignment: start;
-                        padding-left: 28px;
+                        padding-left: 20px;
                         padding-right: 28px;
                         padding-bottom: 20px;
-                        for p[i] in root.plugins: PluginRow {
-                            item: p;
-                            place: i + 1;
-                            toggled(v) => { root.toggle-plugin(p.name, v); }
+                        plugin-rows := Rectangle {
+                            height: root.plugins.length * 36px;
+                            for p[i] in root.plugins: PluginRow {
+                                y: i * 36px;
+                                item: p;
+                                place: i + 1;
+                                drag <=> root.drag;
+                                follow(y) => {
+                                    root.drag.gap = root.gap(y, plugin-rows.absolute-position.y, root.plugins.length);
+                                    scroll-plugins.at = y;
+                                }
+                                dropped => { if root.place() != i { root.move-plugin(p.name, root.place()); } }
+                                toggled(v) => { root.toggle-plugin(p.name, v); }
+                            }
+                            DropLine { drag: root.drag; }
+                        }
+                    }
+                    scroll-plugins := Timer {
+                        in-out property <length> at;
+                        interval: 30ms;
+                        running: root.drag.from >= 0;
+                        triggered => {
+                            if self.at < plugin-view.absolute-position.y + 36px {
+                                plugin-view.content-y = min(0px, plugin-view.content-y + 10px);
+                            } else if self.at > plugin-view.absolute-position.y + plugin-view.height - 36px {
+                                plugin-view.content-y = max(min(0px, plugin-view.visible-height - plugin-view.content-height), plugin-view.content-y - 10px);
+                            }
                         }
                     }
                 }
             }
 
-            if root.game-tab == 2: ScrollView {
+            if root.game-tab == 2: order-view := ScrollView {
+                scroll-order := Timer {
+                    in-out property <length> at;
+                    interval: 30ms;
+                    running: root.drag.from >= 0;
+                    triggered => {
+                        if self.at < order-view.absolute-position.y + 36px {
+                            order-view.content-y = min(0px, order-view.content-y + 10px);
+                        } else if self.at > order-view.absolute-position.y + order-view.height - 36px {
+                            order-view.content-y = max(min(0px, order-view.visible-height - order-view.content-height), order-view.content-y - 10px);
+                        }
+                    }
+                }
                 VerticalLayout {
                     alignment: start;
                     padding-left: 28px;
                     padding-right: 28px;
                     padding-bottom: 20px;
                     spacing: 2px;
-                    Text {
+                    if root.order.length > 1: Text {
+                        text: @tr("When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.order.length > 1: Rectangle { height: 8px; }
+                    if root.order.length > 1: order-rows := Rectangle {
+                        height: root.order.length * 36px;
+                        for m[i] in root.order: OrderRow {
+                            x: -8px;
+                            width: parent.width + 8px;
+                            y: i * 36px;
+                            item: m;
+                            index: i;
+                            drag <=> root.drag;
+                            follow(y) => {
+                                root.drag.gap = root.gap(y, order-rows.absolute-position.y, root.order.length);
+                                scroll-order.at = y;
+                            }
+                            dropped => { if root.place() != i { root.move-mod(m.id, root.place()); } }
+                        }
+                        DropLine { drag: root.drag; }
+                    }
+                    if root.order.length > 1: Rectangle { height: 18px; }
+                    if root.conflicts.length > 0: Text {
                         text: @tr("These mods have the same files. The game uses one copy; the other is kept.");
                         color: Theme.faint;
                         font-size: 12px;

@@ -17,6 +17,9 @@ pub struct Profile {
     /// Files that several mods have → those mods (`Record::uid`), the one in use last.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     stacks: BTreeMap<String, Vec<u64>>,
+    /// The mods (`Record::uid`) in the order of the list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    order: Vec<u64>,
     /// The game's plugins in load order, and which are on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plugins: Option<Vec<(String, bool)>>,
@@ -42,7 +45,7 @@ fn units(g: &Game, recs: &Records) -> Vec<Unit> {
 }
 
 /// Gives a number to the records that have none.
-fn number(recs: &mut Records) {
+pub fn number(recs: &mut Records) {
     let listed = recs.profiles.values().flat_map(|p| p.on.iter().filter_map(|k| k.strip_prefix('#')?.parse().ok()).chain(p.stacks.values().flatten().copied()));
     let mut last = recs.mods.iter().map(|r| r.uid).chain(listed).max().unwrap_or(0);
     for r in recs.mods.iter_mut().filter(|r| r.uid == 0) {
@@ -65,11 +68,11 @@ fn current(g: &Game, recs: &mut Records) -> Profile {
     number(recs);
     let files: BTreeSet<&String> = recs.mods.iter().flat_map(|r| r.replaced.keys()).collect();
     let stacks = files.into_iter().filter_map(|f| Some((f.clone(), stack(recs, f)?.into_iter().map(|i| recs.mods[i].uid).collect()))).collect();
-    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, plugins: crate::plugins::order(g) }
+    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, order: recs.mods.iter().map(|r| r.uid).collect(), plugins: crate::plugins::order(g) }
 }
 
 /// Puts the copies of the files that several mods have in the order the profile had them.
-fn restack(g: &Game, recs: &mut Records, tx: &mut Deploy, stacks: &BTreeMap<String, Vec<u64>>) -> Result<()> {
+pub fn restack(g: &Game, recs: &mut Records, tx: &mut Deploy, stacks: &BTreeMap<String, Vec<u64>>) -> Result<()> {
     let dir = g.dir();
     for (f, saved) in stacks.iter().filter(|(f, _)| is_safe(f) && exists(&dir.join(f))) {
         let Some(now) = stack(recs, f) else { continue };
@@ -106,6 +109,8 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     }
     let left = current(g, &mut recs);
     let target = recs.profiles.remove(&to).with_context(|| tr!("profile not found: {}", "perfil não encontrado: {}", label(&to)))?;
+    // Mods this profile hasn't seen go to the end, like new ones.
+    recs.mods.sort_by_key(|r| target.order.iter().position(|u| *u == r.uid).unwrap_or(usize::MAX));
     let all = units(g, &recs);
     let before = crate::plugins::present(g);
     let mut tx = Deploy::new(g.dir());

@@ -28,6 +28,7 @@ mod migrate;
 mod mods;
 mod nexus;
 mod nexus_login;
+mod order;
 mod plugins;
 mod profile_code;
 mod profiles;
@@ -62,6 +63,7 @@ Mods
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
   prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  order <game> [<mod> <place>]    list who wins (the last one), or move a mod
   files <game> <mod>              list a mod's files
   files <game> <mod> on|off <file>
                                   turn a single file on or off
@@ -281,6 +283,11 @@ fn run(args: &[String]) -> Result<()> {
                 }
             }
         }
+        ("order", [q]) => order::list(&game(q)?).iter().enumerate().for_each(|(i, n)| println!("{:3} {n}", i + 1)),
+        ("order", [q, id, place]) => {
+            let place: usize = place.parse().context("the place is a number")?;
+            order::move_to(&game(q)?, id, place.saturating_sub(1))?;
+        }
         ("prefer", [q, name, over]) => {
             let n = mods::prefer(&game(q)?, name, over)?;
             println!("{}", tr!("{name} now wins over {over} ({n} files).", "{name} agora vence {over} ({n} arquivos)."));
@@ -317,6 +324,10 @@ fn run(args: &[String]) -> Result<()> {
             n => println!("{}", tr!("{n} plugins changed place.", "{n} plugins mudaram de lugar.")),
         },
         ("plugins", [q, on @ ("on" | "off"), name]) => plugins::set_active(&game(q)?, name, *on == "on")?,
+        ("plugins", [q, "move", name, place]) => {
+            let place: usize = place.parse().context("the place is a number")?;
+            plugins::move_to(&game(q)?, name, place.saturating_sub(1))?;
+        }
         ("generated", [q]) => {
             for f in generated::list(&game(q)?) {
                 println!("{f}");

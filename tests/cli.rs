@@ -817,6 +817,12 @@ fn plugins_are_turned_on_and_sorted() {
     h.ok(&["plugins", "skyrim", "sort"]);
     assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\n*Alpha.esp\n");
 
+    h.ok(&["plugins", "skyrim", "move", "alpha.esp", "2"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\n*Beta.esp\n");
+    // Not before the game's own master.
+    assert!(!h.run(&["plugins", "skyrim", "move", "alpha.esp", "1"]).0);
+    h.ok(&["plugins", "skyrim", "move", "Alpha.esp", "3"]);
+
     // A plugin turned off by hand stays off when its mod is updated.
     h.ok(&["plugins", "skyrim", "off", "alpha.esp"]);
     h.ok(&["install", "skyrim", a.to_str().unwrap()]);
@@ -1025,6 +1031,8 @@ fn profiles_come_back_as_they_were() {
     assert_eq!(in_use(&game), vanilla, "nothing on");
     h.ok(&["enable", "skyrim", "C"]);
     h.ok(&["enable", "skyrim", "A"]);
+    assert_eq!(read(shared.clone()), "C", "A comes before C");
+    h.ok(&["order", "skyrim", "A", "3"]);
     let second = in_use(&game);
     assert_eq!(read(shared.clone()), "A");
     for _ in 0..2 {
@@ -1227,4 +1235,36 @@ fn single_files_can_be_turned_off() {
     h.ok(&["files", "413150", "Cool", "off", "Mods/Cool/extra.dll"]);
     h.ok(&["remove", "413150", "Cool"]);
     assert!(!g.join(".lincast-replaced").exists());
+}
+
+/// The last mod of the list wins: when it is moved, turned on again or updated.
+#[test]
+fn the_order_says_which_mod_wins() {
+    let h = Home::new("order");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let read = |p: &str| fs::read_to_string(g.join("Data/textures").join(p)).unwrap_or_default();
+    let z = |n: &str, v: &str| h.zip(&format!("{n}.zip"), &[("textures/x.dds", v), (&format!("textures/{n}.dds"), v)]);
+    for n in ["A", "B", "C"] {
+        h.ok(&["install", "--replace", "489830", z(n, n).to_str().unwrap()]);
+    }
+    assert_eq!(h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), "1A2B3C");
+    h.ok(&["order", "489830", "A", "3"]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    h.ok(&["disable", "489830", "A"]);
+    assert_eq!(read("x.dds"), "C");
+    h.ok(&["disable", "489830", "B"]);
+    h.ok(&["enable", "489830", "B"]);
+    assert_eq!(read("x.dds"), "C", "a mod that is on again took the place of one after it");
+    h.ok(&["install", "489830", z("B", "B2").to_str().unwrap()]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds"), read("B.dds")), ("1B2C3A".into(), "C".into(), "B2".into()));
+    h.ok(&["enable", "489830", "A"]);
+    assert_eq!(read("x.dds"), "A");
+    // Each profile has its own order.
+    h.ok(&["profiles", "489830", "new", "Other"]);
+    h.ok(&["order", "489830", "A", "1"]);
+    assert_eq!(read("x.dds"), "C");
+    h.ok(&["profiles", "489830", "use", "Default"]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    h.ok(&["restore", "489830"]);
+    assert!(!g.join("Data/textures").exists() && !g.join(".lincast-replaced").exists());
 }

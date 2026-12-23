@@ -384,6 +384,9 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
             let before = crate::plugins::present(game);
             let mut tx = Deploy::new(game.dir());
             switch(game.dir(), &mut recs, &mut tx, i, enable)?;
+            if enable {
+                crate::order::arrange(game, &mut recs, &mut tx, i)?;
+            }
             records::save(game.steam.appid, &recs)?;
             tx.commit();
             prune_all(game.dir(), &recs.mods[i]);
@@ -563,6 +566,16 @@ pub fn prefer(game: &Game, name: &str, over: &str) -> Result<usize> {
     }
     if n == 0 {
         bail!("{}", tr!("{over} has no file in the place of {name}'s", "{over} não tem nenhum arquivo no lugar dos de {name}"));
+    }
+    // It goes after the other in the list too, or the choice would be lost when it is turned on again.
+    let at = |n: &str| recs.mods.iter().position(|r| r.name.eq_ignore_ascii_case(n));
+    if crate::order::applies(game)
+        && let (Some(i), Some(j)) = (at(name), at(over))
+        && i < j
+    {
+        let rec = recs.mods.remove(i);
+        recs.mods.insert(j, rec);
+        crate::order::arrange(game, &mut recs, &mut tx, j)?;
     }
     records::save(appid, &recs)?;
     tx.commit();

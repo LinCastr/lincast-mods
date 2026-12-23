@@ -205,6 +205,17 @@ pub fn set_order(g: &Game, saved: &[(String, bool)]) -> Result<()> {
     Ok(())
 }
 
+/// Moves a plugin to the place `to` (from 0) of the load order.
+pub fn move_to(g: &Game, name: &str, to: usize) -> Result<()> {
+    let mut order = open(g)?;
+    let mut names: Vec<String> = order.plugin_names().into_iter().map(String::from).collect();
+    let i = names.iter().position(|n| n.eq_ignore_ascii_case(name)).with_context(|| tr!("plugin not found: {name}", "plugin não encontrado: {name}"))?;
+    let moved = names.remove(i);
+    names.insert(to.min(names.len()), moved);
+    order.set_load_order(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
+    Ok(order.save()?)
+}
+
 /// After a mod left: its plugins leave the game's list.
 pub fn tidy(g: &Game) {
     let run = || -> Result<()> {

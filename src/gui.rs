@@ -16,6 +16,7 @@ mod files_prompt;
 mod fomod_prompt;
 mod import_list;
 mod labels_menu;
+mod order_tab;
 mod plugins_tab;
 mod profile_menu;
 mod replace_prompt;
@@ -145,7 +146,9 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         ui.set_mods(ModelRc::default());
         return;
     };
-    let contests: Vec<ConflictItem> = mods::contests(g)
+    let contests = mods::contests(g);
+    order_tab::refresh(ui, g, &contests);
+    let contests: Vec<ConflictItem> = contests
         .into_iter()
         .map(|c| ConflictItem {
             count: if c.files.len() == 1 { tr!("1 file", "1 arquivo") } else { tr!("{} files", "{} arquivos", c.files.len()) }.into(),
@@ -154,7 +157,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
             loser: c.loser.into(),
         })
         .collect();
-    if contests.is_empty() && ui.get_game_tab() == 2 {
+    if contests.is_empty() && ui.get_order().row_count() < 2 && ui.get_game_tab() == 2 {
         ui.set_game_tab(0);
     }
     ui.set_conflicts(ModelRc::new(VecModel::from(contests)));
@@ -1817,6 +1820,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     selection::connect(&ui, &state);
     labels_menu::connect(&ui, &state);
     files_prompt::connect(&ui, &state);
+    order_tab::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

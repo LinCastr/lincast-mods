@@ -425,3 +425,9 @@ msgstr "Arquivos…"
 
 msgid "Search files"
 msgstr "Buscar arquivos"
+
+msgid "Order"
+msgstr "Ordem"
+
+msgid "When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order."
+msgstr "Quando dois mods têm o mesmo arquivo, o jogo usa o do mod que está mais embaixo nesta lista. Arraste para mudar a ordem."

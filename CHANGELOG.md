@@ -13,6 +13,8 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- An "Order" tab for games whose mods share a folder: drag to say which mod wins. Plugins can be
+  dragged too.
 - "Files…" in a mod's menu shows its files, whose copy is in use, and turns single files off.
 - Groups that fold, and notes, in the list of mods (right click).
 
