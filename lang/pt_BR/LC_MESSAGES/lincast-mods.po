@@ -308,3 +308,15 @@ msgstr "Procurando…"
 
 msgid "Check now"
 msgstr "Procurar agora"
+
+msgid "Profile:"
+msgstr "Perfil:"
+
+msgid "New profile…"
+msgstr "Perfil novo…"
+
+msgid "Rename…"
+msgstr "Renomear…"
+
+msgid "Delete profile…"
+msgstr "Apagar perfil…"
