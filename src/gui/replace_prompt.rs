@@ -128,8 +128,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
             let (msg, err) = match install::install_archive(&game, &path, name.clone(), nexus.clone(), &how) {
                 Ok(rec) => {
                     if let Some(id) = mod_id {
-                        // Downloaded by the app: the file is no longer needed.
-                        let _ = std::fs::remove_file(&path);
+                        crate::downloads::installed(&path);
                         super::ask_nexus_deps(&weak, &game, &rec.name, id);
                     }
                     match rec.warning {

@@ -7,6 +7,8 @@
   and one that stops halfway continues from where it was.
 - "Copy report" in Settings, and `diagnose`: a text about the system, the game and its mods for bug reports.
 - Signing in to the Nexus through the browser is ready, and shows up once the Nexus registers the app.
+- Downloads page: a queue you can pause, resume and cancel. The files are kept (you choose where, or
+  turn it off), so a mod can be installed again without downloading it.
 
 ## 0.2.2
 

@@ -341,3 +341,39 @@ msgstr "Entrar pelo navegador"
 
 msgid "Or paste an API key"
 msgstr "Ou cole uma chave da API"
+
+msgid "Downloads"
+msgstr "Downloads"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Resume"
+msgstr "Retomar"
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "Install again"
+msgstr "Instalar de novo"
+
+msgid "Delete file"
+msgstr "Apagar arquivo"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Change"
+msgstr "Trocar"
+
+msgid "Keep files after installing"
+msgstr "Guardar os arquivos depois de instalar"
+
+msgid "{} in files kept to install again or go back to an older version."
+msgstr "{} em arquivos guardados para instalar de novo ou voltar a uma versão anterior."
+
+msgid "Delete the installed ones"
+msgstr "Apagar os já instalados"
+
+msgid "Nothing yet. What you download with the Nexus \"Mod Manager Download\" button shows up here."
+msgstr "Nada ainda. O que você baixar com o botão \"Mod Manager Download\" do Nexus aparece aqui."

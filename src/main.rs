@@ -10,6 +10,7 @@ mod deploy;
 mod deps;
 mod desktop;
 mod diagnose;
+mod downloads;
 mod fetch;
 mod fomod;
 mod games;

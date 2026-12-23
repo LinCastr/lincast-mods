@@ -37,6 +37,17 @@ export struct ProfileItem {
     icon: image,
 }
 
+export struct DownloadItem {
+    id: int,
+    name: string,
+    game: string,
+    note: string,
+    // How much of it arrived, 0 to 1.
+    part: float,
+    // 0 on its way, 1 paused, 2 failed, 3 here.
+    state: int,
+}
+
 export struct UnityItem {
     appid: int,
     name: string,
@@ -373,6 +384,7 @@ component BellButton inherits Rectangle {
 }
 
 component SideLink inherits Rectangle {
+    in property <int> count;
     in property <string> text;
     in property <image> icon;
     in property <bool> selected;
@@ -393,6 +405,13 @@ component SideLink inherits Rectangle {
             text: root.text;
             color: selected ? Theme.text : Theme.dim;
             font-size: 13px;
+            vertical-alignment: center;
+        }
+        if root.count > 0: Text {
+            text: root.count;
+            color: Theme.accent;
+            font-size: 12px;
+            font-weight: 600;
             vertical-alignment: center;
         }
     }
@@ -1006,6 +1025,176 @@ component SettingsPage inherits VerticalLayout {
         Button {
             text: @tr("Report a problem");
             clicked => { root.open-issues(); }
+        }
+    }
+}
+
+component DownloadRow inherits Rectangle {
+    in property <DownloadItem> item;
+    callback resume();
+    callback pause();
+    callback remove();
+    height: 54px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 18px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.name;
+                color: Theme.text;
+                font-size: 13px;
+                overflow: elide;
+            }
+            if item.state != 0: Text {
+                text: item.game + " · " + item.note;
+                color: item.state == 2 ? Theme.error : Theme.faint;
+                font-size: 11px;
+                overflow: elide;
+            }
+            if item.state == 0: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: Theme.line;
+                    horizontal-stretch: 1;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(item.part, 0, 1);
+                        border-radius: 1.5px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    text: item.note;
+                    color: Theme.faint;
+                    font-size: 11px;
+                    horizontal-stretch: 0;
+                }
+            }
+        }
+        LinkText {
+            text: item.state == 0 ? @tr("Pause") : item.state == 1 ? @tr("Resume") : item.state == 2 ? @tr("Try again") : @tr("Install again");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => {
+                if item.state == 0 { root.pause(); } else { root.resume(); }
+            }
+        }
+        LinkText {
+            text: item.state == 3 ? @tr("Delete file") : @tr("Cancel");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => { root.remove(); }
+        }
+    }
+}
+
+component DownloadsPage inherits VerticalLayout {
+    in property <[DownloadItem]> items;
+    in property <string> size;
+    in property <string> dir;
+    in-out property <bool> keep;
+    callback resume(int);
+    callback pause(int);
+    callback remove(int);
+    callback clean();
+    callback keep-changed(bool);
+    callback open-folder();
+    callback choose-folder();
+    padding: 36px;
+    padding-top: 32px;
+    spacing: 8px;
+    Text {
+        text: @tr("Downloads");
+        color: Theme.text;
+        font-size: 22px;
+        font-weight: 700;
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        Text {
+            text: root.dir;
+            color: Theme.dim;
+            font-size: 12px;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        LinkText {
+            text: @tr("Open");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => { root.open-folder(); }
+        }
+        LinkText {
+            text: @tr("Change");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => { root.choose-folder(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: @tr("Keep files after installing");
+            color: Theme.text;
+            font-size: 12px;
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 32px;
+            height: 24px;
+            Toggle {
+                y: (parent.height - self.height) / 2;
+                on <=> root.keep;
+                toggled(v) => { root.keep-changed(v); }
+            }
+        }
+    }
+    if root.size != "": HorizontalLayout {
+        spacing: 16px;
+        padding-bottom: 8px;
+        Text {
+            text: @tr("{} in files kept to install again or go back to an older version.", root.size);
+            color: Theme.faint;
+            font-size: 12px;
+            horizontal-stretch: 0;
+        }
+        LinkText {
+            text: @tr("Delete the installed ones");
+            horizontal-stretch: 0;
+            clicked => { root.clean(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.items.length == 0: Text {
+        text: @tr("Nothing yet. What you download with the Nexus \"Mod Manager Download\" button shows up here.");
+        color: Theme.faint;
+        wrap: word-wrap;
+        vertical-stretch: 1;
+    }
+    if root.items.length > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            for i in root.items: DownloadRow {
+                item: i;
+                resume => { root.resume(i.id); }
+                pause => { root.pause(i.id); }
+                remove => { root.remove(i.id); }
+            }
         }
     }
 }
@@ -1671,6 +1860,19 @@ export component AppWindow inherits Window {
     callback check-update();
     callback restart-app();
     callback copy-diagnostics();
+    in property <[DownloadItem]> downloads;
+    in property <int> downloading;
+    in property <string> downloads-size;
+    in property <string> downloads-dir;
+    in-out property <bool> keep-downloads: true;
+    callback show-downloads();
+    callback start-download(int);
+    callback pause-download(int);
+    callback remove-download(int);
+    callback clean-downloads();
+    callback keep-downloads-changed(bool);
+    callback open-downloads();
+    callback choose-downloads();
     callback import-list();
     callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
@@ -1733,6 +1935,16 @@ export component AppWindow inherits Window {
                 }
                 Rectangle { }
                 SideLink {
+                    text: @tr("Downloads");
+                    icon: @image-url("icons/download.svg");
+                    count: root.downloading;
+                    selected: root.page == 3;
+                    clicked => {
+                        root.page = 3;
+                        root.show-downloads();
+                    }
+                }
+                SideLink {
                     text: @tr("Add game");
                     icon: @image-url("icons/plus.svg");
                     selected: root.page == 2;
@@ -1784,6 +1996,20 @@ export component AppWindow inherits Window {
                     open-issues => { root.open-url("https://github.com/LinCastr/lincast-mods/issues"); }
                 }
             }
+        }
+
+        if root.page == 3: DownloadsPage {
+            items: root.downloads;
+            size: root.downloads-size;
+            dir: root.downloads-dir;
+            keep <=> root.keep-downloads;
+            resume(i) => { root.start-download(i); }
+            pause(i) => { root.pause-download(i); }
+            remove(i) => { root.remove-download(i); }
+            clean => { root.clean-downloads(); }
+            keep-changed(v) => { root.keep-downloads-changed(v); }
+            open-folder => { root.open-downloads(); }
+            choose-folder => { root.choose-downloads(); }
         }
 
         if root.page == 2: AddGamePage {

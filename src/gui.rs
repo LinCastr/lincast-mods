@@ -1,7 +1,7 @@
 //! Main window.
 
 use crate::games::{self, Game};
-use crate::{config, desktop, install, ipc, loaders, log, mods, nexus, steam, theme};
+use crate::{config, desktop, downloads, install, ipc, loaders, log, mods, nexus, steam, theme};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -11,6 +11,7 @@ use std::rc::Rc;
 slint::include_modules!();
 
 mod browse_tab;
+mod downloads_page;
 mod fomod_prompt;
 mod import_list;
 mod plugins_tab;
@@ -412,7 +413,8 @@ fn human_size(b: u64) -> String {
     match b {
         0..1024 => format!("{b} B"),
         1024..1_048_576 => format!("{:.0} KB", b as f64 / 1024.0),
-        _ => format!("{:.1} MB", b as f64 / 1_048_576.0),
+        1_048_576..1_073_741_824 => format!("{:.1} MB", b as f64 / 1_048_576.0),
+        _ => format!("{:.1} GB", b as f64 / 1_073_741_824.0),
     }
 }
 
@@ -665,12 +667,20 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
             true,
         );
     };
-    ui.set_page(0);
-    ui.set_current(i as i32);
-    select(ui, state, i);
+    // Whoever is watching the downloads stays there.
+    if ui.get_page() != 3 {
+        ui.set_page(0);
+        ui.set_current(i as i32);
+        select(ui, state, i);
+    }
     let game = state.games[i].clone();
-    set_progress(ui, tr!("Downloading from the Nexus…", "Baixando do Nexus…"));
-    let weak = ui.as_weak();
+    let id = downloads::add(game.steam.appid, &game.steam.name, link);
+    download_and_install(ui.as_weak(), game, id, of_collection);
+}
+
+/// Downloads an item of the queue and installs it, off the UI thread.
+fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_collection: bool) {
+    let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Downloading from the Nexus…", "Baixando do Nexus…")));
     std::thread::spawn(move || {
         let appid = game.steam.appid as i32;
         let game_name = game.steam.name.clone();
@@ -683,35 +693,25 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
             }
             let _ = w.upgrade_in_event_loop(move |ui| ui.invoke_nxm_finished(appid, msg.into(), err));
         };
-        let Some(key) = nexus::load_key() else {
-            return finish(&weak, tr!("The Nexus API key is missing: see Settings.", "Falta a chave da API do Nexus: veja em Configurações."), true);
-        };
-        let mut last = u64::MAX;
-        let w2 = weak.clone();
-        let dl = nexus::download(&link, &key, |done, total| {
-            let step = (done * 100).checked_div(total).unwrap_or(done / (1024 * 1024));
-            if step != last {
-                last = step;
-                let txt = if total > 0 {
-                    tr!("Downloading from the Nexus… {step}%", "Baixando do Nexus… {step}%")
-                } else {
-                    tr!("Downloading from the Nexus… {step} MB", "Baixando do Nexus… {step} MB")
-                };
-                let _ = w2.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
-            }
-        });
-        let dl = match dl {
+        let changed = || downloads_page::changed(&weak, Some(id));
+        let dl = match downloads::run(id, &changed) {
             Ok(d) => d,
+            Err(e) if e.is::<crate::fetch::Stopped>() => {
+                let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, ""));
+                return;
+            }
             Err(e) => return finish(&weak, tr!("Download failed: {e:#}", "Download falhou: {e:#}"), true),
         };
+        let mod_id = dl.source.mod_id;
         let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Installing…", "Instalando…")));
         match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &install::How::default()) {
             Ok(rec) => {
-                let _ = std::fs::remove_file(&dl.path);
+                downloads::installed(&dl.path);
+                changed();
                 // Other games: the Nexus lists the mod's requirements. SMAPI mods are
                 // checked from their manifests when the mods folder changes.
                 if !of_collection {
-                    ask_nexus_deps(&weak, &game, &rec.name, link.mod_id);
+                    ask_nexus_deps(&weak, &game, &rec.name, mod_id);
                 }
                 match rec.warning.or_else(|| twin_warning(&game, &rec.name, mods::Source::Nexus)) {
                     Some(w) => finish(&weak, tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
@@ -965,6 +965,10 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         Ok("2") => {
             ui.set_page(2);
             ui.invoke_show_add_game();
+        }
+        Ok("3") => {
+            ui.set_page(3);
+            ui.invoke_show_downloads();
         }
         _ => {}
     }
@@ -1787,6 +1791,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             }
         });
     }
+    downloads_page::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

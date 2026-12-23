@@ -7,6 +7,11 @@ use std::io::Write;
 use std::path::PathBuf;
 
 const API: &str = "https://api.nexusmods.com/v1";
+
+/// Test builds can point to a server of their own.
+fn api() -> String {
+    std::env::var("LINCAST_NEXUS_API").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| API.into())
+}
 const KEYRING_SERVICE: &str = "lincast-mods";
 const KEYRING_USER: &str = "nexus-api-key";
 pub const API_KEYS_PAGE: &str = "https://www.nexusmods.com/settings/api-keys";
@@ -57,6 +62,11 @@ impl NxmLink {
             key,
             expires,
         })
+    }
+
+    /// Is its one-time key past its time?
+    pub fn expired(&self) -> bool {
+        self.expires.as_ref().and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e < crate::records::now())
     }
 
     /// Version without the one-time key, for the log.
@@ -132,7 +142,7 @@ pub fn clear_key() {
 // ---- API --------------------------------------------------------------------
 
 fn get_json(path_and_query: &str, key: &str) -> Result<serde_json::Value> {
-    let url = format!("{API}{path_and_query}");
+    let url = format!("{}{path_and_query}", api());
     match crate::fetch::agent()
         .get(&url)
         .set("apikey", key)
@@ -216,54 +226,50 @@ pub struct Downloaded {
     pub source: NexusSource,
 }
 
-fn downloads_dir() -> PathBuf {
-    std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("lincast-mods/downloads")
+/// What the site says about the file of a link.
+pub struct FileInfo {
+    pub mod_name: String,
+    /// Only the name, never a path from outside.
+    pub file_name: String,
+    pub size: Option<u64>,
+    pub source: NexusSource,
 }
 
-/// Downloads the link's file. `progress(done, total)`; total 0 = unknown.
-pub fn download(link: &NxmLink, key: &str, mut progress: impl FnMut(u64, u64)) -> Result<Downloaded> {
+pub fn file_info(link: &NxmLink, key: &str) -> Result<FileInfo> {
     let (d, m, f) = (&link.domain, link.mod_id, link.file_id);
     let mod_info = get_json(&format!("/games/{d}/mods/{m}.json"), key)?;
-    let file_info = get_json(&format!("/games/{d}/mods/{m}/files/{f}.json"), key)?;
-    let mut q = String::new();
-    if let (Some(k), Some(e)) = (&link.key, &link.expires) {
-        q = format!("?key={k}&expires={e}");
-    }
-    let links = get_json(&format!("/games/{d}/mods/{m}/files/{f}/download_link.json{q}"), key)?;
-    let uri = links
-        .as_array()
-        .and_then(|a| a.first())
-        .and_then(|l| l["URI"].as_str())
-        .ok_or_else(|| anyhow!("{}", tr!("the Nexus returned no download link", "o Nexus não devolveu link de download")))?
-        .to_string();
-
-    // Only the file name, never a path from outside.
-    let file_name = file_info["file_name"]
+    let file = get_json(&format!("/games/{d}/mods/{m}/files/{f}.json"), key)?;
+    let file_name = file["file_name"]
         .as_str()
         .and_then(|n| std::path::Path::new(n).file_name())
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| format!("{m}-{f}.zip"));
-    let dir = downloads_dir();
-    fs::create_dir_all(&dir)?;
-    let path = dir.join(&file_name);
-    let want = crate::fetch::Expected { size: file_info["size_in_bytes"].as_u64().filter(|n| *n > 0), sha256: None };
-    crate::fetch::file(&uri, &path, &want, &|| true, &mut progress)?;
-
-    let mod_name = mod_info["name"].as_str().unwrap_or(&file_name).to_string();
-    Ok(Downloaded {
-        path,
-        mod_name,
+    Ok(FileInfo {
+        mod_name: mod_info["name"].as_str().unwrap_or(&file_name).to_string(),
+        file_name,
+        size: file["size_in_bytes"].as_u64().filter(|n| *n > 0),
         source: NexusSource {
             domain: d.clone(),
             mod_id: m,
             file_id: f,
-            version: file_info["version"].as_str().or(mod_info["version"].as_str()).map(String::from),
+            version: file["version"].as_str().or(mod_info["version"].as_str()).map(String::from),
         },
     })
+}
+
+/// Address to download the link's file from. It has a key: never log it.
+pub fn address(link: &NxmLink, key: &str) -> Result<String> {
+    let mut q = String::new();
+    if let (Some(k), Some(e)) = (&link.key, &link.expires) {
+        q = format!("?key={k}&expires={e}");
+    }
+    let links = get_json(&format!("/games/{}/mods/{}/files/{}/download_link.json{q}", link.domain, link.mod_id, link.file_id), key)?;
+    links
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|l| l["URI"].as_str())
+        .map(String::from)
+        .ok_or_else(|| anyhow!("{}", tr!("the Nexus returned no download link", "o Nexus não devolveu link de download")))
 }
 
 #[cfg(test)]

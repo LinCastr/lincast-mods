@@ -5,7 +5,7 @@ use super::browse_tab::{self, Pending};
 use super::{AppWindow, INSTALL_LOCK, State, replace_prompt, set_msg, set_progress};
 use crate::collections::{self, Collection, Item, Link};
 use crate::games::Game;
-use crate::{install, log, nexus, profile_code};
+use crate::{downloads, install, log, nexus, profile_code};
 use slint::ComponentHandle;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -181,12 +181,12 @@ fn download_all(ui: &AppWindow, plan: Plan) {
         let _lock = INSTALL_LOCK.lock();
         let (total, game) = (plan.items.len(), &plan.game);
         let (mut done, mut failed, mut stopped) = (0, Vec::new(), Vec::new());
-        let key = nexus::load_key().unwrap_or_default();
         for (n, i) in plan.items.iter().enumerate() {
             let txt = tr!("Installing {} ({}/{total})…", "Instalando {} ({}/{total})…", i.name, n + 1);
             let _ = weak.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
             let link = nexus::NxmLink { domain: i.domain.clone(), mod_id: i.mod_id, file_id: i.file_id, key: None, expires: None };
-            let dl = match nexus::download(&link, &key, |_, _| {}) {
+            let id = downloads::add(game.steam.appid, &game.steam.name, link);
+            let dl = match downloads::run(id, &|| super::downloads_page::changed(&weak, None)) {
                 Ok(d) => d,
                 Err(e) => {
                     log::line(&format!("collection, {}: {e:#}", i.name));
@@ -196,7 +196,7 @@ fn download_all(ui: &AppWindow, plan: Plan) {
             };
             match install::install_archive(game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &install::How::default()) {
                 Ok(_) => {
-                    let _ = std::fs::remove_file(&dl.path);
+                    downloads::installed(&dl.path);
                     done += 1;
                 }
                 Err(e) => match replace_prompt::stop(e) {

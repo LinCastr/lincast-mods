@@ -21,6 +21,12 @@ pub struct Config {
     /// When it last looked for a new version (seconds since 1970).
     #[serde(default)]
     pub update_checked: u64,
+    /// Folder of the downloads, when the user chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<PathBuf>,
+    /// Delete each download once it is installed.
+    #[serde(default)]
+    pub discard_downloads: bool,
 }
 
 pub fn dir() -> PathBuf {
