@@ -1,0 +1,70 @@
+name: Release
+
+# A tag "v1.2.3" builds and publishes the release, with the notes of that version in
+# CHANGELOG.md. A pull request that touches the packaging builds everything and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["packaging/**", ".github/workflows/release.yml"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The oldest system available: the program needs its glibc or a newer one.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev libfontconfig1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        # Marks the copies that update themselves (src/update.rs).
+        run: LINCAST_RELEASE=1 cargo build --release --locked
+      - name: Package
+        run: |
+          mkdir dist
+          cp target/release/lincast-mods dist/lincast-mods-x86_64
+          packaging/appimage.sh target/release/lincast-mods dist/lincast-mods-x86_64.AppImage
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Check
+        run: |
+          version="lincast-mods $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "$(dist/lincast-mods-x86_64 --version)" = "$version"
+          test "$(dist/lincast-mods-x86_64.AppImage --appimage-extract-and-run --version)" = "$version"
+          case "$GITHUB_REF" in refs/tags/*) test "lincast-mods ${GITHUB_REF_NAME#v}" = "$version" ;; esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      # Proves that the files were built here, from this repository.
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/lincast-mods*"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "lincast-mods ${GITHUB_REF_NAME#v}" --notes-file notes.md

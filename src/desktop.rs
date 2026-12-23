@@ -123,7 +123,8 @@ fn write_desktop(exe: &str) -> Result<()> {
             "[Desktop Entry]\n\
              Type=Application\n\
              Name=lincast-mods\n\
-             Comment=Gerenciador de mods\n\
+             Comment=Mod manager\n\
+             Comment[pt_BR]=Gerenciador de mods\n\
              Exec={exec} %u\n\
              Icon=lincast-mods\n\
              Terminal=false\n\
