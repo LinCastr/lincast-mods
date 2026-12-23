@@ -757,7 +757,7 @@ component SettingsPage inherits VerticalLayout {
     Rectangle { height: 22px; }
     GroupLabel { text: @tr("WEBSITE LINKS"); }
     Text {
-        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in linex-mods");
+        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lincast-mods");
         color: Theme.text;
     }
     if root.handler-ok: Text {
@@ -773,7 +773,7 @@ component SettingsPage inherits VerticalLayout {
         }
     }
     Text {
-        text: @tr("The first time, your browser asks which program opens the link: pick linex-mods.");
+        text: @tr("The first time, your browser asks which program opens the link: pick lincast-mods.");
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
@@ -1150,7 +1150,7 @@ component BrowseRow inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "linex-mods";
+    title: "lincast-mods";
     preferred-width: 1180px;
     preferred-height: 740px;
     min-width: 820px;
@@ -1272,7 +1272,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 10px;
                     Text {
-                        text: "linex-mods";
+                        text: "lincast-mods";
                         color: Theme.text;
                         font-size: 15px;
                         font-weight: 700;

@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 const API: &str = "https://api.nexusmods.com/v1";
-const KEYRING_SERVICE: &str = "linex-mods";
+const KEYRING_SERVICE: &str = "lincast-mods";
 const KEYRING_USER: &str = "nexus-api-key";
 pub const API_KEYS_PAGE: &str = "https://www.nexusmods.com/settings/api-keys";
 
@@ -75,11 +75,21 @@ fn key_file() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("linex-mods/nexus-key")
+        .join("lincast-mods/nexus-key")
 }
 
 fn entry() -> Option<keyring::Entry> {
     keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok()
+}
+
+/// The key saved under the app's old name moves to the new one.
+pub fn adopt_old_key(old_service: &str) {
+    if let Ok(e) = keyring::Entry::new(old_service, KEYRING_USER)
+        && let Ok(key) = e.get_password()
+        && save_key(&key).is_ok()
+    {
+        let _ = e.delete_credential();
+    }
 }
 
 /// Saved key: first the system keyring, then the fallback file.
@@ -126,7 +136,7 @@ pub fn clear_key() {
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .user_agent(concat!("linex-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
 }
@@ -136,7 +146,7 @@ fn get_json(path_and_query: &str, key: &str) -> Result<serde_json::Value> {
     match agent()
         .get(&url)
         .set("apikey", key)
-        .set("Application-Name", "linex-mods")
+        .set("Application-Name", "lincast-mods")
         .set("Application-Version", env!("CARGO_PKG_VERSION"))
         .call()
     {
@@ -221,7 +231,7 @@ fn downloads_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("linex-mods/downloads")
+        .join("lincast-mods/downloads")
 }
 
 /// Downloads the link's file. `progress(done, total)`; total 0 = unknown.

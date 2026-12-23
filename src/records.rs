@@ -1,5 +1,5 @@
 //! Record of what each mod installed, to uninstall without leftovers.
-//! Kept in ~/.local/share/linex-mods/<appid>.json, outside the game folder.
+//! Kept in ~/.local/share/lincast-mods/<appid>.json, outside the game folder.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -38,7 +38,7 @@ pub struct Record {
     #[serde(default)]
     pub installed_at: u64,
     /// Files of this mod that a newer mod replaced → where this mod's copy is kept
-    /// (`.linex-replaced/<n>/...`, relative to the game folder).
+    /// (`.lincast-replaced/<n>/...`, relative to the game folder).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replaced: BTreeMap<String, String>,
     /// Install warning (e.g. mod made for another loader). Not saved.
@@ -76,7 +76,7 @@ pub fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".local/share"))
-        .join("linex-mods")
+        .join("lincast-mods")
 }
 
 fn path(appid: u32) -> PathBuf {

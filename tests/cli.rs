@@ -16,7 +16,7 @@ impl Drop for Home {
 
 impl Home {
     fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("linex-cli-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lincast-cli-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(p.join(".local/share/Steam/steamapps/common")).unwrap();
         Home(p)
@@ -59,7 +59,7 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> (bool, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_linex-mods"))
+        let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods"))
             .args(args)
             .env_clear()
             .env("HOME", &self.0)
@@ -73,12 +73,12 @@ impl Home {
 
     fn ok(&self, args: &[&str]) -> String {
         let (ok, text) = self.run(args);
-        assert!(ok, "linex-mods {args:?} failed:\n{text}");
+        assert!(ok, "lincast-mods {args:?} failed:\n{text}");
         text
     }
 
     fn records(&self, appid: u32) -> serde_json::Value {
-        let p = self.0.join(format!(".local/share/linex-mods/{appid}.json"));
+        let p = self.0.join(format!(".local/share/lincast-mods/{appid}.json"));
         serde_json::from_str(&fs::read_to_string(p).unwrap_or_else(|_| "{}".into())).unwrap()
     }
 
@@ -115,7 +115,7 @@ fn smapi_mod_lifecycle() {
 
     h.ok(&["disable", "413150", "CoolMod"]);
     assert!(!game.join("Mods/CoolMod").exists());
-    assert!(game.join(".linex-disabled/Mods/CoolMod/manifest.json").is_file());
+    assert!(game.join(".lincast-disabled/Mods/CoolMod/manifest.json").is_file());
     assert!(h.ok(&["mods", "413150"]).contains("off  Cool Mod"));
 
     // Reinstalling a disabled mod keeps it disabled.
@@ -239,8 +239,8 @@ fn remove_ignores_record_paths_outside_the_game() {
     fs::write(&outside, "keep").unwrap();
     let files = serde_json::json!(["Mods/Bad", "..", "../Stardew Valley", outside, ""]);
     let rec = serde_json::json!({"mods": [{"name": "Bad", "files": files, "archive": "bad.zip"}]});
-    fs::create_dir_all(h.0.join(".local/share/linex-mods")).unwrap();
-    fs::write(h.0.join(".local/share/linex-mods/413150.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lincast-mods/413150.json"), rec.to_string()).unwrap();
     h.ok(&["remove", "413150", "Bad"]);
     assert!(!game.join("Mods/Bad").exists());
     assert!(game.join("StardewValley.exe").is_file(), "the game folder went to the trash");
@@ -342,7 +342,7 @@ fn shared_file_asks_and_comes_back() {
 
     h.ok(&["remove", "peak", "A.dll"]);
     assert!(!shared.exists());
-    assert!(!game.join(".linex-replaced").exists(), "kept copies left behind");
+    assert!(!game.join(".lincast-replaced").exists(), "kept copies left behind");
 }
 
 #[test]
@@ -422,7 +422,7 @@ fn failed_install_leaves_no_trace() {
     assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "old");
     assert_eq!(read(game.join("BepInEx/config/zz")), "in the way");
     assert!(!game.join("BepInEx/plugins/N").exists());
-    assert!(!game.join(".linex-replaced").exists());
+    assert!(!game.join(".lincast-replaced").exists());
     assert!(record_names(&h.records(3527290)).is_empty());
 }
 
@@ -449,8 +449,8 @@ fn disabled_mod_stays_disabled_when_updated() {
     let v2 = h.zip("Fast.zip", &[("Fast.dll", "v2"), ("New.dll", "n")]);
     h.ok(&["install", "peak", v2.to_str().unwrap()]);
     assert!(!game.join("BepInEx/plugins/Fast").exists(), "part of a disabled mod was enabled");
-    assert_eq!(read(game.join(".linex-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
-    assert!(game.join(".linex-disabled/BepInEx/plugins/Fast/New.dll").is_file());
+    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
+    assert!(game.join(".lincast-disabled/BepInEx/plugins/Fast/New.dll").is_file());
 }
 
 #[test]
@@ -468,7 +468,7 @@ fn restore_removes_installed_mods_and_names_the_rest() {
     for f in ["A.dll", "B.dll", "Shared.dll"] {
         assert!(!game.join("BepInEx/plugins").join(f).exists(), "{f} left behind");
     }
-    assert!(!game.join(".linex-disabled").exists() && !game.join(".linex-replaced").exists());
+    assert!(!game.join(".lincast-disabled").exists() && !game.join(".lincast-replaced").exists());
     assert!(game.join("BepInEx/plugins/ByHand.dll").is_file(), "a mod installed by hand was removed");
     assert!(game.join("PEAK.exe").is_file());
     assert!(record_names(&h.records(3527290)).is_empty());
@@ -480,15 +480,15 @@ fn restore_puts_the_game_back() {
     let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll", "winhttp.dll", "BepInEx/core/b.dll", "BepInEx/LogOutput.log", "BepInEx/config/x.cfg"]);
     // As the loader install leaves it: its files, the folders it brought and the game's own dll.
     fs::write(game.join("winhttp.dll"), "loader").unwrap();
-    fs::create_dir_all(game.join(".linex-replaced/000001")).unwrap();
-    fs::write(game.join(".linex-replaced/000001/winhttp.dll"), "game").unwrap();
+    fs::create_dir_all(game.join(".lincast-replaced/000001")).unwrap();
+    fs::write(game.join(".lincast-replaced/000001/winhttp.dll"), "game").unwrap();
     let rec = serde_json::json!({
         "mods": [],
         "loader": {"name": "BepInEx_win_x64_5.zip", "files": ["winhttp.dll", "BepInEx/core/b.dll", "../PEAK/PEAK.exe"], "dirs": ["BepInEx", ".."]},
-        "originals": {"winhttp.dll": ".linex-replaced/000001/winhttp.dll"}, "kept": 1
+        "originals": {"winhttp.dll": ".lincast-replaced/000001/winhttp.dll"}, "kept": 1
     });
-    fs::create_dir_all(h.0.join(".local/share/linex-mods")).unwrap();
-    fs::write(h.0.join(".local/share/linex-mods/3527290.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
     let a = h.zip("ModA.zip", &[("A.dll", "BepInEx")]);
     h.ok(&["install", "peak", a.to_str().unwrap()]);
     let out = h.ok(&["restore", "peak"]);
@@ -505,7 +505,7 @@ fn r2modman_import_is_recorded_and_can_be_restored() {
     let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll"]);
     let schema = serde_json::json!({"games": {"peak": {"r2modman": [{"internalFolderName": "PEAK", "distributions": [{"platform": "steam", "identifier": "3527290"}]}]}}});
     // Fresh cache: the import doesn't go to the network.
-    let find_cache = h.0.join(".cache/linex-mods/thunderstore");
+    let find_cache = h.0.join(".cache/lincast-mods/thunderstore");
     fs::create_dir_all(&find_cache).unwrap();
     fs::write(find_cache.join("schema.json"), schema.to_string()).unwrap();
     let prof = h.0.join(".config/r2modmanPlus-local/PEAK/profiles/Default");
@@ -523,8 +523,8 @@ fn r2modman_import_is_recorded_and_can_be_restored() {
     let out = h.ok(&["r2modman", "import", "peak"]);
     assert!(out.contains("2 mods imported") && out.contains("BepInEx was installed too"), "{out}");
     assert!(game.join("BepInEx/plugins/Own-On/On.dll").is_file());
-    assert_eq!(read(game.join(".linex-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
-    assert!(!game.join(".linex-replaced").exists());
+    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
+    assert!(!game.join(".lincast-replaced").exists());
     h.ok(&["restore", "peak"]);
     let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
     left.sort();
@@ -548,4 +548,31 @@ fn renamed_archive_of_the_same_mod_is_an_update() {
     h.ok(&["install", "peak", other.to_str().unwrap()]);
     h.ok(&["remove", "peak", "O.dll"]);
     assert_eq!(read(game.join("BepInEx/config/mine.cfg")), "mine");
+}
+
+#[test]
+fn data_from_the_old_name_moves_over() {
+    let h = Home::new("migrate");
+    let game = peak(&h);
+    let file = |p: PathBuf, data: &str| {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    };
+    file(game.join(".linex-disabled/BepInEx/plugins/Off.dll"), "off");
+    file(game.join(".linex-replaced/000001/BepInEx/plugins/S.dll"), "from A");
+    file(game.join("BepInEx/plugins/S.dll"), "from B");
+    let rec = serde_json::json!({"mods": [
+        {"name": "A", "files": ["BepInEx/plugins/S.dll"], "archive": "", "replaced": {"BepInEx/plugins/S.dll": ".linex-replaced/000001/BepInEx/plugins/S.dll"}},
+        {"name": "B", "files": ["BepInEx/plugins/S.dll"], "archive": ""}], "kept": 1});
+    file(h.0.join(".local/share/linex-mods/3527290.json"), &rec.to_string());
+    file(h.0.join(".config/linex-mods/config.json"), r#"{"lang":"en"}"#);
+    assert!(h.ok(&["mods", "peak"]).contains("Off"));
+    assert!(h.0.join(".config/lincast-mods/config.json").is_file() && !h.0.join(".config/linex-mods").exists());
+    h.ok(&["remove", "peak", "S.dll"]);
+    assert_eq!(read(game.join("BepInEx/plugins/S.dll")), "from A");
+    // A second run changes nothing, and existing data is never overwritten.
+    file(h.0.join(".local/share/linex-mods/3527290.json"), "{}");
+    assert_eq!(record_names(&h.records(3527290)), ["A"]);
+    h.ok(&["games"]);
+    assert_eq!(record_names(&h.records(3527290)), ["A"]);
 }

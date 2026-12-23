@@ -1,4 +1,4 @@
-//! Log in ~/.local/state/linex-mods/linex-mods.log. The process the browser starts for
+//! Log in ~/.local/state/lincast-mods/lincast-mods.log. The process the browser starts for
 //! an nxm:// link has no window; without a file, a failed click leaves no trace.
 
 use std::fs::{self, OpenOptions};
@@ -10,7 +10,7 @@ fn path() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".local/state"))
-        .join("linex-mods/linex-mods.log")
+        .join("lincast-mods/lincast-mods.log")
 }
 
 pub fn line(msg: &str) {

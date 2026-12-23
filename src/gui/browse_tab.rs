@@ -139,7 +139,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         };
         let installed = mods::list(&game);
         let plugins = game.dir().join("BepInEx/plugins");
-        let off = game.dir().join(".linex-disabled/BepInEx/plugins");
+        let off = game.dir().join(".lincast-disabled/BepInEx/plugins");
         let (json, err) = match found {
             Ok(list) => {
                 let results = classify(list, &installed, |d| plugins.join(d).exists() || off.join(d).exists());

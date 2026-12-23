@@ -106,7 +106,7 @@ pub fn is_loader_pack(r: &PackageRef) -> bool {
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .user_agent(concat!("linex-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
 }
@@ -168,7 +168,7 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("linex-mods/thunderstore")
+        .join("lincast-mods/thunderstore")
 }
 
 /// Downloads the package zip (cached: a version never changes).

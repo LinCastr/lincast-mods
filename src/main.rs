@@ -14,6 +14,7 @@ mod launchers;
 mod loaders;
 mod log;
 mod meta;
+mod migrate;
 mod mods;
 mod nexus;
 mod r2modman;
@@ -27,27 +28,27 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const USAGE: &str = "usage:
-  linex-mods                      open the window
-  linex-mods games                list games with a mod loader
-  linex-mods mods <game>          list a game's mods
-  linex-mods install [--replace] <game> <file.zip|.7z|.rar>...
+  lincast-mods                      open the window
+  lincast-mods games                list games with a mod loader
+  lincast-mods mods <game>          list a game's mods
+  lincast-mods install [--replace] <game> <file.zip|.7z|.rar>...
                                   --replace: go ahead when it replaces another mod's files
                                   (they come back when this mod is removed)
-  linex-mods enable <game> <mod>
-  linex-mods disable <game> <mod>
-  linex-mods remove <game> <mod>  (sends it to the trash)
-  linex-mods restore <game>       send everything the app installed to the trash
-  linex-mods unity                list Unity games without a loader
-  linex-mods loader <game> melonloader|bepinex
-  linex-mods search <game> nexus|ts [words]
+  lincast-mods enable <game> <mod>
+  lincast-mods disable <game> <mod>
+  lincast-mods remove <game> <mod>  (sends it to the trash)
+  lincast-mods restore <game>       send everything the app installed to the trash
+  lincast-mods unity                list Unity games without a loader
+  lincast-mods loader <game> melonloader|bepinex
+  lincast-mods search <game> nexus|ts [words]
                                   search mods on the Nexus or Thunderstore
-  linex-mods deps <game>          list missing dependencies (SMAPI)
-  linex-mods r2modman             list r2modman profiles of installed games
-  linex-mods r2modman import <game> [profile]
+  lincast-mods deps <game>          list missing dependencies (SMAPI)
+  lincast-mods r2modman             list r2modman profiles of installed games
+  lincast-mods r2modman import <game> [profile]
                                   copy an r2modman profile (with BepInEx) into the game
-  linex-mods others               list Heroic and Lutris games (detection only for now)
-  linex-mods updates <game>       check the game's Nexus mods for new versions
-  linex-mods ts install <game> <package>
+  lincast-mods others               list Heroic and Lutris games (detection only for now)
+  lincast-mods updates <game>       check the game's Nexus mods for new versions
+  lincast-mods ts install <game> <package>
                                   install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
 
@@ -82,7 +83,7 @@ fn run(args: &[String]) -> Result<()> {
             require_steam()?;
             let list = games::moddable_games();
             if list.is_empty() {
-                println!("{}", tr!("No Steam game with a mod loader. `linex-mods unity` lists Unity games that can get one.", "Nenhum jogo da Steam com loader de mods. `linex-mods unity` lista os jogos Unity que podem receber um."));
+                println!("{}", tr!("No Steam game with a mod loader. `lincast-mods unity` lists Unity games that can get one.", "Nenhum jogo da Steam com loader de mods. `lincast-mods unity` lista os jogos Unity que podem receber um."));
             }
             for g in list {
                 let state = match g.installed_loader {
@@ -312,6 +313,7 @@ fn updates(g: &games::Game) -> Result<()> {
 }
 
 fn main() {
+    migrate::run();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let is_link = |a: &str| a.starts_with("nxm://") || a.starts_with("ror2mm://");
     if args.is_empty() || is_link(&args[0]) {

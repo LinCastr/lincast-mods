@@ -100,7 +100,7 @@ checks for it and gives you the exact launch option.
 No releases yet, so build it:
 
 ```sh
-git clone https://github.com/Valcones47/lincast-mods
+git clone https://github.com/LinCastr/lincast-mods
 cd lincast-mods
 cargo build --release
 ./target/release/lincast-mods

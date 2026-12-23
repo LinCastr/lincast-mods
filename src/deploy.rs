@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Disabled mods, out of the loader's sight.
-pub const DISABLED: &str = ".linex-disabled";
+pub const DISABLED: &str = ".lincast-disabled";
 /// Copies of files that a newer mod replaced: `<n>/<path in the game>`.
-pub const KEPT: &str = ".linex-replaced";
+pub const KEPT: &str = ".lincast-replaced";
 
 /// Is there anything at this path (a broken symlink counts)?
 pub fn exists(p: &Path) -> bool {
@@ -203,7 +203,7 @@ mod tests {
     use super::*;
 
     fn base(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("linex-deploy-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lincast-deploy-{name}-{}", std::process::id()));
         fs::create_dir_all(&p).unwrap();
         p
     }

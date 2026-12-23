@@ -1,4 +1,4 @@
-# linex-mods — notes for AI agents
+# lincast-mods — notes for AI agents
 
 Native Linux mod manager for Steam games (Vortex-like), Rust + Slint. Read this and
 `README.md` before the first edit.
@@ -38,7 +38,7 @@ Absolute rules:
   containers run as root: a test that trashed `/etc` there killed the session.
 - **Privacy:** never commit personal data, tokens, API keys, logs, or paths with a real
   home directory (`/home/<user>`). The repo is public.
-- **Never overwrite user state** (`~/.config/linex-mods/`, `~/.local/share/linex-mods/`,
+- **Never overwrite user state** (`~/.config/lincast-mods/`, `~/.local/share/lincast-mods/`,
   the user's game folders and mods) while testing: use a fake `HOME`.
 - Commands for the user to run: one per ```bash block, no leading `$`. The user's shell
   is fish, so bash-only syntax needs `bash -c '...'`.
@@ -59,7 +59,7 @@ Screens have been rejected before for looking "made by AI".
 ## Build and run
 
 ```sh
-cargo build --release          # the installed desktop entry points to target/release/linex-mods
+cargo build --release          # the installed desktop entry points to target/release/lincast-mods
 cargo run -- games             # CLI: games, mods, install, enable, disable, remove, unity, loader
 ```
 
@@ -78,7 +78,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/mods.rs` | Listing mods (SMAPI/Thunderstore manifests, DLLs), enable/disable, uninstall. |
 | `src/install.rs` | Archive extraction (zip native; 7z/bsdtar for others) and file placement per loader. |
 | `src/deploy.rs` | Every write to a game folder: undo log, letter case of existing folders. |
-| `src/records.rs` | `~/.local/share/linex-mods/<appid>.json`: which files each mod and the loader installed, and the copies kept in `.linex-replaced/`. |
+| `src/records.rs` | `~/.local/share/lincast-mods/<appid>.json`: which files each mod and the loader installed, and the copies kept in `.lincast-replaced/`. |
 | `src/nexus.rs` | Nexus API v1, `nxm://` links, API key in the keyring (file fallback, 0600). |
 | `src/thunderstore.rs` | Thunderstore API: package refs, dependency resolution, download, install (CLI `ts install`). |
 | `src/launchers.rs` | Heroic (Epic, GOG, Amazon, sideload) and Lutris game detection; CLI `others`. |
@@ -91,7 +91,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
 | `src/ipc.rs` | Single instance: a second launch with an `nxm://` URL hands it over a Unix socket. |
-| `src/i18n.rs` | `tr!("English", "Português")` for Rust strings; Slint uses `@tr()` + `lang/pt_BR/.../linex-mods.po`. |
+| `src/migrate.rs` | Moves data left by the old name (linex-mods). |
+| `src/i18n.rs` | `tr!("English", "Português")` for Rust strings; Slint uses `@tr()` + `lang/pt_BR/.../lincast-mods.po`. |
 | `src/theme.rs` | Default dark palette or colors from wallust/pywal `colors.json`. |
 | `tests/cli.rs` | End-to-end CLI tests against a fake Steam library in a temporary HOME. |
 | `docs/amethyst-research.md` | Research notes on Amethyst Mod Manager (how Nexus/loaders behave on Linux). |
@@ -117,7 +118,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 
 The GUI runs under XWayland, so `xdotool` can click and type in a hidden test window, and
 `grim -T <stableId>` captures just that window (popups included; `take_snapshot` misses
-them). Open the app with a fake HOME and `LINEX_APP_ID=linex-mods-test`, add a runtime rule
+them). Open the app with a fake HOME and `LINCAST_APP_ID=lincast-mods-test`, add a runtime rule
 sending that class to a special workspace (float, fixed size), then
 `xdotool mousemove --window $W X Y click 1`; for typing, `xdotool windowfocus $W` then
 `xdotool type` (the user's focus is not taken). Get `stableId` from `hyprctl clients -j`.
@@ -125,10 +126,10 @@ sending that class to a special workspace (float, fixed size), then
 ## Testing without clicking
 
 Env vars read by `gui.rs` for headless screenshots (needs a display):
-`LINEX_SNAPSHOT=out.png` (save window and quit), `LINEX_GAME=<appid>`,
-`LINEX_PAGE=1|2` (settings / add game), `LINEX_MESSAGE="a|b|c"`, `LINEX_PANEL=1`,
-`LINEX_PROPS=<mod id>`, `LINEX_DROP=<archive>` (as if dropped on the window),
-`LINEX_RESTORE=1`, `LINEX_ACCEPT=1` (answers the dialog), `LINEX_SORT_DESC=1`, `LINEX_SNAPSHOT_DELAY=<ms>`, `LINEX_APP_ID`.
+`LINCAST_SNAPSHOT=out.png` (save window and quit), `LINCAST_GAME=<appid>`,
+`LINCAST_PAGE=1|2` (settings / add game), `LINCAST_MESSAGE="a|b|c"`, `LINCAST_PANEL=1`,
+`LINCAST_PROPS=<mod id>`, `LINCAST_DROP=<archive>` (as if dropped on the window),
+`LINCAST_RESTORE=1`, `LINCAST_ACCEPT=1` (answers the dialog), `LINCAST_SORT_DESC=1`, `LINCAST_SNAPSHOT_DELAY=<ms>`, `LINCAST_APP_ID`.
 A fake Steam library (fake `HOME` with `.local/share/Steam/steamapps/...`) works for
 CLI tests. In a cloud session there is no display and no Steam: limit yourself to
 `cargo build`, `cargo test`, `cargo clippy` and CLI runs against a fake library.

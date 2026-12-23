@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use std::fs;
 use std::process::Command;
 
-const DESKTOP_ID: &str = "linex-mods.desktop";
+const DESKTOP_ID: &str = "lincast-mods.desktop";
 const SCHEMES: [&str; 2] = ["x-scheme-handler/nxm", "x-scheme-handler/ror2mm"];
 const MIME_LINE: &str = "MimeType=x-scheme-handler/nxm;x-scheme-handler/ror2mm;";
 
@@ -18,8 +18,8 @@ fn apps_dir() -> std::path::PathBuf {
 }
 
 /// Path of the program. If the binary was replaced while the app was open (rebuild,
-/// update), Linux returns ".../linex-mods (deleted)"; writing that into the entry made
-/// the system skip linex-mods and send the link to another program.
+/// update), Linux returns ".../lincast-mods (deleted)"; writing that into the entry made
+/// the system skip lincast-mods and send the link to another program.
 fn exe_path() -> Result<String> {
     let exe = std::env::current_exe().context(tr!("path of the program", "caminho do executável"))?;
     let exe = exe.to_string_lossy();
@@ -30,7 +30,7 @@ fn exe_path() -> Result<String> {
     Ok(exe)
 }
 
-/// Is linex-mods already the one opening both kinds of links? Also checks that the entry
+/// Is lincast-mods already the one opening both kinds of links? Also checks that the entry
 /// points to a program that exists: with a broken Exec, xdg-mime ignores the choice.
 pub fn is_nxm_handler() -> bool {
     let chosen = |scheme: &str| {
@@ -56,7 +56,7 @@ fn desktop_exec_ok() -> bool {
 const ICON_SVG: &str = include_str!("../assets/lincast-mods.svg");
 
 fn icon_path() -> std::path::PathBuf {
-    apps_dir().parent().unwrap().join("icons/hicolor/scalable/apps/linex-mods.svg")
+    apps_dir().parent().unwrap().join("icons/hicolor/scalable/apps/lincast-mods.svg")
 }
 
 /// On start: creates the applications-menu entry (with icon) if it doesn't exist yet.
@@ -76,7 +76,7 @@ pub fn refresh_desktop_file() {
     // and keep the Exec (rewriting it would hand the links to whichever copy is running).
     if let Ok(txt) = fs::read_to_string(&file) {
         let new = txt
-            .replace("Icon=applications-games", "Icon=linex-mods")
+            .replace("Icon=applications-games", "Icon=lincast-mods")
             .replace("MimeType=x-scheme-handler/nxm;\n", &format!("{MIME_LINE}\n"));
         if new != txt {
             let _ = fs::write(&file, new);
@@ -87,6 +87,23 @@ pub fn refresh_desktop_file() {
         && let Ok(exe) = exe_path() {
         let _ = write_desktop(&exe);
         let _ = Command::new("update-desktop-database").arg(apps_dir()).status();
+    }
+}
+
+/// Takes over from the entry of the app's old name, links included.
+pub fn replace_old_entry(old: &str) {
+    let file = apps_dir().join(format!("{old}.desktop"));
+    if !file.is_file() {
+        return;
+    }
+    let had_links = Command::new("xdg-mime")
+        .args(["query", "default", SCHEMES[0]])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == format!("{old}.desktop"));
+    let _ = fs::remove_file(&file);
+    let _ = fs::remove_file(icon_path().with_file_name(format!("{old}.svg")));
+    if had_links {
+        let _ = register_nxm_handler();
     }
 }
 
@@ -101,14 +118,14 @@ fn write_desktop(exe: &str) -> Result<()> {
         format!(
             "[Desktop Entry]\n\
              Type=Application\n\
-             Name=linex-mods\n\
+             Name=lincast-mods\n\
              Comment=Gerenciador de mods\n\
              Exec={exec} %u\n\
-             Icon=linex-mods\n\
+             Icon=lincast-mods\n\
              Terminal=false\n\
              Categories=Game;Utility;\n\
              {MIME_LINE}\n\
-             StartupWMClass=linex-mods\n"
+             StartupWMClass=lincast-mods\n"
         ),
     )?;
     Ok(())

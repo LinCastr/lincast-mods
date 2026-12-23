@@ -1,5 +1,5 @@
 [package]
-name = "linex-mods"
+name = "lincast-mods"
 version = "0.1.0"
 edition = "2024"
 description = "modding manager vibecoded that works like Vortex mod manager because i'm lazy to mod on linux"

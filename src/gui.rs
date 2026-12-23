@@ -591,7 +591,7 @@ fn set_progress(ui: &AppWindow, msg: impl Into<SharedString>) {
 /// website): at that moment the app is usually behind the browser.
 fn notify(summary: &str, body: &str, err: bool) {
     let mut n = notify_rust::Notification::new();
-    n.appname("linex-mods").summary(summary).body(body).icon("applications-games");
+    n.appname("lincast-mods").summary(summary).body(body).icon("applications-games");
     if err {
         n.urgency(notify_rust::Urgency::Critical);
     }
@@ -873,12 +873,12 @@ fn connected(name: &str, premium: bool) -> String {
     if premium { tr!("Signed in as {name} · premium account", "Conectado como {name} · conta premium") } else { tr!("Signed in as {name} · free account", "Conectado como {name} · conta gratuita") }
 }
 
-/// Test mode (development): LINEX_SNAPSHOT=file.png saves a screenshot of the window
-/// and quits. LINEX_GAME picks the game (part of the name), LINEX_PAGE=1 opens
-/// Settings, LINEX_MESSAGE shows a notice.
+/// Test mode (development): LINCAST_SNAPSHOT=file.png saves a screenshot of the window
+/// and quits. LINCAST_GAME picks the game (part of the name), LINCAST_PAGE=1 opens
+/// Settings, LINCAST_MESSAGE shows a notice.
 fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
-    let Ok(out) = std::env::var("LINEX_SNAPSHOT") else { return };
-    if let Ok(q) = std::env::var("LINEX_GAME") {
+    let Ok(out) = std::env::var("LINCAST_SNAPSHOT") else { return };
+    if let Ok(q) = std::env::var("LINCAST_GAME") {
         let q = q.to_lowercase();
         let pos = state.borrow().games.iter().position(|g| g.steam.name.to_lowercase().contains(&q));
         if let Some(i) = pos {
@@ -886,7 +886,7 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
             select(ui, &mut state.borrow_mut(), i);
         }
     }
-    match std::env::var("LINEX_PAGE").as_deref() {
+    match std::env::var("LINCAST_PAGE").as_deref() {
         Ok("1") => {
             ui.set_page(1);
             ui.invoke_show_settings();
@@ -897,30 +897,30 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         }
         _ => {}
     }
-    if let Ok(m) = std::env::var("LINEX_MESSAGE") {
+    if let Ok(m) = std::env::var("LINCAST_MESSAGE") {
         for (i, part) in m.split('|').enumerate() {
             set_msg(ui, part.to_string(), i == 1);
         }
     }
-    if let Ok(id) = std::env::var("LINEX_PROPS") {
+    if let Ok(id) = std::env::var("LINCAST_PROPS") {
         ui.invoke_show_properties(id.into());
     }
-    if std::env::var("LINEX_SORT_DESC").as_deref() == Ok("1") {
+    if std::env::var("LINCAST_SORT_DESC").as_deref() == Ok("1") {
         ui.set_sort_desc(true);
         ui.invoke_filter_changed(ui.get_filter());
     }
-    if std::env::var("LINEX_PANEL").as_deref() == Ok("1") {
+    if std::env::var("LINCAST_PANEL").as_deref() == Ok("1") {
         ui.set_panel_open(true);
         ui.invoke_open_panel();
     }
     // Real flows without a mouse: drop a file, ask to restore, and answer the dialog.
-    if let Ok(f) = std::env::var("LINEX_DROP") {
+    if let Ok(f) = std::env::var("LINCAST_DROP") {
         install_files(ui, &state.borrow(), vec![f.into()]);
     }
-    if std::env::var("LINEX_RESTORE").as_deref() == Ok("1") {
+    if std::env::var("LINCAST_RESTORE").as_deref() == Ok("1") {
         ui.invoke_restore_game();
     }
-    if std::env::var("LINEX_ACCEPT").as_deref() == Ok("1") {
+    if std::env::var("LINCAST_ACCEPT").as_deref() == Ok("1") {
         let weak = ui.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
             if let Some(ui) = weak.upgrade().filter(|ui| ui.get_confirm_open()) {
@@ -930,7 +930,7 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         });
     }
     let weak = ui.as_weak();
-    let delay = std::env::var("LINEX_SNAPSHOT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(1800);
+    let delay = std::env::var("LINCAST_SNAPSHOT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(1800);
     slint::Timer::single_shot(std::time::Duration::from_millis(delay), move || {
         let Some(ui) = weak.upgrade() else { return };
         match ui.window().take_snapshot() {
@@ -953,9 +953,9 @@ static WAYLAND_DISPLAY: std::sync::OnceLock<std::ffi::OsString> = std::sync::Onc
 
 /// Dragging files onto the window only works on X11: winit (Slint's windowing layer)
 /// doesn't implement drag and drop on Wayland yet. With XWayland available, the app
-/// opens through it (LINEX_WAYLAND=1 forces Wayland). Must run before any thread.
+/// opens through it (LINCAST_WAYLAND=1 forces Wayland). Must run before any thread.
 pub fn prefer_x11() {
-    if std::env::var_os("LINEX_WAYLAND").is_some() || std::env::var_os("DISPLAY").is_none() {
+    if std::env::var_os("LINCAST_WAYLAND").is_some() || std::env::var_os("DISPLAY").is_none() {
         return;
     }
     if let Some(w) = std::env::var_os("WAYLAND_DISPLAY") {
@@ -1096,7 +1096,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     desktop::refresh_desktop_file();
     let ui = AppWindow::new()?;
     // Only works after the platform exists (AppWindow::new creates it).
-    let app_id = std::env::var("LINEX_APP_ID").unwrap_or_else(|_| "linex-mods".into());
+    let app_id = std::env::var("LINCAST_APP_ID").unwrap_or_else(|_| "lincast-mods".into());
     let _ = slint::set_xdg_app_id(app_id);
     let state = Rc::new(RefCell::new(State {
         games: games::moddable_games(),
