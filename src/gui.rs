@@ -12,6 +12,7 @@ slint::include_modules!();
 
 mod browse_tab;
 mod downloads_page;
+mod files_prompt;
 mod fomod_prompt;
 mod import_list;
 mod labels_menu;
@@ -36,6 +37,8 @@ struct State {
     pending: Option<browse_tab::Pending>,
     /// What the open list of choices is for.
     pick: Option<versions_prompt::Pick>,
+    /// Mod whose files are open.
+    files_of: String,
     selection: selection::Selection,
     /// Missing dependencies of the open game's mods (mod id → them), and the mods seen
     /// at the last check (a new one with missing dependencies gets a prompt).
@@ -1211,6 +1214,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         browse_gen: 0,
         pending: None,
         pick: None,
+        files_of: String::new(),
         selection: Default::default(),
         deps: Default::default(),
         deps_seen: None,
@@ -1812,6 +1816,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     versions_prompt::connect(&ui, &state);
     selection::connect(&ui, &state);
     labels_menu::connect(&ui, &state);
+    files_prompt::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 
 // Interface colors. Rust swaps them all at once (default theme or wallust).
 export global Theme {
@@ -184,6 +184,7 @@ component Button inherits Rectangle {
 // Own search field (the stock LineEdit stood out: blue line, square corners).
 component SearchBox inherits Rectangle {
     in-out property <string> text;
+    in property <string> hint: @tr("Search mods");
     callback edited(string);
     height: 32px;
     border-radius: Theme.radius;
@@ -210,7 +211,7 @@ component SearchBox inherits Rectangle {
                 edited => { root.edited(self.text); }
             }
             if root.text == "": Text {
-                text: @tr("Search mods");
+                text: root.hint;
                 color: Theme.faint;
                 font-size: 13px;
                 vertical-alignment: center;
@@ -588,6 +589,14 @@ component ProfilePicker inherits Rectangle {
     }
 }
 
+export struct FileItem {
+    path: string,
+    note: string,
+    on: bool,
+    // Can't be turned on or off.
+    fixed: bool,
+}
+
 // Name of a group in the list of mods.
 component GroupRow inherits Rectangle {
     in property <ModItem> item;
@@ -694,6 +703,7 @@ component ModRow inherits Rectangle {
     callback picked(bool, bool);
     callback group();
     callback write-note();
+    callback files();
     property <length> menu-x;
     property <length> menu-y;
     // First click on "Remove" asks for confirmation; it goes away by itself after 3 s.
@@ -756,6 +766,10 @@ component ModRow inherits Rectangle {
                 MenuItem {
                     text: @tr("Note…");
                     clicked => { root.write-note(); }
+                }
+                MenuItem {
+                    text: @tr("Files…");
+                    clicked => { root.files(); }
                 }
                 if root.item.source != 0: MenuItem {
                     text: @tr("Versions…");
@@ -1973,6 +1987,14 @@ export component AppWindow inherits Window {
     callback lang-changed(int);
     callback open-mod-folder(string);
     callback show-properties(string);
+    in-out property <bool> files-open;
+    in property <string> files-title;
+    in property <string> files-note;
+    in property <[FileItem]> files;
+    in-out property <string> files-query;
+    callback show-files(string);
+    callback files-search();
+    callback toggle-file(string, bool);
     callback show-versions(string);
     callback versions-found(int, string, string);
     // A list to choose one line from.
@@ -2543,6 +2565,7 @@ export component AppWindow inherits Window {
                             picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
                             update => { root.update-mod(m.id); }
                             get-deps => { root.get-deps(m.id); }
+                            files => { root.show-files(m.id); }
                             group => { root.group-mod(m.id); }
                             write-note => { root.note-mod(m.id); }
                         }
@@ -2833,6 +2856,88 @@ export component AppWindow inherits Window {
                         text: root.fomod-last ? @tr("Install") : @tr("Next");
                         primary: true;
                         clicked => { root.fomod-next(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // The files of a mod.
+    if root.files-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.files-open = false; }
+        }
+        Rectangle {
+            width: min(760px, parent.width - 80px);
+            height: min(560px, parent.height - 60px);
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 20px;
+                    vertical-stretch: 0;
+                    Text {
+                        text: root.files-title;
+                        color: Theme.text;
+                        font-size: 17px;
+                        font-weight: 700;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    SearchBox {
+                        width: 220px;
+                        hint: @tr("Search files");
+                        text <=> root.files-query;
+                        edited => { root.files-search(); }
+                    }
+                }
+                Text {
+                    text: root.files-note;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-stretch: 0;
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for f in root.files: Rectangle {
+                        height: 32px;
+                        HorizontalLayout {
+                            padding-right: 14px;
+                            spacing: 14px;
+                            Text {
+                                text: f.path;
+                                color: f.on ? Theme.text : Theme.faint;
+                                font-size: 12px;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: f.note;
+                                color: Theme.faint;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                            }
+                            if !f.fixed: Rectangle {
+                                width: 32px;
+                                Toggle {
+                                    y: (parent.height - self.height) / 2;
+                                    on: f.on;
+                                    toggled(v) => { root.toggle-file(f.path, v); }
+                                }
+                            }
+                        }
                     }
                 }
             }

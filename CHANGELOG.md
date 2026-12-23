@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- "Files…" in a mod's menu shows its files, whose copy is in use, and turns single files off.
 - Groups that fold, and notes, in the list of mods (right click).
 
 ## 0.2.2

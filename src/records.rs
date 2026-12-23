@@ -41,6 +41,9 @@ pub struct Record {
     /// (`.lincast-replaced/<n>/...`, relative to the game folder).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replaced: BTreeMap<String, String>,
+    /// Files the user turned off → where they are kept.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hidden: BTreeMap<String, String>,
     /// Disabled, in a game without a loader: the folder that holds its files meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off: Option<String>,
@@ -144,7 +147,7 @@ impl Records {
     /// containing it).
     pub fn owner(&self, rel: &str) -> Option<usize> {
         self.mods.iter().position(|r| {
-            r.off.is_none() && !r.replaced.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
+            r.off.is_none() && !r.replaced.contains_key(rel) && !r.hidden.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
         })
     }
 
@@ -173,6 +176,7 @@ impl Records {
             for (f, kept) in old.replaced {
                 rec.replaced.entry(f).or_insert(kept);
             }
+            rec.hidden.extend(old.hidden);
             rec.uid = old.uid;
             rec.nexus = rec.nexus.or(old.nexus);
             rec.thunderstore = rec.thunderstore.or(old.thunderstore);
@@ -184,7 +188,7 @@ impl Records {
             let covered = std::mem::take(&mut r.files);
             r.files = covered
                 .into_iter()
-                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || !rec.files.contains(f) || rec.replaced.contains_key(f))
+                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || r.hidden.contains_key(f) || !rec.files.contains(f) || rec.replaced.contains_key(f) || rec.hidden.contains_key(f))
                 .collect();
         }
         self.mods.retain(|r| !r.files.is_empty());
@@ -230,7 +234,7 @@ mod tests {
     use super::*;
 
     fn rec(name: &str, files: &[&str]) -> Record {
-        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), off: None, uid: 0, warning: None }
+        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), hidden: Default::default(), off: None, uid: 0, warning: None }
     }
 
     #[test]

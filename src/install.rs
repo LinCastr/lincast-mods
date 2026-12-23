@@ -225,7 +225,7 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
             .iter()
             .filter(|(src, rel)| !records::is_shared_dir(&text(rel)) && !same_content(src, &at(&root_of(&recs, rel), rel)))
             // Already covered by another mod: only our kept copy is updated.
-            .filter(|(_, rel)| !me.is_some_and(|i| recs.mods[i].replaced.contains_key(&text(rel))))
+            .filter(|(_, rel)| !me.is_some_and(|i| recs.mods[i].replaced.contains_key(&text(rel)) || recs.mods[i].hidden.contains_key(&text(rel))))
             .filter_map(|(_, rel)| {
                 let i = recs.owner(&text(rel)).filter(|i| Some(*i) != me)?;
                 exists(&at(&root_of(&recs, rel), rel)).then(|| (text(rel), recs.mods[i].name.clone()))
@@ -245,6 +245,15 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
         let dst = at(rel, rel);
         let old = if exists(&dst) { Some(tx.set_aside(&dst)?) } else { None };
         tx.copy_tree(src, &dst)?;
+        // Files that the user turned off stay off.
+        let unit = text(rel);
+        let hidden = me.map(|i| recs.mods[i].hidden.clone()).unwrap_or_default();
+        for (f, kept) in hidden.iter().filter(|(f, k)| records::is_inside(f, &unit) && records::is_safe(f) && records::is_safe(k)) {
+            let new = dst.join(&f[unit.len() + 1..]);
+            if exists(&new) {
+                tx.move_to(&new, &dir.join(kept))?;
+            }
+        }
         let Some(old) = old else { continue };
         // The user's settings stay.
         let mut files = Vec::new();
@@ -253,7 +262,6 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
             tx.copy(f, &dst.join(f.strip_prefix(&old)?))?;
         }
         // So do files that another mod replaced in here: the new version of those is kept.
-        let unit = text(rel);
         let covered = me.map(|i| recs.mods[i].replaced.clone()).unwrap_or_default();
         for (f, kept) in covered.iter().filter(|(f, k)| records::is_inside(f, &unit) && records::is_safe(f) && records::is_safe(k)) {
             let inner = &f[unit.len() + 1..];
@@ -268,7 +276,8 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
     for (src, rel) in &plan.files {
         let name = text(rel);
         // Another mod replaced this file of ours: ours is updated where it is kept.
-        if let Some(kept) = me.and_then(|i| recs.mods[i].replaced.get(&name)).filter(|k| records::is_safe(k)) {
+        // So is one that the user turned off.
+        if let Some(kept) = me.and_then(|i| recs.mods[i].replaced.get(&name).or(recs.mods[i].hidden.get(&name))).filter(|k| records::is_safe(k)) {
             tx.copy(src, &dir.join(kept))?;
             continue;
         }
@@ -306,11 +315,11 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
         let stale = |f: &str| !is_config(Path::new(f)) && !Path::new(f).extension().is_some_and(is_setting);
         for f in recs.mods[i].files.clone() {
             let shared = records::is_shared_dir(&f) || recs.mods.iter().enumerate().any(|(j, r)| j != i && r.files.iter().any(|x| *x == f && !r.replaced.contains_key(x) || records::is_inside(x, &f)));
-            if rec.files.contains(&f) || !records::is_safe(&f) || shared && !recs.mods[i].replaced.contains_key(&f) || !stale(&f) {
+            if rec.files.contains(&f) || !records::is_safe(&f) || shared && !recs.mods[i].replaced.contains_key(&f) && !recs.mods[i].hidden.contains_key(&f) || !stale(&f) {
                 continue;
             }
             recs.mods[i].files.retain(|x| *x != f);
-            if let Some(kept) = recs.mods[i].replaced.remove(&f) {
+            if let Some(kept) = recs.mods[i].replaced.remove(&f).or(recs.mods[i].hidden.remove(&f)) {
                 if records::is_safe(&kept) && exists(&dir.join(&kept)) {
                     tx.set_aside(&dir.join(kept))?;
                 }
@@ -731,6 +740,7 @@ fn install_from(
         thunderstore,
         installed_at: records::now(),
         replaced: Default::default(),
+        hidden: Default::default(),
         off: None,
         uid: 0,
         warning,
@@ -816,6 +826,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
         thunderstore: source,
         installed_at: records::now(),
         replaced: Default::default(),
+        hidden: Default::default(),
         off: None,
         uid: 0,
         warning,

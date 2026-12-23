@@ -12,6 +12,7 @@ mod desktop;
 mod diagnose;
 mod downloads;
 mod fetch;
+mod files;
 mod fomod;
 mod games;
 mod generated;
@@ -61,6 +62,9 @@ Mods
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
   prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  files <game> <mod>              list a mod's files
+  files <game> <mod> on|off <file>
+                                  turn a single file on or off
   versions <game> <mod> [version] list a mod's versions, or change to one of them
   profiles <game>                 list the profiles; * is the one in use
   profiles <game> new [--empty] <name>
@@ -209,6 +213,20 @@ fn run(args: &[String]) -> Result<()> {
             println!("{} was moved to the trash", mods::uninstall(&g, id)?);
             if !others.is_empty() {
                 println!("{}", tr!("It also left these profiles: {}", "Ele também saiu destes perfis: {}", others.join(", ")));
+            }
+        }
+        ("files", [q, id]) => {
+            for (f, used) in files::list(&game(q)?, id)?.list {
+                match used {
+                    files::Use::Here => println!("on   {f}"),
+                    files::Use::Off => println!("off  {f}"),
+                    files::Use::Covered(by) => println!("{}", tr!("--   {f}  (the copy of {by} is in use)", "--   {f}  (a cópia de {by} está em uso)")),
+                }
+            }
+        }
+        ("files", [q, id, on @ ("on" | "off"), rel]) => {
+            if let Some(w) = files::set(&game(q)?, id, rel, *on == "on")? {
+                println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
             }
         }
         ("versions", [q, id]) => {

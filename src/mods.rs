@@ -458,6 +458,10 @@ pub fn switch(dir: &Path, recs: &mut Records, tx: &mut Deploy, i: usize, on: boo
     recs.kept += 1;
     let off = format!("{DISABLED}/{:06}", recs.kept);
     for f in &files {
+        // Turned off by itself: what is there now is another mod's.
+        if recs.mods[i].hidden.contains_key(f) {
+            continue;
+        }
         let to = dir.join(&off).join(f);
         if let Some(kept) = recs.mods[i].replaced.remove(f) {
             // Another mod's copy is in use; ours is the kept one.
@@ -613,7 +617,7 @@ fn remove_record(game: &Game, recs: &mut Records, i: usize) -> Result<String> {
     let mut rec = recs.mods.remove(i);
     while let Some(f) = rec.files.first().cloned() {
         let shared = recs.mods.iter().any(|r| r.files.contains(&f) && !r.replaced.contains_key(&f));
-        let result = if !is_safe(&f) || (shared && !rec.replaced.contains_key(&f)) {
+        let result = if !is_safe(&f) || rec.hidden.contains_key(&f) || (shared && !rec.replaced.contains_key(&f)) {
             Ok(())
         } else if let Some(kept) = rec.replaced.get(&f) {
             // Another mod's copy is in use; ours is the kept one.
@@ -640,6 +644,10 @@ fn remove_record(game: &Game, recs: &mut Records, i: usize) -> Result<String> {
             }
         }
     }
+    for kept in rec.hidden.values().filter(|k| is_safe(k) && exists(&dir.join(k))) {
+        trash(&dir.join(kept))?;
+        prune(dir, &dir.join(kept));
+    }
     Ok(rec.name)
 }
 
@@ -652,6 +660,12 @@ fn remove_files(dir: &Path, recs: &mut Records, i: usize) -> Result<String> {
         switch(dir, recs, &mut tx, i, false)?;
         tx.commit();
         prune_all(dir, &before);
+    }
+    if let Some(off) = recs.mods[i].off.clone().filter(|o| is_safe(o)) {
+        for (f, kept) in std::mem::take(&mut recs.mods[i].hidden).iter().filter(|(f, k)| is_safe(f) && is_safe(k) && exists(&dir.join(k))) {
+            move_file(&dir.join(kept), &dir.join(&off).join(f))?;
+            prune(dir, &dir.join(kept));
+        }
     }
     if let Some(off) = recs.mods[i].off.clone().filter(|o| is_safe(o) && exists(&dir.join(o))) {
         let named = dir.join(DISABLED).join(id_of(&before));

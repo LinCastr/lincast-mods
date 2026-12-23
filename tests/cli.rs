@@ -1178,3 +1178,53 @@ fn lists_the_versions_of_a_package() {
     let lines: Vec<&str> = out.lines().map(str::trim).collect();
     assert_eq!(lines, ["1.2.0", "* 1.1.0"], "{out}");
 }
+
+/// One file off: the one it had replaced comes back, and it stays off through an update,
+/// a pause of the mod and the file being asked for again.
+#[test]
+fn single_files_can_be_turned_off() {
+    let h = Home::new("files");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    fs::create_dir_all(g.join("Data/textures")).unwrap();
+    fs::write(g.join("Data/textures/x.dds"), "game").unwrap();
+    let read = |p: &str| fs::read_to_string(g.join("Data").join(p)).unwrap_or_default();
+    let a = h.zip("A.zip", &[("textures/x.dds", "A"), ("textures/a.dds", "A")]);
+    let b = h.zip("B.zip", &[("textures/x.dds", "B"), ("textures/b.dds", "B")]);
+    h.ok(&["install", "489830", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "489830", b.to_str().unwrap()]);
+    let x = "Data/textures/x.dds";
+    h.ok(&["files", "489830", "B", "off", x]);
+    assert_eq!(read("textures/x.dds"), "A");
+    assert!(h.ok(&["files", "489830", "B"]).contains(&format!("off  {x}")));
+    let b2 = h.zip("B.zip", &[("textures/x.dds", "B2"), ("textures/b.dds", "B2")]);
+    h.ok(&["install", "489830", b2.to_str().unwrap()]);
+    assert_eq!((read("textures/x.dds"), read("textures/b.dds")), ("A".into(), "B2".into()));
+    for cmd in ["disable", "enable"] {
+        h.ok(&[cmd, "489830", "B"]);
+        assert_eq!(read("textures/x.dds"), "A");
+    }
+    h.ok(&["files", "489830", "A", "off", x]);
+    assert_eq!(read("textures/x.dds"), "game");
+    h.ok(&["files", "489830", "B", "on", x]);
+    assert_eq!(read("textures/x.dds"), "B2");
+    h.ok(&["files", "489830", "A", "on", x]);
+    assert_eq!(read("textures/x.dds"), "A");
+    h.ok(&["files", "489830", "A", "off", x]);
+    assert!(!h.run(&["files", "489830", "A", "off", "../x"]).0);
+    h.ok(&["restore", "489830"]);
+    assert_eq!(read("textures/x.dds"), "game");
+    assert!(!g.join(".lincast-replaced").exists() && !g.join(".lincast-disabled").exists() && !g.join("Data/textures/a.dds").exists());
+
+    // A mod that is a folder: the file inside stays off when a new version replaces the folder.
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let z = |v: &str| h.zip("Cool.zip", &[("Cool/manifest.json", &format!(r#"{{"Name":"Cool","Version":"{v}"}}"#)), ("Cool/extra.dll", v)]);
+    h.ok(&["install", "413150", z("1").to_str().unwrap()]);
+    h.ok(&["files", "413150", "Cool", "off", "Mods/Cool/extra.dll"]);
+    h.ok(&["install", "413150", z("2").to_str().unwrap()]);
+    assert!(!g.join("Mods/Cool/extra.dll").exists());
+    h.ok(&["files", "413150", "Cool", "on", "Mods/Cool/extra.dll"]);
+    assert_eq!(fs::read_to_string(g.join("Mods/Cool/extra.dll")).unwrap(), "2");
+    h.ok(&["files", "413150", "Cool", "off", "Mods/Cool/extra.dll"]);
+    h.ok(&["remove", "413150", "Cool"]);
+    assert!(!g.join(".lincast-replaced").exists());
+}

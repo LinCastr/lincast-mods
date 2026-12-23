@@ -419,3 +419,9 @@ msgstr "Grupo…"
 
 msgid "Note…"
 msgstr "Nota…"
+
+msgid "Files…"
+msgstr "Arquivos…"
+
+msgid "Search files"
+msgstr "Buscar arquivos"
