@@ -1255,6 +1255,10 @@ export component AppWindow inherits Window {
     callback browse-results(int, string, string);
     callback browse-icons(int);
     callback confirm-accept();
+    // Files of other mods an install would replace, and the waiting installs (JSON).
+    callback replace-prompt(int, string, string);
+    callback restore-game();
+    callback restore-finished(string, bool);
 
     HorizontalLayout {
         // Barra lateral: jogos.
@@ -1471,6 +1475,11 @@ export component AppWindow inherits Window {
                     }
                 }
                 Rectangle { }
+                if root.game-tab == 0: LinkText {
+                    text: @tr("Restore to vanilla");
+                    vertical-alignment: center;
+                    clicked => { root.restore-game(); }
+                }
             }
 
             if root.game-tab == 0: VerticalLayout {

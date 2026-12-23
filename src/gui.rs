@@ -11,6 +11,7 @@ use std::rc::Rc;
 slint::include_modules!();
 
 mod browse_tab;
+mod replace_prompt;
 
 struct State {
     games: Vec<Game>,
@@ -657,22 +658,21 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
             Err(e) => return finish(&weak, tr!("Download failed: {e:#}", "Download falhou: {e:#}"), true),
         };
         let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Installing…", "Instalando…")));
-        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source)) {
+        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), false) {
             Ok(rec) => {
                 let _ = std::fs::remove_file(&dl.path);
                 // Other games: the Nexus lists the mod's requirements. SMAPI mods are
                 // checked from their manifests when the mods folder changes.
-                if game.loader != games::Loader::Smapi
-                    && let Ok(missing) = crate::deps::nexus_missing(&game, link.mod_id)
-                    && !missing.is_empty()
-                {
-                    let (name, json) = (rec.name.clone(), serde_json::to_string(&missing).unwrap_or_default());
-                    let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_deps_prompt(appid, name.into(), json.into()));
-                }
+                ask_nexus_deps(&weak, &game, &rec.name, link.mod_id);
                 match rec.warning.or_else(|| twin_warning(&game, &rec.name, mods::Source::Nexus)) {
                     Some(w) => finish(&weak, tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                     None => finish(&weak, tr!("Installed: {}", "Instalado: {}", rec.name), false),
                 }
+            }
+            Err(e) if e.is::<install::Conflict>() => {
+                let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name.clone()), nexus: Some(dl.source) };
+                notify(&dl.mod_name, &tr!("It replaces files of other mods: choose in the window.", "Ele substitui arquivos de outros mods: escolha na janela."), false);
+                replace_prompt::ask(&weak, &game, e.downcast().map(|c| (job, c)).into_iter().collect());
             }
             Err(e) => finish(
                 &weak,
@@ -681,6 +681,19 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
             ),
         }
     });
+}
+
+/// Offers the download pages of what the mod's Nexus page says it needs. SMAPI mods are
+/// checked from their manifests instead.
+fn ask_nexus_deps(weak: &slint::Weak<AppWindow>, game: &Game, mod_name: &str, mod_id: u64) {
+    if game.loader != games::Loader::Smapi
+        && let Ok(missing) = crate::deps::nexus_missing(game, mod_id)
+        && !missing.is_empty()
+    {
+        let (appid, name) = (game.steam.appid as i32, mod_name.to_string());
+        let json = serde_json::to_string(&missing).unwrap_or_default();
+        let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_deps_prompt(appid, name.into(), json.into()));
+    }
 }
 
 /// ror2mm:// link from Thunderstore's "Install with Mod Manager" button. The link doesn't
@@ -697,13 +710,13 @@ fn handle_thunderstore(ui: &AppWindow, state: &State, url: &str) {
         games.swap(0, i);
     }
     set_progress(ui, tr!("Looking up {} on Thunderstore…", "Procurando {} na Thunderstore…", r.full_name()));
-    install_package(ui, r, None, games);
+    install_package(ui, r, None, games, false);
 }
 
 /// Installs a Thunderstore package with its dependencies off the UI thread: in `known`,
 /// or in whichever of `games` the package is for. A link from the website (no `known`)
 /// also gets a system notification, since the window may be behind the browser.
-fn install_package(ui: &AppWindow, r: crate::thunderstore::PackageRef, known: Option<Game>, games: Vec<Game>) {
+fn install_package(ui: &AppWindow, r: crate::thunderstore::PackageRef, known: Option<Game>, games: Vec<Game>, replace: bool) {
     let weak = ui.as_weak();
     let from_link = known.is_none();
     std::thread::spawn(move || {
@@ -720,7 +733,7 @@ fn install_package(ui: &AppWindow, r: crate::thunderstore::PackageRef, known: Op
         let game = &game;
         let appid = game.steam.appid as i32;
         let w2 = weak.clone();
-        let res = crate::thunderstore::install(game, &r, |step| {
+        let res = crate::thunderstore::install(game, &r, replace, |step| {
             let txt = tr!("Installing {step}…", "Instalando {step}…");
             let _ = w2.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
         });
@@ -742,7 +755,10 @@ fn install_package(ui: &AppWindow, r: crate::thunderstore::PackageRef, known: Op
                 }
                 None => finish(&weak, appid, tr!("Nothing to install: only loader packs.", "Nada para instalar: só pacotes do loader."), false),
             },
-            Err(e) => finish(&weak, appid, tr!("{}: {e:#}", "{}: {e:#}", r.full_name()), true),
+            Err(e) => match e.downcast::<install::Conflict>() {
+                Ok(c) => replace_prompt::ask(&weak, game, vec![(replace_prompt::Job::Package(r.versioned()), c)]),
+                Err(e) => finish(&weak, appid, tr!("{}: {e:#}", "{}: {e:#}", r.full_name()), true),
+            },
         }
     });
 }
@@ -796,7 +812,7 @@ fn update_packages(ui: &AppWindow, game: Game, refs: Vec<crate::thunderstore::Pa
         let (mut done, mut failed) = (0, Vec::new());
         for r in &refs {
             let w2 = weak.clone();
-            let res = crate::thunderstore::install(&game, r, |step| {
+            let res = crate::thunderstore::install(&game, r, false, |step| {
                 let txt = tr!("Updating {step}…", "Atualizando {step}…");
                 let _ = w2.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
             });
@@ -897,6 +913,22 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         ui.set_panel_open(true);
         ui.invoke_open_panel();
     }
+    // Real flows without a mouse: drop a file, ask to restore, and answer the dialog.
+    if let Ok(f) = std::env::var("LINEX_DROP") {
+        install_files(ui, &state.borrow(), vec![f.into()]);
+    }
+    if std::env::var("LINEX_RESTORE").as_deref() == Ok("1") {
+        ui.invoke_restore_game();
+    }
+    if std::env::var("LINEX_ACCEPT").as_deref() == Ok("1") {
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
+            if let Some(ui) = weak.upgrade().filter(|ui| ui.get_confirm_open()) {
+                ui.set_confirm_open(false);
+                ui.invoke_confirm_accept();
+            }
+        });
+    }
     let weak = ui.as_weak();
     let delay = std::env::var("LINEX_SNAPSHOT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(1800);
     slint::Timer::single_shot(std::time::Duration::from_millis(delay), move || {
@@ -974,17 +1006,24 @@ fn install_files(ui: &AppWindow, state: &State, files: Vec<PathBuf>) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let _lock = INSTALL_LOCK.lock();
-        let mut results = Vec::new();
+        let (mut results, mut conflicts) = (Vec::new(), Vec::new());
         for f in &ok {
             let name = install::clean_stem(f);
-            results.push(match install::install_archive(&game, f, None, None) {
+            results.push(match install::install_archive(&game, f, None, None, false) {
                 Ok(rec) => match rec.warning {
                     Some(w) => (tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                     None => (tr!("Installed: {}", "Instalado: {}", rec.name), false),
                 },
-                Err(e) => (format!("{name}: {e:#}"), true),
+                Err(e) => match e.downcast::<install::Conflict>() {
+                    Ok(c) => {
+                        conflicts.push((replace_prompt::Job::Archive { path: f.clone(), name: None, nexus: None }, c));
+                        continue;
+                    }
+                    Err(e) => (format!("{name}: {e:#}"), true),
+                },
             });
         }
+        replace_prompt::ask(&weak, &game, conflicts);
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_progress(SharedString::new());
             for (m, e) in results {
@@ -1017,14 +1056,14 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         }
         _ => return,
     };
-    let dir = state
+    let game = state
         .games
         .iter()
         .find(|g| g.steam.appid as i32 == appid)
-        .map(|g| g.steam.dir.clone())
-        .or_else(|| steam::installed_games().into_iter().find(|g| g.appid as i32 == appid).map(|g| g.dir));
-    let Some(dir) = dir else { return };
-    let Some(il2cpp) = loaders::unity_kind(&dir) else {
+        .map(|g| g.steam.clone())
+        .or_else(|| steam::installed_games().into_iter().find(|g| g.appid as i32 == appid));
+    let Some(game) = game else { return };
+    let Some(il2cpp) = loaders::unity_kind(&game.dir) else {
         return set_msg(ui, tr!("This doesn't look like a Windows Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity de Windows: o loader não serve para ele."), true);
     };
     ui.set_installing(appid);
@@ -1034,7 +1073,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         let mut last = u64::MAX;
         let w2 = weak.clone();
         let label = loader.label();
-        let r = loaders::install(&dir, loader, il2cpp, |done, total| {
+        let r = loaders::install(&game, loader, il2cpp, |done, total| {
             let step = (done * 100).checked_div(total).unwrap_or(done / (1024 * 1024));
             if step != last {
                 last = step;
@@ -1044,7 +1083,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         });
         let (msg, err) = match r {
             Ok(file) => {
-                log::line(&format!("loader installed: {file} in {}", dir.display()));
+                log::line(&format!("loader installed: {file} in {}", game.dir.display()));
                 (tr!("{label} installed. Start the game once so it can finish setting itself up.", "{label} instalado. Abra o jogo uma vez para ele terminar de se configurar."), false)
             }
             Err(e) => (tr!("Couldn't install {label}: {e:#}", "Não deu para instalar o {label}: {e:#}"), true),
@@ -1324,18 +1363,22 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                     .add_filter(tr!("Mod archives", "Arquivos de mod"), &["zip", "7z", "rar"])
                     .pick_files()
                     .unwrap_or_default();
-                let mut ok = Vec::new();
+                let (mut ok, mut conflicts) = (Vec::new(), Vec::new());
                 let mut errors = Vec::new();
                 for f in &files {
                     let name = install::clean_stem(f);
-                    match install::install_archive(&game, f, None, None) {
+                    match install::install_archive(&game, f, None, None, false) {
                         Ok(rec) => match rec.warning {
                             Some(w) => errors.push(tr!("{name} installed, but {w}", "{name} instalado, mas {w}")),
                             None => ok.push(name),
                         },
-                        Err(e) => errors.push(format!("{name}: {e:#}")),
+                        Err(e) => match e.downcast::<install::Conflict>() {
+                            Ok(c) => conflicts.push((replace_prompt::Job::Archive { path: f.clone(), name: None, nexus: None }, c)),
+                            Err(e) => errors.push(format!("{name}: {e:#}")),
+                        },
                     }
                 }
+                replace_prompt::ask(&weak, &game, conflicts);
                 let (msg, is_err) = if !errors.is_empty() {
                     (tr!("Failed — {}", "Falhou — {}", errors.join(" | ")), true)
                 } else if ok.len() == 1 {
@@ -1496,6 +1539,30 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         ui.on_confirm_accept(move || {
             if let Some(ui) = weak.upgrade() {
                 browse_tab::confirm_accept(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_replace_prompt(move |appid, files, jobs| {
+            if let Some(ui) = weak.upgrade() {
+                replace_prompt::on_prompt(&ui, &mut state.borrow_mut(), appid, &files, &jobs);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_restore_game(move || {
+            if let Some(ui) = weak.upgrade() {
+                replace_prompt::ask_restore(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_restore_finished(move |msg, err| {
+            if let Some(ui) = weak.upgrade() {
+                replace_prompt::on_restored(&ui, &mut state.borrow_mut(), &msg, err);
             }
         });
     }

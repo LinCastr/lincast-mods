@@ -301,3 +301,251 @@ fn thunderstore_package_uses_the_r2modman_layout() {
         assert!(!game.join(format!("BepInEx/{sub}/Owner-Cool_Mod")).exists(), "{sub} left behind");
     }
 }
+
+/// A BepInEx game with the loader folders in place.
+fn peak(h: &Home) -> PathBuf {
+    h.game(3527290, "PEAK", &["BepInEx/core/", "BepInEx/plugins/", "BepInEx/config/", "PEAK.exe", "UnityPlayer.dll"])
+}
+
+fn read(p: PathBuf) -> String {
+    fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+#[test]
+fn shared_file_asks_and_comes_back() {
+    let h = Home::new("shared");
+    let game = peak(&h);
+    let shared = game.join("BepInEx/plugins/Shared.dll");
+    let a = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/plugins/Shared.dll", "from A")]);
+    let b = h.zip("ModB.zip", &[("BepInEx/plugins/B.dll", "b"), ("BepInEx/plugins/Shared.dll", "from B")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+
+    // Without --replace nothing is written, and the message names the file and its owner.
+    let (ok, text) = h.run(&["install", "peak", b.to_str().unwrap()]);
+    assert!(!ok && text.contains("Shared.dll") && text.contains("ModA") && text.contains("--replace"), "{text}");
+    assert!(!game.join("BepInEx/plugins/B.dll").exists());
+    assert_eq!(read(shared.clone()), "from A");
+
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    assert_eq!(read(shared.clone()), "from B");
+    assert_eq!(record_names(&h.records(3527290)), ["ModA", "ModB"]);
+
+    // Updating A while B covers the file: B's copy stays in use, A's new one is kept.
+    let a2 = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a2"), ("BepInEx/plugins/Shared.dll", "from A2")]);
+    h.ok(&["install", "peak", a2.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "a2");
+    assert_eq!(read(shared.clone()), "from B");
+
+    h.ok(&["remove", "peak", "B.dll"]);
+    assert_eq!(read(shared.clone()), "from A2");
+    assert!(game.join("BepInEx/plugins/A.dll").is_file());
+
+    h.ok(&["remove", "peak", "A.dll"]);
+    assert!(!shared.exists());
+    assert!(!game.join(".linex-replaced").exists(), "kept copies left behind");
+}
+
+#[test]
+fn removing_the_older_mod_leaves_the_newer_copy() {
+    let h = Home::new("older");
+    let game = peak(&h);
+    let a = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/plugins/Shared.dll", "from A")]);
+    let b = h.zip("ModB.zip", &[("BepInEx/plugins/B.dll", "b"), ("BepInEx/plugins/Shared.dll", "from B")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "A.dll"]);
+    assert_eq!(read(game.join("BepInEx/plugins/Shared.dll")), "from B");
+    h.ok(&["remove", "peak", "B.dll"]);
+    assert!(!game.join("BepInEx/plugins/Shared.dll").exists());
+}
+
+#[test]
+fn a_file_replaced_inside_another_mods_folder() {
+    let h = Home::new("inside");
+    let game = peak(&h);
+    let a = h.zip("Pack.zip", &[("Pack.dll", "BepInEx"), ("skin.png", "original")]);
+    let b = h.zip("Skin.zip", &[("BepInEx/plugins/Pack/skin.png", "new skin"), ("BepInEx/plugins/Skin.dll", "s")]);
+    let skin = game.join("BepInEx/plugins/Pack/skin.png");
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    assert_eq!(read(skin.clone()), "new skin");
+    h.ok(&["remove", "peak", "Skin.dll"]);
+    assert_eq!(read(skin.clone()), "original");
+    // The other way round: removing the pack leaves the skin mod's file alone.
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "Pack"]);
+    assert_eq!(read(skin), "new skin");
+    assert!(!game.join("BepInEx/plugins/Pack/Pack.dll").exists());
+}
+
+#[test]
+fn edited_config_survives_reinstall() {
+    let h = Home::new("config");
+    let game = peak(&h);
+    let zip = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/config/a.cfg", "default")]);
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/config/a.cfg")), "default");
+    fs::write(game.join("BepInEx/config/a.cfg"), "mine").unwrap();
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/config/a.cfg")), "mine");
+}
+
+#[test]
+fn letter_case_follows_the_game_folder() {
+    let h = Home::new("case");
+    let game = peak(&h);
+    let zip = h.zip("ModA.zip", &[("bepinex/Plugins/A.dll", "a"), ("bepinex/plugins/Data/x.txt", "x"), ("bepinex/plugins/data/y.txt", "y")]);
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert!(!game.join("bepinex").exists());
+    assert!(game.join("BepInEx/plugins/A.dll").is_file());
+    let data = fs::read_dir(game.join("BepInEx/plugins")).unwrap().flatten().filter(|e| e.path().is_dir()).count();
+    assert_eq!(data, 1, "Data and data must be one folder");
+    assert!(h.ok(&["mods", "peak"]).contains("A.dll"));
+    // The same file spelled differently replaces the old one instead of sitting beside it.
+    let zip = h.zip("ModA.zip", &[("BepInEx/plugins/a.DLL", "a2")]);
+    h.ok(&["install", "peak", zip.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "a2");
+    assert!(!game.join("BepInEx/plugins/a.DLL").exists());
+}
+
+#[test]
+fn failed_install_leaves_no_trace() {
+    let h = Home::new("undo");
+    let game = peak(&h);
+    fs::write(game.join("BepInEx/plugins/A.dll"), "old").unwrap();
+    // A file sits where the archive needs a folder. Configs are copied last, so the other
+    // files are already in place when this fails.
+    fs::write(game.join("BepInEx/config/zz"), "in the way").unwrap();
+    let zip = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "new"), ("BepInEx/plugins/N/n.dll", "n"), ("BepInEx/config/zz/b.cfg", "b")]);
+    let (ok, text) = h.run(&["install", "peak", zip.to_str().unwrap()]);
+    assert!(!ok, "{text}");
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "old");
+    assert_eq!(read(game.join("BepInEx/config/zz")), "in the way");
+    assert!(!game.join("BepInEx/plugins/N").exists());
+    assert!(!game.join(".linex-replaced").exists());
+    assert!(record_names(&h.records(3527290)).is_empty());
+}
+
+#[test]
+fn optional_file_keeps_the_main_mod() {
+    let h = Home::new("optional");
+    let game = peak(&h);
+    // Same clean name, different files: like a main and an optional file of one mod page.
+    let main = h.zip("Mod-12-1-0-1700000000.zip", &[("BepInEx/plugins/Main.dll", "m")]);
+    let extra = h.zip("Mod-12-1-0-1700000001.zip", &[("BepInEx/plugins/Extra.dll", "e")]);
+    h.ok(&["install", "peak", main.to_str().unwrap()]);
+    h.ok(&["install", "peak", extra.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "Main.dll"]);
+    assert!(!game.join("BepInEx/plugins/Main.dll").exists() && !game.join("BepInEx/plugins/Extra.dll").exists());
+}
+
+#[test]
+fn disabled_mod_stays_disabled_when_updated() {
+    let h = Home::new("off-update");
+    let game = peak(&h);
+    let v1 = h.zip("Fast.zip", &[("Fast.dll", "v1")]);
+    h.ok(&["install", "peak", v1.to_str().unwrap()]);
+    h.ok(&["disable", "peak", "Fast"]);
+    let v2 = h.zip("Fast.zip", &[("Fast.dll", "v2"), ("New.dll", "n")]);
+    h.ok(&["install", "peak", v2.to_str().unwrap()]);
+    assert!(!game.join("BepInEx/plugins/Fast").exists(), "part of a disabled mod was enabled");
+    assert_eq!(read(game.join(".linex-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
+    assert!(game.join(".linex-disabled/BepInEx/plugins/Fast/New.dll").is_file());
+}
+
+#[test]
+fn restore_removes_installed_mods_and_names_the_rest() {
+    let h = Home::new("restore");
+    let game = peak(&h);
+    fs::write(game.join("BepInEx/plugins/ByHand.dll"), "x").unwrap();
+    let a = h.zip("ModA.zip", &[("BepInEx/plugins/A.dll", "a"), ("BepInEx/plugins/Shared.dll", "1")]);
+    let b = h.zip("ModB.zip", &[("BepInEx/plugins/B.dll", "b"), ("BepInEx/plugins/Shared.dll", "2")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "peak", b.to_str().unwrap()]);
+    h.ok(&["disable", "peak", "A.dll"]);
+    let out = h.ok(&["restore", "peak"]);
+    assert!(out.contains("2 mods") && out.contains("By Hand") && out.contains("BepInEx"), "{out}");
+    for f in ["A.dll", "B.dll", "Shared.dll"] {
+        assert!(!game.join("BepInEx/plugins").join(f).exists(), "{f} left behind");
+    }
+    assert!(!game.join(".linex-disabled").exists() && !game.join(".linex-replaced").exists());
+    assert!(game.join("BepInEx/plugins/ByHand.dll").is_file(), "a mod installed by hand was removed");
+    assert!(game.join("PEAK.exe").is_file());
+    assert!(record_names(&h.records(3527290)).is_empty());
+}
+
+#[test]
+fn restore_puts_the_game_back() {
+    let h = Home::new("vanilla");
+    let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll", "winhttp.dll", "BepInEx/core/b.dll", "BepInEx/LogOutput.log", "BepInEx/config/x.cfg"]);
+    // As the loader install leaves it: its files, the folders it brought and the game's own dll.
+    fs::write(game.join("winhttp.dll"), "loader").unwrap();
+    fs::create_dir_all(game.join(".linex-replaced/000001")).unwrap();
+    fs::write(game.join(".linex-replaced/000001/winhttp.dll"), "game").unwrap();
+    let rec = serde_json::json!({
+        "mods": [],
+        "loader": {"name": "BepInEx_win_x64_5.zip", "files": ["winhttp.dll", "BepInEx/core/b.dll", "../PEAK/PEAK.exe"], "dirs": ["BepInEx", ".."]},
+        "originals": {"winhttp.dll": ".linex-replaced/000001/winhttp.dll"}, "kept": 1
+    });
+    fs::create_dir_all(h.0.join(".local/share/linex-mods")).unwrap();
+    fs::write(h.0.join(".local/share/linex-mods/3527290.json"), rec.to_string()).unwrap();
+    let a = h.zip("ModA.zip", &[("A.dll", "BepInEx")]);
+    h.ok(&["install", "peak", a.to_str().unwrap()]);
+    let out = h.ok(&["restore", "peak"]);
+    assert!(out.contains("1 mod and the loader (BepInEx_win_x64_5.zip)") && !out.contains("still there"), "{out}");
+    let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["PEAK.exe", "UnityPlayer.dll", "winhttp.dll"]);
+    assert_eq!(read(game.join("winhttp.dll")), "game");
+}
+
+#[test]
+fn r2modman_import_is_recorded_and_can_be_restored() {
+    let h = Home::new("r2");
+    let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll"]);
+    let schema = serde_json::json!({"games": {"peak": {"r2modman": [{"internalFolderName": "PEAK", "distributions": [{"platform": "steam", "identifier": "3527290"}]}]}}});
+    // Fresh cache: the import doesn't go to the network.
+    let find_cache = h.0.join(".cache/linex-mods/thunderstore");
+    fs::create_dir_all(&find_cache).unwrap();
+    fs::write(find_cache.join("schema.json"), schema.to_string()).unwrap();
+    let prof = h.0.join(".config/r2modmanPlus-local/PEAK/profiles/Default");
+    for (f, data) in [
+        ("winhttp.dll", "loader"),
+        ("BepInEx/core/BepInEx.dll", "core"),
+        ("BepInEx/config/a.cfg", "cfg"),
+        ("BepInEx/plugins/Own-On/On.dll", "on"),
+        ("BepInEx/plugins/Own-Off/Off.dll.old", "off"),
+        ("mods.yml", "- manifestVersion: 1\n  name: Own-On\n  enabled: true\n- manifestVersion: 1\n  name: Own-Off\n  enabled: false\n"),
+    ] {
+        fs::create_dir_all(prof.join(f).parent().unwrap()).unwrap();
+        fs::write(prof.join(f), data).unwrap();
+    }
+    let out = h.ok(&["r2modman", "import", "peak"]);
+    assert!(out.contains("2 mods imported") && out.contains("BepInEx was installed too"), "{out}");
+    assert!(game.join("BepInEx/plugins/Own-On/On.dll").is_file());
+    assert_eq!(read(game.join(".linex-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
+    assert!(!game.join(".linex-replaced").exists());
+    h.ok(&["restore", "peak"]);
+    let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["PEAK.exe", "UnityPlayer.dll"]);
+}
+
+#[test]
+fn renamed_archive_of_the_same_mod_is_an_update() {
+    let h = Home::new("renamed");
+    let game = peak(&h);
+    let files = |v: &'static str| [("BepInEx/plugins/A.dll", v), ("BepInEx/config/a.cfg", "default")];
+    let v1 = h.zip("Mod v1.zip", &files("1"));
+    let v2 = h.zip("Mod v2.zip", &files("2"));
+    h.ok(&["install", "peak", v1.to_str().unwrap()]);
+    h.ok(&["install", "peak", v2.to_str().unwrap()]);
+    assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "2");
+    assert_eq!(record_names(&h.records(3527290)), ["Mod v2"]);
+    // A config that belongs to the user, not to the mod, is never the mod's to remove.
+    fs::write(game.join("BepInEx/config/mine.cfg"), "mine").unwrap();
+    let other = h.zip("Other.zip", &[("BepInEx/plugins/O.dll", "o"), ("BepInEx/config/mine.cfg", "default")]);
+    h.ok(&["install", "peak", other.to_str().unwrap()]);
+    h.ok(&["remove", "peak", "O.dll"]);
+    assert_eq!(read(game.join("BepInEx/config/mine.cfg")), "mine");
+}

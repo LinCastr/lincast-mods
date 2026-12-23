@@ -2,10 +2,11 @@
 //! BepInEx folder (BepInEx itself included) plus `mods.yml` with what each package is;
 //! r2modman disables a mod by renaming its files to `*.old`.
 
+use crate::deploy::{DISABLED, Deploy, exists};
 use crate::games::Loader;
-use crate::records::{self, Record, TsSource};
+use crate::records::{self, LoaderRecord, Record, TsSource};
 use crate::steam::{self, SteamGame};
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -104,30 +105,27 @@ pub fn parse_mods_yml(text: &str) -> Vec<Entry> {
     out
 }
 
-fn copy_tree(src: &Path, dst: &Path, overwrite: bool) -> Result<()> {
-    let t = fs::symlink_metadata(src)?.file_type();
-    if t.is_dir() {
-        fs::create_dir_all(dst)?;
-        for e in fs::read_dir(src)?.flatten() {
-            copy_tree(&e.path(), &dst.join(e.file_name()), overwrite)?;
+/// Copies the files the game folder doesn't have yet.
+fn copy_missing(tx: &mut Deploy, src: &Path, dst: &Path) -> Result<()> {
+    let mut files = Vec::new();
+    crate::install::walk(src, &mut files);
+    for f in files {
+        let to = dst.join(f.strip_prefix(src)?);
+        if !exists(&to) {
+            tx.copy(&f, &to)?;
         }
-    } else if t.is_file() && (overwrite || !dst.exists()) {
-        if let Some(p) = dst.parent() {
-            fs::create_dir_all(p)?;
-        }
-        fs::copy(src, dst).with_context(|| tr!("copying to {}", "copiando para {}", dst.display()))?;
     }
     Ok(())
 }
 
 /// Files renamed `x.old` by r2modman get their name back.
-fn restore_old(dir: &Path) -> Result<()> {
+fn restore_old(tx: &mut Deploy, dir: &Path) -> Result<()> {
     for e in fs::read_dir(dir)?.flatten() {
         let p = e.path();
         if p.is_dir() {
-            restore_old(&p)?;
+            restore_old(tx, &p)?;
         } else if let Some(name) = p.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".old")) {
-            fs::rename(&p, p.with_file_name(name))?;
+            tx.move_to(&p, &p.with_file_name(name))?;
         }
     }
     Ok(())
@@ -150,10 +148,15 @@ pub fn import(p: &Profile) -> Result<Report> {
         bail!("{}", tr!("the profile has no BepInEx folder", "o perfil não tem pasta BepInEx"));
     }
     let loader_installed = crate::games::detect_loader(game_dir).is_none();
+    let _lock = records::lock(p.game.appid)?;
+    let mut tx = Deploy::new(game_dir);
+    let mut loader = LoaderRecord { name: "BepInEx (r2modman)".into(), files: Vec::new(), dirs: Vec::new() };
     if loader_installed {
+        loader.dirs.push("BepInEx".into());
         for f in ["winhttp.dll", "doorstop_config.ini", ".doorstop_version"] {
-            if p.dir.join(f).is_file() {
-                copy_tree(&p.dir.join(f), &game_dir.join(f), false)?;
+            if p.dir.join(f).is_file() && !exists(&game_dir.join(f)) {
+                tx.copy(&p.dir.join(f), &game_dir.join(f))?;
+                loader.files.push(f.into());
             }
         }
     } else if crate::games::detect_loader(game_dir) != Some(Loader::BepInEx) {
@@ -168,14 +171,17 @@ pub fn import(p: &Profile) -> Result<Report> {
             if sub == "core" && !is_dir && !loader_installed {
                 continue;
             }
-            copy_tree(&e.path(), &dst.join(sub).join(e.file_name()), is_dir || sub != "core")?;
+            tx.copy_tree(&e.path(), &dst.join(sub).join(e.file_name()))?;
         }
     }
-    copy_tree(&src.join("config"), &dst.join("config"), false).ok();
+    copy_missing(&mut tx, &src.join("config"), &dst.join("config"))?;
 
     let entries = fs::read_to_string(p.dir.join("mods.yml")).map(|t| parse_mods_yml(&t)).unwrap_or_default();
     let mut recs = records::load(p.game.appid);
-    let off = game_dir.join(".linex-disabled");
+    if loader_installed {
+        recs.loader = Some(loader);
+    }
+    let off = game_dir.join(DISABLED);
     let mut count = 0;
     for e in &entries {
         let Ok(r) = crate::thunderstore::PackageRef::parse(&e.full_name) else { continue };
@@ -191,15 +197,9 @@ pub fn import(p: &Profile) -> Result<Report> {
             continue;
         }
         for u in &units {
-            restore_old(&game_dir.join(u))?;
+            restore_old(&mut tx, &game_dir.join(u))?;
             if !e.enabled {
-                let to = off.join(u);
-                if let Some(parent) = to.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                if !to.exists() {
-                    fs::rename(game_dir.join(u), &to)?;
-                }
+                tx.move_to(&game_dir.join(u), &off.join(u))?;
             }
         }
         recs.put(Record {
@@ -209,11 +209,13 @@ pub fn import(p: &Profile) -> Result<Report> {
             nexus: None,
             thunderstore: Some(TsSource { namespace: r.namespace.clone(), name: r.name.clone(), version: e.version.clone() }),
             installed_at: records::now(),
+            replaced: Default::default(),
             warning: None,
         });
         count += 1;
     }
     records::save(p.game.appid, &recs)?;
+    tx.commit();
     Ok(Report { mods: count, loader_installed })
 }
 

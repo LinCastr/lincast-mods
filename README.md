@@ -46,7 +46,12 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   can be dropped on the window too.
 - **Import an r2modman profile** into the game folder (BepInEx included), so the game runs
   modded straight from Steam.
-- Reinstalling a SMAPI mod keeps its `config.json`.
+- Reinstalling or updating a mod keeps the settings you edited.
+- When a mod would replace another mod's file, the app says whose it is and asks. The replaced
+  copy is kept and comes back when you remove the newer mod.
+- An install that fails partway is undone.
+- **Restore to vanilla** sends every mod the app installed, and the loader if the app installed
+  it, to the trash. Mods you installed by hand stay.
 - Right-click a mod: enable/disable, show in folder, open its page, properties, remove.
 
 **Knowing what you have**
@@ -114,8 +119,9 @@ copying launch options.
 lincast-mods                      open the window
 lincast-mods games                list games with a mod loader
 lincast-mods mods <game>          list a game's mods
-lincast-mods install <game> <file>...
+lincast-mods install [--replace] <game> <file>...
 lincast-mods enable|disable|remove <game> <mod>
+lincast-mods restore <game>       send everything the app installed to the trash
 lincast-mods unity                list Unity games without a loader
 lincast-mods loader <game> melonloader|bepinex
 lincast-mods updates <game>       check Nexus mods for new versions

@@ -53,7 +53,7 @@ fn desktop_exec_ok() -> bool {
         .is_some_and(|p| std::path::Path::new(p).is_file())
 }
 
-const ICON_SVG: &str = include_str!("../assets/linex-mods.svg");
+const ICON_SVG: &str = include_str!("../assets/lincast-mods.svg");
 
 fn icon_path() -> std::path::PathBuf {
     apps_dir().parent().unwrap().join("icons/hicolor/scalable/apps/linex-mods.svg")

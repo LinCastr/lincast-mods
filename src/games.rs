@@ -92,7 +92,7 @@ impl Game {
 
     /// Where disabled mods live (out of the loader's sight, never deleted).
     pub fn disabled_dir(&self) -> PathBuf {
-        self.dir().join(".linex-disabled").join(self.loader.mods_dir())
+        self.dir().join(crate::deploy::DISABLED).join(self.loader.mods_dir())
     }
 }
 

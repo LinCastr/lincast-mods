@@ -1,6 +1,8 @@
 //! Installs the mod loader (MelonLoader or BepInEx) in Unity games running through Proton.
 
-use crate::games::Loader;
+use crate::deploy::{Deploy, Names, exists};
+use crate::games::{Loader, detect_loader};
+use crate::records::{self, LoaderRecord, Records};
 use crate::steam::{self, SteamGame};
 use anyhow::{Context, Result, anyhow, bail};
 use std::fs;
@@ -120,9 +122,9 @@ fn cache_dir() -> PathBuf {
         .join("linex-mods/loaders")
 }
 
-/// Downloads (or reuses from the cache) and extracts the loader into the game folder.
+/// Downloads (or reuses from the cache) the loader and puts it in the game folder.
 /// Returns the name of the installed archive (with the version).
-pub fn install(dir: &Path, loader: Loader, il2cpp: bool, mut progress: impl FnMut(u64, u64)) -> Result<String> {
+pub fn install(game: &SteamGame, loader: Loader, il2cpp: bool, mut progress: impl FnMut(u64, u64)) -> Result<String> {
     let (name, url) = pick_download(loader, il2cpp)?;
     let dest_dir = cache_dir();
     fs::create_dir_all(&dest_dir)?;
@@ -147,19 +149,97 @@ pub fn install(dir: &Path, loader: Loader, il2cpp: bool, mut progress: impl FnMu
         out.flush()?;
         fs::rename(&part, &file)?;
     }
-    crate::install::extract(&file, dir).with_context(|| tr!("extracting {name} into {}", "extraindo {name} em {}", dir.display()))?;
-    // BepInEx only creates plugins/ when the game starts; creating it now lets the app list and install.
-    if loader == Loader::BepInEx {
-        fs::create_dir_all(dir.join("BepInEx/plugins"))?;
-    } else {
-        fs::create_dir_all(dir.join("Mods"))?;
-    }
+    let tmp = crate::install::TempDir::new()?;
+    crate::install::extract(&file, &tmp.0).with_context(|| tr!("extracting {name}", "extraindo {name}"))?;
+    place(game, loader, &tmp.0, &name)?;
     Ok(name)
+}
+
+/// Folders a loader brings or creates on the first run.
+const LOADER_DIRS: [&str; 6] = ["BepInEx", "MelonLoader", "Mods", "Plugins", "UserLibs", "UserData"];
+
+/// Copies the extracted loader into the game folder and records its files, keeping the game's
+/// own file where one is replaced and the settings of a loader that was already there.
+pub fn place(game: &SteamGame, loader: Loader, src: &Path, name: &str) -> Result<()> {
+    let _lock = records::lock(game.appid)?;
+    let mut recs = records::load(game.appid);
+    let tx = place_in(&game.dir, &mut recs, loader, src, name)?;
+    records::save(game.appid, &recs)?;
+    tx.commit();
+    Ok(())
+}
+
+fn place_in(dir: &Path, recs: &mut Records, loader: Loader, src: &Path, name: &str) -> Result<Deploy> {
+    let first = detect_loader(dir).is_none();
+    let mut rec = recs.loader.take().unwrap_or_else(|| LoaderRecord {
+        name: String::new(),
+        files: Vec::new(),
+        dirs: LOADER_DIRS.iter().filter(|d| !exists(&dir.join(d))).map(|d| d.to_string()).collect(),
+    });
+    rec.name = name.to_string();
+    let mut tx = Deploy::new(dir);
+    let mut names = Names::new(dir);
+    let mut files = Vec::new();
+    crate::install::walk(src, &mut files);
+    for f in &files {
+        let rel = names.fit(f.strip_prefix(src)?);
+        let (dst, key) = (dir.join(&rel), rel.to_string_lossy().to_string());
+        if exists(&dst) {
+            if rel.starts_with("BepInEx/config") {
+                continue;
+            }
+            if first && !rec.files.contains(&key) {
+                let kept = recs.keep_path(&key);
+                tx.move_to(&dst, &dir.join(&kept))?;
+                recs.originals.insert(key.clone(), kept);
+            }
+        }
+        tx.copy(f, &dst)?;
+        if !rec.files.contains(&key) {
+            rec.files.push(key);
+        }
+    }
+    // BepInEx only creates plugins/ when the game starts; creating it now lets the app list and install.
+    tx.mkdirs(&dir.join(loader.mods_dir()))?;
+    recs.loader = Some(rec);
+    Ok(tx)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loader_keeps_the_games_file_and_the_users_config() {
+        let base = std::env::temp_dir().join(format!("linex-loader-{}", std::process::id()));
+        let (game, src) = (base.join("game"), base.join("src"));
+        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(src.join("BepInEx/config")).unwrap();
+        fs::create_dir_all(src.join("BepInEx/core")).unwrap();
+        fs::write(game.join("Winhttp.dll"), "the game's").unwrap();
+        for f in ["winhttp.dll", "BepInEx/core/b.dll", "BepInEx/config/BepInEx.cfg"] {
+            fs::write(src.join(f), "1").unwrap();
+        }
+        let mut recs = Records::default();
+        place_in(&game, &mut recs, Loader::BepInEx, &src, "v1.zip").unwrap().commit();
+        let kept = recs.originals["Winhttp.dll"].clone();
+        assert_eq!(fs::read_to_string(game.join(&kept)).unwrap(), "the game's");
+        assert_eq!(fs::read_to_string(game.join("Winhttp.dll")).unwrap(), "1");
+        assert!(!game.join("winhttp.dll").exists() && game.join("BepInEx/plugins").is_dir());
+        let l = recs.loader.as_ref().unwrap();
+        assert_eq!((l.name.as_str(), l.files.len()), ("v1.zip", 3));
+        assert!(l.dirs.contains(&"BepInEx".to_string()));
+
+        // A newer version keeps the edited config and still knows the game's own file.
+        fs::write(game.join("BepInEx/config/BepInEx.cfg"), "mine").unwrap();
+        fs::write(src.join("winhttp.dll"), "2").unwrap();
+        place_in(&game, &mut recs, Loader::BepInEx, &src, "v2.zip").unwrap().commit();
+        assert_eq!(fs::read_to_string(game.join("BepInEx/config/BepInEx.cfg")).unwrap(), "mine");
+        assert_eq!(recs.originals.len(), 1);
+        assert_eq!(recs.originals["Winhttp.dll"], kept);
+        assert!(recs.loader.unwrap().dirs.contains(&"BepInEx".to_string()));
+        fs::remove_dir_all(base).unwrap();
+    }
 
     #[test]
     fn detects_unity() {

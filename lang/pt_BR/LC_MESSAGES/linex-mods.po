@@ -242,3 +242,6 @@ msgstr "Importar"
 
 msgid "INSTALL A LOADER"
 msgstr "INSTALAR UM LOADER"
+
+msgid "Restore to vanilla"
+msgstr "Voltar ao original"

@@ -85,6 +85,14 @@ impl PackageRef {
         Ok(PackageRef { namespace: ns.into(), name: name.into(), version })
     }
 
+    /// With the version, when the name came with one: `parse` reads it back.
+    pub fn versioned(&self) -> String {
+        match &self.version {
+            Some(v) => format!("{}-{v}", self.full_name()),
+            None => self.full_name(),
+        }
+    }
+
     pub fn full_name(&self) -> String {
         format!("{}-{}", self.namespace, self.name)
     }
@@ -269,11 +277,11 @@ pub fn game_for<'a>(r: &PackageRef, games: &'a [Game]) -> Option<&'a Game> {
 /// Is this package (any version) already in the game? Then a dependency is not reinstalled.
 pub fn installed(game: &Game, p: &Package) -> bool {
     let unit = format!("BepInEx/plugins/{}", p.folder());
-    game.dir().join(&unit).exists() || game.dir().join(".linex-disabled").join(&unit).exists()
+    game.dir().join(&unit).exists() || game.dir().join(crate::deploy::DISABLED).join(&unit).exists()
 }
 
 /// Installs the package with its dependencies. Returns the records, root package last.
-pub fn install(game: &Game, r: &PackageRef, mut on_step: impl FnMut(&str)) -> Result<Vec<Record>> {
+pub fn install(game: &Game, r: &PackageRef, replace: bool, mut on_step: impl FnMut(&str)) -> Result<Vec<Record>> {
     if game.loader == Loader::Smapi {
         bail!("{}", tr!("Thunderstore packages are for BepInEx and MelonLoader games", "pacotes da Thunderstore são para jogos com BepInEx ou MelonLoader"));
     }
@@ -287,7 +295,7 @@ pub fn install(game: &Game, r: &PackageRef, mut on_step: impl FnMut(&str)) -> Re
         on_step(&format!("{} {}", p.display_name(), p.version));
         let zip = download(p, |_, _| {})?;
         let source = crate::records::TsSource { namespace: p.namespace.clone(), name: p.name.clone(), version: p.version.clone() };
-        let rec = crate::install::install_thunderstore(game, &zip, &p.folder(), &p.display_name(), Some(source))
+        let rec = crate::install::install_thunderstore(game, &zip, &p.folder(), &p.display_name(), Some(source), replace)
             .with_context(|| tr!("installing {}", "instalando {}", p.folder()))?;
         done.push(rec);
     }

@@ -3,6 +3,7 @@
 mod i18n;
 mod browse;
 mod config;
+mod deploy;
 mod deps;
 mod desktop;
 mod games;
@@ -29,10 +30,13 @@ const USAGE: &str = "usage:
   linex-mods                      open the window
   linex-mods games                list games with a mod loader
   linex-mods mods <game>          list a game's mods
-  linex-mods install <game> <file.zip|.7z|.rar>...
+  linex-mods install [--replace] <game> <file.zip|.7z|.rar>...
+                                  --replace: go ahead when it replaces another mod's files
+                                  (they come back when this mod is removed)
   linex-mods enable <game> <mod>
   linex-mods disable <game> <mod>
   linex-mods remove <game> <mod>  (sends it to the trash)
+  linex-mods restore <game>       send everything the app installed to the trash
   linex-mods unity                list Unity games without a loader
   linex-mods loader <game> melonloader|bepinex
   linex-mods search <game> nexus|ts [words]
@@ -102,11 +106,14 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{on}  {}{ver}{by}   ({})", m.name, m.id);
             }
         }
-        ("install", [q, files @ ..]) if !files.is_empty() => {
+        ("install", ["--replace", q, files @ ..] | [q, files @ ..]) if !files.is_empty() => {
+            let replace = rest[0] == "--replace";
             let g = game(q)?;
             for f in files {
-                let rec = install::install_archive(&g, Path::new(f), None, None)
-                    .with_context(|| format!("installing {f}"))?;
+                let rec = match install::install_archive(&g, Path::new(f), None, None, replace) {
+                    Err(e) if e.is::<install::Conflict>() => bail!("{f}: {e:#}\n{}", tr!("Nothing was installed. To replace them, use `install --replace`; they come back when this mod is removed.", "Nada foi instalado. Para substituir, use `install --replace`; eles voltam quando este mod for removido.")),
+                    r => r.with_context(|| format!("installing {f}"))?,
+                };
                 println!("{}:", rec.name);
                 for n in rec.files {
                     println!("  → {n}");
@@ -119,6 +126,10 @@ fn run(args: &[String]) -> Result<()> {
         ("enable", [q, id]) => mods::set_enabled(&game(q)?, id, true)?,
         ("disable", [q, id]) => mods::set_enabled(&game(q)?, id, false)?,
         ("remove", [q, id]) => println!("{} was moved to the trash", mods::uninstall(&game(q)?, id)?),
+        ("restore", [q]) => {
+            let g = game(q)?;
+            println!("{}", restored_text(&mods::restore(&g)?));
+        }
         ("unity", []) => {
             require_steam()?;
             let list = loaders::unity_games_without_loader();
@@ -141,7 +152,7 @@ fn run(args: &[String]) -> Result<()> {
                 "bepinex" => games::Loader::BepInEx,
                 _ => bail!("loader: melonloader or bepinex"),
             };
-            let file = loaders::install(&g.dir, loader, il2cpp, |_, _| {})?;
+            let file = loaders::install(&g, loader, il2cpp, |_, _| {})?;
             println!("{file} installed in {}", g.dir.display());
         }
         ("updates", [q]) => updates(&game(q)?)?,
@@ -226,7 +237,7 @@ fn run(args: &[String]) -> Result<()> {
         ("ts" | "thunderstore", ["install", q, pkg]) => {
             let g = game(q)?;
             let r = thunderstore::PackageRef::parse(pkg)?;
-            let recs = thunderstore::install(&g, &r, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
+            let recs = thunderstore::install(&g, &r, false, |step| println!("{}", tr!("installing {step}…", "instalando {step}…")))?;
             if recs.is_empty() {
                 println!("{}", tr!("Nothing to install: only loader packs.", "Nada para instalar: só pacotes do loader."));
             }
@@ -243,6 +254,20 @@ fn run(args: &[String]) -> Result<()> {
         _ => bail!("{}\n\n{USAGE}", tr!("unknown command or wrong arguments", "comando desconhecido ou argumentos errados")),
     }
     Ok(())
+}
+
+/// Result of "Restore to vanilla", for the command line and the window.
+pub fn restored_text(r: &mods::Restored) -> String {
+    let mods = if r.mods == 1 { "1 mod".to_string() } else { format!("{} mods", r.mods) };
+    let mut out = match (r.mods, &r.loader) {
+        (0, None) => tr!("There was nothing of the app's to remove.", "Não havia nada do app para remover."),
+        (_, None) => tr!("Moved to the trash: {mods}.", "Foram para a Lixeira: {mods}."),
+        (_, Some(l)) => tr!("Moved to the trash: {mods} and the loader ({l}).", "Foram para a Lixeira: {mods} e o loader ({l})."),
+    };
+    if !r.left.is_empty() {
+        out += &tr!(" Not installed by the app, so still there: {}.", " Não foram instalados pelo app, então continuam lá: {}.", r.left.join(", "));
+    }
+    out
 }
 
 /// Nexus versions of the game's mods (cached for 6 h, like the window) against the

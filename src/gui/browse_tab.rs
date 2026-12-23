@@ -22,6 +22,10 @@ pub enum Pending {
     /// Download pages of missing dependencies.
     OpenPages(Vec<String>),
     Install(crate::thunderstore::PackageRef),
+    /// Installs (in this game) that replace files of other mods.
+    Replace(u32, Vec<super::replace_prompt::Job>),
+    /// Restore this game to vanilla.
+    Restore(u32),
 }
 
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
@@ -259,7 +263,7 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
 
 fn start_install(ui: &AppWindow, state: &State, pkg: crate::thunderstore::PackageRef, game: crate::games::Game) {
     super::set_progress(ui, tr!("Installing {}…", "Instalando {}…", pkg.name.replace('_', " ")));
-    install_package(ui, pkg, Some(game), state.games.clone());
+    install_package(ui, pkg, Some(game), state.games.clone(), false);
 }
 
 pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, button: &str, action: Pending) {
@@ -287,6 +291,8 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
                 start_install(ui, state, pkg, game);
             }
         }
+        Some(Pending::Replace(appid, jobs)) => super::replace_prompt::accept(ui, state, appid, jobs),
+        Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         None => {}
     }
 }
