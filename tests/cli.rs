@@ -1441,3 +1441,23 @@ fn baldurs_gate_3_mods_go_in_the_games_list() {
     assert_eq!(read(list), vanilla);
     assert!(!g.join(".lincast-user").exists() && !user.join("Mods/Alpha.pak").exists());
 }
+
+/// Elden Ring: each kind of mod goes to the folder of what loads it.
+#[test]
+fn elden_ring_mods_go_beside_their_loader() {
+    let h = Home::new("elden");
+    let g = h.game(1245620, "ELDEN RING", &["Game/eldenring.exe", "Game/start_protected_game.exe", "Game/regulation.bin"]);
+    let put = |name: &str, files: &[(&str, &str)]| {
+        let z = h.zip(name, files);
+        h.ok(&["install", "1245620", z.to_str().unwrap()]);
+    };
+    put("Loader.zip", &[("dinput8.dll", "l"), ("mod_loader_config.ini", "c"), ("mods/readme.txt", "r")]);
+    put("Fps.zip", &[("Fps/Fps.dll", "d"), ("Fps/Fps/config.ini", "c")]);
+    put("Armor.zip", &[("Armor 1.2/parts/a.partsbnd.dcx", "p"), ("Armor 1.2/regulation.bin", "mod")]);
+    for f in ["dinput8.dll", "mod_loader_config.ini", "mods/Fps.dll", "mods/Fps/config.ini", "mod/parts/a.partsbnd.dcx", "mod/regulation.bin"] {
+        assert!(g.join("Game").join(f).is_file(), "{f}");
+    }
+    assert_eq!(read(g.join("Game/regulation.bin")), "", "the game's own file stays");
+    let out = h.ok(&["diagnose", "1245620"]);
+    assert!(out.contains("exec \"${@/%start_protected_game.exe/eldenring.exe}\""), "{out}");
+}

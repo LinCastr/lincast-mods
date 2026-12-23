@@ -160,3 +160,40 @@ beside = { "DWrite.dll" = "bin", "bink2w64.dll" = "bin", "NativeMods/" = "bin", 
 loose = { pak = ".lincast-user/Mods" }
 dlls = ["bin/DWrite.dll"]
 saves = ["AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames"]
+
+[[game]]
+name = "ELDEN RING"
+steam = [1245620]
+loader = "files"
+nexus = "eldenring"
+# .dll mods are for Elden Mod Loader; the other files are for ModEngine 2, which reads "mod".
+mods = "Game/mod"
+roots = ["Game"]
+dlls = ["Game/dinput8.dll"]
+launch = [
+    { name = "ModEngine 2", has = "Game/modengine2_launcher.exe", program = "start_protected_game.exe", with = "modengine2_launcher.exe", args = "-t er -c config_eldenring.toml" },
+    { name = "Elden Mod Loader", has = "Game/dinput8.dll", program = "start_protected_game.exe", with = "eldenring.exe" },
+]
+
+[game.beside]
+"dinput8.dll" = "Game"
+"modengine2_launcher.exe" = "Game"
+"mods/" = "Game"
+"regulation.bin" = "Game/mod"
+"action/" = "Game/mod"
+"asset/" = "Game/mod"
+"chr/" = "Game/mod"
+"event/" = "Game/mod"
+"facegen/" = "Game/mod"
+"font/" = "Game/mod"
+"map/" = "Game/mod"
+"material/" = "Game/mod"
+"menu/" = "Game/mod"
+"msg/" = "Game/mod"
+"parts/" = "Game/mod"
+"param/" = "Game/mod"
+"script/" = "Game/mod"
+"sfx/" = "Game/mod"
+"shader/" = "Game/mod"
+"sound/" = "Game/mod"
+"*.dll" = "Game/mods"

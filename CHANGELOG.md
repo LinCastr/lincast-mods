@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- Elden Ring, with Elden Mod Loader or ModEngine 2.
 - Baldur's Gate 3: mods go to its folder and to its list, in the order you choose.
 - The mods of a profile can be added to another.
 - "Share…" in the profile menu: a code that also works in r2modman, or a file.

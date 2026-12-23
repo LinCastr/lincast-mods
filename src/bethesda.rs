@@ -79,13 +79,23 @@ pub fn add_launcher(g: &Game, files: &mut Vec<(PathBuf, PathBuf)>) -> Option<Str
     (!opened).then(|| tr!("open {game} once so it writes its settings; from then on, Play here starts it with {name}", "abra o {game} uma vez para ele criar as configurações; depois disso, o Jogar daqui abre com o {name}"))
 }
 
-/// Steam's launch option that swaps the game's program for the loader (Starfield).
+/// Steam's launch option that swaps the game's program for another.
+fn swap(program: &str, with: &str, args: &str) -> String {
+    let args = if args.is_empty() { String::new() } else { format!(" {args}") };
+    format!("bash -c 'exec \"${{@/%{program}/{with}}}\"{args}' -- %command%")
+}
+
 fn option(loader: &str) -> String {
-    format!("bash -c 'exec \"${{@/%Starfield.exe/{loader}}}\"' -- %command%")
+    swap("Starfield.exe", loader, "")
 }
 
 /// The launch option that is missing for the extender to load.
 pub fn missing_option(g: &Game) -> Option<(&'static str, String)> {
+    let def = g.def.filter(|_| g.loader == crate::games::Loader::Files)?;
+    if let Some(l) = def.launch.iter().find(|l| g.dir().join(&l.has).is_file()) {
+        let set = crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(&l.with));
+        return (g.steam.other.is_none() && !set).then(|| (l.name.as_str(), swap(&l.program, &l.with, &l.args)));
+    }
     let ext = extender(kind(g)?);
     let there = ext.launchers.is_empty() && g.steam.other.is_none() && g.dir().join(ext.loader).is_file();
     (there && !crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(ext.loader))).then(|| (ext.name, option(ext.loader)))

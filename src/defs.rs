@@ -52,6 +52,9 @@ pub struct GameDef {
     /// Baldur's Gate 3's list of mods, in the Windows user's folder.
     #[serde(default)]
     pub modsettings: Option<String>,
+    /// Programs that have to start in the place of the game's: the first one that is there.
+    #[serde(default)]
+    pub launch: Vec<Launch>,
     /// Loose files by extension → their folder.
     #[serde(default)]
     pub loose: BTreeMap<String, String>,
@@ -67,6 +70,18 @@ pub struct GameDef {
     pub settings: Vec<String>,
     #[serde(default)]
     pub saves: Vec<String>,
+}
+
+/// With `has` in the game folder, Steam must start `with` instead of `program`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launch {
+    pub name: String,
+    pub has: String,
+    pub program: String,
+    pub with: String,
+    #[serde(default)]
+    pub args: String,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +102,13 @@ fn parse(text: &str) -> Result<Vec<GameDef>> {
             let rel = p.strip_prefix("~/").unwrap_or(p);
             if rel.is_empty() || !is_safe(rel) {
                 bail!("{}: {}", g.name, tr!("{p:?} has to be a path inside the user's folder", "{p:?} tem que ser um caminho dentro da pasta do usuário"));
+            }
+        }
+        // These become part of a command.
+        for l in &g.launch {
+            let plain = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/ ".contains(c));
+            if !is_safe(&l.has) || !is_safe(&l.with) || l.program.is_empty() || l.program.contains('/') || ![&l.program, &l.with, &l.args].into_iter().all(|s| plain(s)) {
+                bail!("{}: {}", g.name, tr!("invalid `launch`: {}", "`launch` inválido: {}", l.name));
             }
         }
         if let Some(n) = &g.nexus
@@ -163,7 +185,7 @@ mod tests {
     fn bad_definitions_are_refused() {
         let def = |extra: &str| parse(&format!("[[game]]\nname = \"X\"\nloader = \"files\"\n{extra}\n"));
         assert!(def("mods = \"Data\"").is_ok());
-        for bad in ["mods = \"../x\"", "mods = \"/etc\"", "loose = { a = \"..\" }", "dlls = [\"../a.dll\"]", "nexus = \"a/b\"", "saves = [\"../x\"]", "saves = [\"~/\"]", "typo = 1"] {
+        for bad in ["mods = \"../x\"", "mods = \"/etc\"", "loose = { a = \"..\" }", "dlls = [\"../a.dll\"]", "nexus = \"a/b\"", "saves = [\"../x\"]", "saves = [\"~/\"]", "typo = 1", "launch = [{ name = \"x\", has = \"a\", program = \"a.exe\", with = \"b.exe\'; rm\" }]"] {
             assert!(def(bad).is_err(), "{bad}");
         }
     }

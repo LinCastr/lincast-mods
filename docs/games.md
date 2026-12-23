@@ -42,6 +42,7 @@ And these say where things go:
 | `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion` or `starfield`. |
 | `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
 | `settings` | The game's settings files, in the same way. |
+| `launch` | Programs that have to start in the place of the game's: `{ name, has, program, with, args }`. When the file `has` is in the game folder, the app shows the launch option that starts `with` instead of `program`. |
 | `dlls` | DLLs that Proton has to load from the game folder, when a mod brings them. |
 
 ```toml
