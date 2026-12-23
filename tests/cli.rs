@@ -1531,3 +1531,43 @@ fn unreal_games_find_their_folders() {
     }
     assert!(!h.run(&["add", "nothing"]).0);
 }
+
+/// Oblivion Remastered: plugins inside an Unreal game, with their order beside them.
+#[test]
+fn oblivion_remastered_has_plugins_and_paks() {
+    let h = Home::new("remastered");
+    let data = "OblivionRemastered/Content/Dev/ObvData/Data";
+    let g = h.game(2623190, "Oblivion Remastered", &["OblivionRemastered.exe", "OblivionRemastered/Content/Paks/a.pak", "OblivionRemastered/Binaries/Win64/x.exe"]);
+    fs::create_dir_all(g.join(data)).unwrap();
+    let list = g.join(data).join("Plugins.txt");
+    fs::write(g.join(data).join("Oblivion.esm"), old_plugin(true)).unwrap();
+    fs::write(&list, "Oblivion.esm\r\n").unwrap();
+    fs::create_dir_all(prefix(&h, 2623190).join("drive_c/users/steamuser/AppData/Local/Oblivion Remastered")).unwrap();
+    let p = h.0.join("Swords.zip");
+    let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+    z.start_file("Swords.esp", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(&old_plugin(false)).unwrap();
+    z.finish().unwrap();
+    h.ok(&["install", "2623190", p.to_str().unwrap()]);
+    let lines = || read(list.clone()).lines().map(String::from).collect::<Vec<_>>();
+    assert_eq!(lines(), ["Oblivion.esm", "Swords.esp"]);
+    h.ok(&["plugins", "2623190", "off", "Swords.esp"]);
+    assert_eq!(lines(), ["Oblivion.esm"]);
+    let z = h.zip("Pak.zip", &[("x_P.pak", "x")]);
+    h.ok(&["install", "2623190", z.to_str().unwrap()]);
+    assert!(g.join("OblivionRemastered/Content/Paks/~mods/x_P.pak").is_file());
+    let z = h.zip("OBSE.zip", &[("obse64_loader.exe", "x"), ("obse64_0_411_140.dll", "x")]);
+    h.ok(&["install", "2623190", z.to_str().unwrap()]);
+    assert!(h.ok(&["diagnose", "2623190"]).contains("${@/%OblivionRemastered.exe/OblivionRemastered/Binaries/Win64/obse64_loader.exe}"));
+}
+
+/// A plugin of Oblivion, whose header is shorter than the ones of the later games.
+fn old_plugin(master: bool) -> Vec<u8> {
+    let sub = b"HEDR\x0c\0\0\0\x80\x3f\0\0\0\0\0\0\0\0";
+    let mut b = b"TES4".to_vec();
+    b.extend((sub.len() as u32).to_le_bytes());
+    b.extend((master as u32).to_le_bytes());
+    b.extend([0; 8]);
+    b.extend(sub);
+    b
+}

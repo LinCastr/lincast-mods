@@ -22,6 +22,7 @@ pub enum Kind {
     FalloutNv,
     Fallout4,
     Starfield,
+    OblivionRemastered,
 }
 
 impl Kind {
@@ -34,6 +35,7 @@ impl Kind {
             Kind::FalloutNv => (GameId::FalloutNV, GameType::FalloutNV, "falloutnv"),
             Kind::Fallout4 => (GameId::Fallout4, GameType::Fallout4, "fallout4"),
             Kind::Starfield => (GameId::Starfield, GameType::Starfield, "starfield"),
+            Kind::OblivionRemastered => (GameId::OblivionRemastered, GameType::OblivionRemastered, "oblivion-remastered"),
         }
     }
 
@@ -47,6 +49,8 @@ impl Kind {
             Kind::FalloutNv => &["FalloutNV", "FalloutNV_Epic"],
             Kind::Fallout4 => &["Fallout4", "Fallout4 EPIC"],
             Kind::Starfield => &["Starfield"],
+            // It keeps the order beside the plugins.
+            Kind::OblivionRemastered => &["Oblivion Remastered"],
         }
     }
 }

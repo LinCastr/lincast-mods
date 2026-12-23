@@ -40,7 +40,7 @@ And these say where things go:
 | `prefix` | Put before a mod folder's name when the archive doesn't name it. |
 | `folders` | Mod folders whose name starts with the key go to another folder. |
 | `user` | A folder of the Windows user where the game reads mods. The other keys call it `.lincast-user`, the name of the link that the app makes to it in the game folder. |
-| `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion` or `starfield`. |
+| `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion`, `oblivionremastered` or `starfield`. |
 | `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
 | `settings` | The game's settings files, in the same way. |
 | `launch` | Programs that have to start in the place of the game's: `{ name, has, program, with, args }`. When the file `has` is in the game folder, the app shows the launch option that starts `with` instead of `program`. |

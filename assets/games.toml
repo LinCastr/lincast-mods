@@ -381,3 +381,16 @@ steam = [1144200]
 loader = "files"
 nexus = "readyornot"
 unreal = true
+
+[[game]]
+name = "The Elder Scrolls IV: Oblivion Remastered"
+steam = [2623190]
+loader = "files"
+nexus = "oblivionremastered"
+unreal = true
+mods = "OblivionRemastered/Content/Dev/ObvData/Data"
+plugins = "oblivionremastered"
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music"]
+beside = { "Data/" = "OblivionRemastered/Content/Dev/ObvData", "ObvData/" = "OblivionRemastered/Content/Dev", "obse64_loader.exe" = "OblivionRemastered/Binaries/Win64", "OBSE/" = "OblivionRemastered/Binaries/Win64" }
+launch = [{ name = "OBSE64", has = "OblivionRemastered/Binaries/Win64/obse64_loader.exe", program = "OblivionRemastered.exe", with = "OblivionRemastered/Binaries/Win64/obse64_loader.exe" }]
+saves = ["Documents/My Games/Oblivion Remastered/Saved/SaveGames"]

@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- Oblivion Remastered, with its plugins, .pak mods, UE4SS and OBSE64.
 - Unreal Engine games: Hogwarts Legacy, Palworld, S.T.A.L.K.E.R. 2, Clair Obscur: Expedition 33,
   Black Myth: Wukong, TEKKEN 8 and Ready or Not; any other can be added in "Add game".
 - The Sims 4: mods go to its folder in Documents.

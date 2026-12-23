@@ -30,6 +30,8 @@ pub fn extender(k: Kind) -> Extender {
         Kind::FalloutNv => ("NVSE", "nvse_loader.exe", &["FalloutNVLauncher.exe"]),
         Kind::Fallout4 => ("F4SE", "f4se_loader.exe", &["Fallout4Launcher.exe"]),
         Kind::Starfield => ("SFSE", "sfse_loader.exe", &[]),
+        // Its place and its launch option are in the game's definition.
+        Kind::OblivionRemastered => ("OBSE64", "", &[]),
     };
     Extender { name, loader, launchers }
 }
@@ -45,6 +47,7 @@ fn my_games(g: &Game, k: Kind) -> Option<PathBuf> {
         Kind::FalloutNv => &["FalloutNV", "FalloutNV_Epic"],
         Kind::Fallout4 => &["Fallout4", "Fallout4 GOG", "Fallout4 EPIC"],
         Kind::Starfield => &["Starfield"],
+        Kind::OblivionRemastered => &["Oblivion Remastered"],
     };
     let user = crate::plugins::user_dir(g)?;
     let docs = ["Documents", "My Documents"].map(|d| user.join(d).join("My Games"));
@@ -200,7 +203,7 @@ fn rules(k: Kind) -> Option<Rules> {
     const NEW: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("sResourceDataDirsFinal", "")];
     const OLD: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("SInvalidationFile", "")];
     Some(match k {
-        Kind::Skyrim | Kind::SkyrimSe => return None,
+        Kind::Skyrim | Kind::SkyrimSe | Kind::OblivionRemastered => return None,
         Kind::Fallout4 => Rules { ini: "Fallout4Custom.ini", default: None, keys: NEW, archive: None },
         Kind::Starfield => Rules { ini: "StarfieldCustom.ini", default: None, keys: NEW, archive: None },
         Kind::Fallout3 | Kind::FalloutNv => Rules { ini: "Fallout.ini", default: Some("Fallout_default.ini"), keys: OLD, archive: Some(("Fallout - Invalidation.bsa", 0x68)) },
