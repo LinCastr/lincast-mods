@@ -42,6 +42,16 @@ pub struct GameDef {
     /// What a mod has directly in `mods`: names, or "*.ext".
     #[serde(default)]
     pub inside: Vec<String>,
+    /// What lies beside this in the archive goes to that folder: file names, "folder/" or "*.ext".
+    #[serde(default)]
+    pub beside: BTreeMap<String, String>,
+    /// A folder of the Windows user where the game reads mods, which the other paths call
+    /// ".lincast-user".
+    #[serde(default)]
+    pub user: Option<String>,
+    /// Baldur's Gate 3's list of mods, in the Windows user's folder.
+    #[serde(default)]
+    pub modsettings: Option<String>,
     /// Loose files by extension → their folder.
     #[serde(default)]
     pub loose: BTreeMap<String, String>,
@@ -67,13 +77,13 @@ struct File {
 fn parse(text: &str) -> Result<Vec<GameDef>> {
     let f: File = toml::from_str(text)?;
     for g in &f.game {
-        let dirs = [&g.mods].into_iter().filter(|m| !m.is_empty()).chain(g.folders.values()).chain(g.loose.values()).chain(&g.roots).chain(&g.dlls);
+        let dirs = [&g.mods].into_iter().filter(|m| !m.is_empty()).chain(g.folders.values()).chain(g.loose.values()).chain(g.beside.values().filter(|b| !b.is_empty())).chain(&g.roots).chain(&g.dlls);
         for d in dirs {
             if !is_safe(d) {
                 bail!("{}: {}", g.name, tr!("{d:?} has to be a path inside the game folder", "{d:?} tem que ser um caminho dentro da pasta do jogo"));
             }
         }
-        for p in g.settings.iter().chain(&g.saves) {
+        for p in g.settings.iter().chain(&g.saves).chain(&g.user).chain(&g.modsettings) {
             let rel = p.strip_prefix("~/").unwrap_or(p);
             if rel.is_empty() || !is_safe(rel) {
                 bail!("{}: {}", g.name, tr!("{p:?} has to be a path inside the user's folder", "{p:?} tem que ser um caminho dentro da pasta do usuário"));

@@ -111,6 +111,9 @@ pub fn not_started(g: &Game) -> Option<&'static str> {
 /// Brings the launcher and the .ini in line with the mods that are on. The caller holds the
 /// game's lock.
 pub fn sync(g: &Game) -> Result<()> {
+    if crate::larian::applies(g) {
+        return crate::larian::sync(g);
+    }
     let Some(k) = kind(g) else { return Ok(()) };
     let mut recs = records::load(g.steam.appid);
     let swap = to_swap(g, &recs);
@@ -151,7 +154,7 @@ pub fn tidy(g: &Game) {
 
 /// `sync` for who doesn't hold the lock.
 pub fn prepare(g: &Game) -> Result<()> {
-    if kind(g).is_none() {
+    if kind(g).is_none() && !crate::larian::applies(g) {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;

@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub const DISABLED: &str = ".lincast-disabled";
 /// Copies of files that a newer mod replaced: `<n>/<path in the game>`.
 pub const KEPT: &str = ".lincast-replaced";
+/// Link to a folder of the Windows user, for games that read mods from there.
+pub const USER: &str = ".lincast-user";
 
 /// Is there anything at this path (a broken symlink counts)?
 pub fn exists(p: &Path) -> bool {
@@ -137,6 +139,16 @@ impl Deploy {
         Ok(())
     }
 
+    /// Makes `at` a link to a folder.
+    pub fn link(&mut self, to: &Path, at: &Path) -> Result<()> {
+        if exists(at) {
+            self.set_aside(at)?;
+        }
+        std::os::unix::fs::symlink(to, at).with_context(|| tr!("creating {}", "criando {}", at.display()))?;
+        self.log.push(Undo::Remove(at.to_path_buf()));
+        Ok(())
+    }
+
     /// Keeps the changes and deletes the replaced files.
     pub fn commit(mut self) {
         self.done = true;
@@ -154,7 +166,7 @@ impl Drop for Deploy {
         }
         for u in self.log.drain(..).rev() {
             let r = match &u {
-                Undo::Remove(p) if p.is_dir() => fs::remove_dir(p),
+                Undo::Remove(p) if p.is_dir() && !p.is_symlink() => fs::remove_dir(p),
                 Undo::Remove(p) => fs::remove_file(p),
                 Undo::Back { from, to } => rename(from, to),
             };

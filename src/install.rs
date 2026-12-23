@@ -1,6 +1,6 @@
 //! Installs a mod from an archive (.zip natively; .7z/.rar through 7z or bsdtar).
 
-use crate::deploy::{DISABLED, Deploy, Names, exists};
+use crate::deploy::{DISABLED, Deploy, Names, USER, exists};
 use crate::defs::GameDef;
 use crate::fomod::{self, Choices};
 use crate::games::{Game, Loader};
@@ -180,6 +180,15 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
     let mut recs = records::load(appid);
     let dir = game.dir().to_path_buf();
     let off = dir.join(DISABLED);
+    let mut tx = Deploy::new(&dir);
+    if game.def.is_some_and(|d| d.user.is_some()) && game.loader == Loader::Files {
+        let to = game.user_dir().filter(|d| d.is_dir());
+        let to = to.with_context(|| tr!("open {} once so it creates its folder, then try again", "abra {} uma vez para ele criar a pasta dele e tente de novo", game.steam.name))?;
+        let at = dir.join(USER);
+        if fs::read_link(&at).ok().as_ref() != Some(&to) {
+            tx.link(&to, &at)?;
+        }
+    }
 
     // Spell every path like the folder does, enabled or disabled.
     let (mut names, mut off_names) = (Names::new(&dir), Names::new(&off));
@@ -237,7 +246,6 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
     }
 
     let mut gone: Vec<PathBuf> = Vec::new();
-    let mut tx = Deploy::new(&dir);
     if let Some(i) = me.filter(|i| recs.mods[*i].off.is_some()) {
         crate::mods::switch(&dir, &mut recs, &mut tx, i, true)?;
     }
@@ -539,6 +547,29 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
                 && !(has_source && first(r).eq_ignore_ascii_case("src"))
             {
                 plan.files.push((f.clone(), r.to_path_buf()));
+            }
+        }
+        return Ok(plan);
+    }
+    // By name first: a loader comes with .dlls like the ones of its mods.
+    let is_beside = |k: &str, r: &Path| {
+        let (name, deep) = (first(r).to_lowercase(), r.components().count() > 1);
+        match (k.strip_prefix("*."), k.strip_suffix('/')) {
+            (Some(ext), _) => !deep && name.ends_with(&format!(".{}", ext.to_lowercase())),
+            (_, Some(dir)) => deep && name.eq_ignore_ascii_case(dir),
+            _ => !deep && name.eq_ignore_ascii_case(k),
+        }
+    };
+    let beside = |exact: bool| {
+        let keys = def.beside.iter().filter(move |(k, _)| k.starts_with("*.") != exact);
+        keys.filter_map(|(k, to)| Some((base(&|r| is_beside(k, r))?, to))).min_by_key(|(b, _)| b.components().count())
+    };
+    if let Some((b, to)) = beside(true).or_else(|| beside(false)) {
+        for f in &files {
+            if let Ok(r) = rel(f).strip_prefix(&b)
+                && !top_doc(r)
+            {
+                plan.files.push((f.clone(), Path::new(to).join(r)));
             }
         }
         return Ok(plan);

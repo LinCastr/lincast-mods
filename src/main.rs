@@ -20,6 +20,7 @@ mod gui;
 mod install;
 mod ipc;
 mod labels;
+mod larian;
 mod launchers;
 mod loaders;
 mod log;

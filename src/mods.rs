@@ -777,6 +777,10 @@ pub fn restore(game: &Game) -> Result<Restored> {
     records::save(appid, &recs)?;
     crate::plugins::tidy(game);
     crate::bethesda::tidy(game);
+    let link = dir.join(crate::deploy::USER);
+    if link.is_symlink() && records::load(appid).mods.is_empty() {
+        std::fs::remove_file(link)?;
+    }
     crate::profiles::forget_removed(game);
     recs = records::load(appid);
     let loader = result?;

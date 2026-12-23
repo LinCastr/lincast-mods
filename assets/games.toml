@@ -146,3 +146,17 @@ roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "geometries", "sfse", "video"]
 settings = ["Documents/My Games/Starfield/StarfieldPrefs.ini", "Documents/My Games/Starfield/StarfieldCustom.ini"]
 saves = ["Documents/My Games/Starfield/Saves"]
+
+[[game]]
+name = "Baldur's Gate 3"
+steam = [1086940]
+loader = "files"
+nexus = "baldursgate3"
+user = "AppData/Local/Larian Studios/Baldur's Gate 3"
+mods = ".lincast-user/Mods"
+modsettings = "AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/modsettings.lsx"
+roots = ["Data", "bin"]
+beside = { "DWrite.dll" = "bin", "bink2w64.dll" = "bin", "NativeMods/" = "bin", "Public/" = "Data", "Generated/" = "Data" }
+loose = { pak = ".lincast-user/Mods" }
+dlls = ["bin/DWrite.dll"]
+saves = ["AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames"]

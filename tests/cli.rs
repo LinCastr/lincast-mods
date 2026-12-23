@@ -1376,3 +1376,68 @@ fn a_list_goes_to_a_new_profile() {
     assert!(!h.run(&["profile", "skyrim", out.to_str().unwrap()]).0, "a list of another game");
     drop(s);
 }
+
+/// A .pak of Baldur's Gate 3 with a meta.lsx, in the format of version 18.
+fn pak(folder: &str, uuid: &str) -> Vec<u8> {
+    let meta = format!(
+        "<?xml version=\"1.0\"?><save><region id=\"Config\"><node id=\"root\"><children><node id=\"ModuleInfo\"><attribute id=\"Folder\" type=\"LSString\" value=\"{folder}\"/><attribute id=\"Name\" type=\"LSString\" value=\"{folder}\"/><attribute id=\"UUID\" type=\"FixedString\" value=\"{uuid}\"/></node></children></node></region></save>"
+    );
+    let packed = lz4_flex::block::compress(meta.as_bytes());
+    let mut entry = format!("Mods/{folder}/meta.lsx").into_bytes();
+    entry.resize(256, 0);
+    entry.extend(40u32.to_le_bytes());
+    entry.extend([0, 0, 0, 2]);
+    entry.extend((packed.len() as u32).to_le_bytes());
+    entry.extend((meta.len() as u32).to_le_bytes());
+    let list = lz4_flex::block::compress(&entry);
+    let mut out = b"LSPK".to_vec();
+    out.extend(18u32.to_le_bytes());
+    out.extend((40 + packed.len() as u64).to_le_bytes());
+    out.extend((list.len() as u32 + 8).to_le_bytes());
+    out.resize(40, 0);
+    out.extend(packed);
+    out.extend(1u32.to_le_bytes());
+    out.extend((list.len() as u32).to_le_bytes());
+    out.extend(list);
+    out
+}
+
+/// The .pak goes to the Windows user's folder and to the game's list, and leaves both.
+#[test]
+fn baldurs_gate_3_mods_go_in_the_games_list() {
+    let h = Home::new("bg3");
+    let g = h.game(1086940, "Baldurs Gate 3", &["bin/bg3.exe", "Data/Gustav.pak"]);
+    let zip = |name: &str, uuid: &str| {
+        let p = h.0.join(format!("{name}.zip"));
+        let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        for (f, d) in [(format!("{name}.pak"), pak(name, uuid)), ("info.json".into(), b"{}".to_vec())] {
+            z.start_file(f, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(&d).unwrap();
+        }
+        z.finish().unwrap();
+        p.to_str().unwrap().to_string()
+    };
+    let (a, b) = (zip("Alpha", "11111111-1111-1111-1111-111111111111"), zip("Beta", "22222222-2222-2222-2222-222222222222"));
+    let (ok, out) = h.run(&["install", "1086940", &a]);
+    assert!(!ok && out.contains("open Baldurs Gate 3 once"), "{out}");
+
+    let user = prefix(&h, 1086940).join("drive_c/users/steamuser/AppData/Local/Larian Studios/Baldur's Gate 3");
+    let list = user.join("PlayerProfiles/Public/modsettings.lsx");
+    fs::create_dir_all(list.parent().unwrap()).unwrap();
+    let vanilla = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<save>\n    <region id=\"ModuleSettings\">\n        <node id=\"root\">\n            <children>\n                <node id=\"Mods\">\n                    <children>\n                        <node id=\"ModuleShortDesc\">\n                            <attribute id=\"Name\" type=\"LSString\" value=\"GustavX\"/>\n                            <attribute id=\"UUID\" type=\"guid\" value=\"cb555efe-2d9e-131f-8195-a89329d218ea\"/>\n                        </node>\n                    </children>\n                </node>\n            </children>\n        </node>\n    </region>\n</save>\n";
+    fs::write(&list, vanilla).unwrap();
+    h.ok(&["install", "1086940", &a]);
+    h.ok(&["install", "1086940", &b]);
+    assert!(user.join("Mods/Alpha.pak").is_file() && !user.join("Mods/info.json").exists());
+    let at = |name: &str| read(list.clone()).find(&format!("value=\"{name}\""));
+    assert!(at("GustavX") < at("Alpha") && at("Alpha") < at("Beta"));
+    h.ok(&["order", "1086940", "Beta", "1"]);
+    assert!(at("GustavX") < at("Beta") && at("Beta") < at("Alpha"));
+    h.ok(&["disable", "1086940", "Beta"]);
+    assert!(at("Beta").is_none() && at("Alpha").is_some() && !user.join("Mods/Beta.pak").exists());
+    h.ok(&["enable", "1086940", "Beta"]);
+    assert!(at("Beta").is_some());
+    h.ok(&["restore", "1086940"]);
+    assert_eq!(read(list), vanilla);
+    assert!(!g.join(".lincast-user").exists() && !user.join("Mods/Alpha.pak").exists());
+}

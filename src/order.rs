@@ -47,5 +47,6 @@ pub fn move_to(g: &Game, id: &str, to: usize) -> Result<()> {
     records::save(appid, &recs)?;
     tx.commit();
     mods::remove_empty(&g.dir().join(KEPT));
+    crate::bethesda::tidy(g);
     Ok(())
 }

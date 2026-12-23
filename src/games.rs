@@ -93,7 +93,10 @@ impl Game {
     pub fn kind(&self) -> String {
         match (self.loader, self.mods_rel()) {
             (Loader::Files, "") => tr!("Game folder", "Pasta do jogo"),
-            (Loader::Files, dir) => tr!("{dir} folder", "Pasta {dir}"),
+            (Loader::Files, dir) => {
+                let dir = dir.strip_prefix(crate::deploy::USER).map_or(dir, |d| d.trim_start_matches('/'));
+                tr!("{dir} folder", "Pasta {dir}")
+            }
             (l, _) => l.label().to_string(),
         }
     }
@@ -111,6 +114,12 @@ impl Game {
 
     pub fn mods_dir(&self) -> PathBuf {
         self.dir().join(self.mods_rel())
+    }
+
+    /// Where the link to the user's folder leads, for the games that have one.
+    pub fn user_dir(&self) -> Option<PathBuf> {
+        let rel = self.def.filter(|_| self.loader == Loader::Files)?.user.as_ref()?;
+        Some(crate::plugins::user_dir(self)?.join(rel))
     }
 
     /// Where disabled mods live (out of the loader's sight, never deleted).

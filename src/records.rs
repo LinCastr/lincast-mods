@@ -71,6 +71,9 @@ pub struct Records {
     /// The game's .ini was changed so that it uses the mods' loose files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<crate::bethesda::Loose>,
+    /// Modules the app put in the game's list of mods (Baldur's Gate 3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listed: Vec<String>,
     /// Profile in use; empty until it is named.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub profile: String,
