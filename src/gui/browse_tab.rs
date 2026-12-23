@@ -28,6 +28,7 @@ pub enum Pending {
     Restore(u32),
     /// A list of mods: what was typed in the dialog.
     Import,
+    Collection(Box<super::import_list::Plan>),
 }
 
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
@@ -296,6 +297,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         }
         Some(Pending::Replace(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, true),
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
+        Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
         Some(Pending::Import) => super::import_list::run(ui, state, &ui.get_confirm_value()),
         None => {}
     }

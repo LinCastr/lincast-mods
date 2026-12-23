@@ -641,6 +641,7 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
         }
     };
     log::line(&format!("received {}", link.redacted()));
+    let of_collection = import_list::arrived(ui, &link);
     let Some(i) = state.games.iter().position(|g| g.matches_nexus(&link.domain)) else {
         return set_msg(
             ui,
@@ -693,7 +694,9 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
                 let _ = std::fs::remove_file(&dl.path);
                 // Other games: the Nexus lists the mod's requirements. SMAPI mods are
                 // checked from their manifests when the mods folder changes.
-                ask_nexus_deps(&weak, &game, &rec.name, link.mod_id);
+                if !of_collection {
+                    ask_nexus_deps(&weak, &game, &rec.name, link.mod_id);
+                }
                 match rec.warning.or_else(|| twin_warning(&game, &rec.name, mods::Source::Nexus)) {
                     Some(w) => finish(&weak, tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                     None => finish(&weak, tr!("Installed: {}", "Instalado: {}", rec.name), false),
@@ -1465,6 +1468,9 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             if let Some(ui) = weak.upgrade() {
                 if url.starts_with("ror2mm://") {
                     handle_thunderstore(&ui, &state.borrow(), &url);
+                } else if let Some(l) = crate::collections::parse(&url) {
+                    log::line(&format!("received collection {} of {}", l.slug, l.domain));
+                    import_list::collection(&ui, &mut state.borrow_mut(), l);
                 } else {
                     handle_nxm(&ui, &mut state.borrow_mut(), &url);
                 }
@@ -1737,6 +1743,14 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_collection_ready(move || {
+            if let Some(ui) = weak.upgrade() {
+                import_list::collection_ready(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_import_list(move || {

@@ -46,6 +46,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   the ones that need a missing file marked, and sorted by LOOT's own library and lists.
 - **Profile codes** from r2modman and the Thunderstore app: installs the same mods in the same versions,
   with their settings.
+- **Nexus collections**, from the site's button or by address: skips what you already have. Premium accounts
+  install everything at once; free ones get the pages one at a time, because the Nexus asks for a click.
 - **FOMOD installers**: mods that ask what to install open their own steps, with pictures.
 - Turn mods on and off without deleting them; remove sends everything the mod installed to
   the trash, keeping shared libraries other mods still use.
@@ -141,6 +143,7 @@ lincast-mods restore <game>       send everything the app installed to the trash
 lincast-mods conflicts <game>     files that more than one mod has, and whose is in use
 lincast-mods plugins <game> [sort | on <plugin> | off <plugin>]
 lincast-mods profile <game> <code>
+lincast-mods collection <game> <address>
 lincast-mods prefer <game> <mod> <other>
 lincast-mods unity                list Unity games without a loader
 lincast-mods loader <game> melonloader|bepinex
@@ -160,7 +163,6 @@ lincast-mods ts install <game> <package>
 
 ## Roadmap
 
-- Nexus collections.
 
 ## Credits
 

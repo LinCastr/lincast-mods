@@ -2,6 +2,7 @@
 #[macro_use]
 mod i18n;
 mod browse;
+mod collections;
 mod config;
 mod defs;
 mod deploy;
@@ -57,6 +58,7 @@ Mods
   search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  collection <game> <address>     list what is missing of a Nexus collection (the window installs)
   profile <game> <code>           install the mods of a Thunderstore profile code
   r2modman                        list r2modman profiles of installed games
   r2modman import <game> [profile]
@@ -343,6 +345,19 @@ fn run(args: &[String]) -> Result<()> {
             println!("{}", profile_code::report_text(&p, &r));
             if !r.failed.is_empty() {
                 bail!("{}", tr!("some mods weren't installed", "alguns mods não foram instalados"));
+            }
+        }
+        ("collection", [q, link]) => {
+            let g = game(q)?;
+            let link = collections::parse(link).context(tr!("not the address of a Nexus collection", "não é o endereço de uma coleção do Nexus"))?;
+            if !g.matches_nexus(&link.domain) {
+                bail!("{}", tr!("this collection is for another game ({})", "esta coleção é de outro jogo ({})", link.domain));
+            }
+            let c = collections::fetch(&link)?;
+            let missing = collections::missing(&g, &c);
+            println!("{}", tr!("{} (revision {}): {} mods, {} missing", "{} (revisão {}): {} mods, faltam {}", c.name, c.revision, c.items.len(), missing.len()));
+            for i in &missing {
+                println!("  {}  {}", i.name, collections::page(i));
             }
         }
         ("ts" | "thunderstore", ["install", q, pkg]) => {

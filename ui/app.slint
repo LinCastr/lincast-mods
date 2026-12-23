@@ -1459,6 +1459,7 @@ export component AppWindow inherits Window {
     in-out property <bool> confirm-input;
     in-out property <string> confirm-value;
     callback import-list();
+    callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
     callback replace-prompt(int, string, string);
     callback fomod-click(int, int);
@@ -1707,7 +1708,7 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     clicked => { root.install-vcrun(); }
                 }
-                if root.game-tab == 0 && root.has-thunderstore: LinkText {
+                if root.game-tab == 0 && (root.has-thunderstore || root.has-nexus): LinkText {
                     text: @tr("Import a list");
                     vertical-alignment: center;
                     clicked => { root.import-list(); }

@@ -30,9 +30,6 @@ impl NxmLink {
         let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
         let parts: Vec<&str> = path.trim_end_matches('/').split('/').collect();
         let [domain, "mods", mod_id, "files", file_id] = parts.as_slice() else {
-            if parts.get(1) == Some(&"collections") {
-                bail!("{}", tr!("Nexus collections are not supported yet", "coleções do Nexus ainda não são suportadas"));
-            }
             bail!("{}", tr!("unknown nxm:// link format", "link nxm:// em formato desconhecido"));
         };
         let mut key = None;
