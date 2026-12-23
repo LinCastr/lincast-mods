@@ -25,7 +25,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
         # Marks the copies that update themselves (src/update.rs).
-        run: LINCAST_RELEASE=1 cargo build --release --locked
+        # LINCAST_NEXUS_APP: the name the Nexus gave the app, for signing in through the site
+        # (src/nexus_login.rs). Empty until they register it.
+        env:
+          LINCAST_RELEASE: 1
+          LINCAST_NEXUS_APP: ${{ vars.NEXUS_APP }}
+        run: cargo build --release --locked
       - name: Package
         run: |
           mkdir dist

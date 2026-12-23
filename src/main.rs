@@ -24,6 +24,7 @@ mod meta;
 mod migrate;
 mod mods;
 mod nexus;
+mod nexus_login;
 mod plugins;
 mod profile_code;
 mod profiles;

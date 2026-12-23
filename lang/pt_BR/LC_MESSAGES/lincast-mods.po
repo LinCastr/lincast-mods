@@ -332,3 +332,12 @@ msgstr "Copiar relatório"
 
 msgid "Report a problem"
 msgstr "Relatar um problema"
+
+msgid "Waiting…"
+msgstr "Esperando…"
+
+msgid "Sign in with the browser"
+msgstr "Entrar pelo navegador"
+
+msgid "Or paste an API key"
+msgstr "Ou cole uma chave da API"

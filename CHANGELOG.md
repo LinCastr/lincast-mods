@@ -6,6 +6,7 @@
 - Downloads are checked before they are used (size, SHA-256 when the site gives it, and the zip itself),
   and one that stops halfway continues from where it was.
 - "Copy report" in Settings, and `diagnose`: a text about the system, the game and its mods for bug reports.
+- Signing in to the Nexus through the browser is ready, and shows up once the Nexus registers the app.
 
 ## 0.2.2
 

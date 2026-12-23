@@ -924,6 +924,22 @@ fn refresh_nexus_status(ui: &AppWindow) {
     });
 }
 
+/// Saves a key the Nexus accepts, and says how it went. Off the UI thread.
+fn use_key(weak: &slint::Weak<AppWindow>, key: &str) {
+    let (txt, ok) = match nexus::validate(key) {
+        Ok((name, premium)) => match nexus::save_key(key) {
+            Ok(place) => (tr!("{}. Key saved {place}.", "{}. Chave guardada {place}.", connected(&name, premium)), true),
+            Err(e) => (tr!("The key works, but it couldn't be saved: {e:#}", "A chave funciona, mas não deu para guardar: {e:#}"), false),
+        },
+        Err(e) => (tr!("Key not accepted: {e:#}", "Chave não aceita: {e:#}"), false),
+    };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        ui.set_key_busy(false);
+        ui.set_nexus_status(txt.into());
+        ui.set_nexus_ok(ok);
+    });
+}
+
 fn connected(name: &str, premium: bool) -> String {
     if premium { tr!("Signed in as {name} · premium account", "Conectado como {name} · conta premium") } else { tr!("Signed in as {name} · free account", "Conectado como {name} · conta gratuita") }
 }
@@ -1534,20 +1550,25 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             ui.set_key_busy(true);
             let weak = weak.clone();
             let key = key.to_string();
-            std::thread::spawn(move || {
-                // Only save a key the Nexus accepts.
-                let (txt, ok) = match nexus::validate(&key) {
-                    Ok((name, premium)) => match nexus::save_key(&key) {
-                        Ok(place) => (tr!("{}. Key saved {place}.", "{}. Chave guardada {place}.", connected(&name, premium)), true),
-                        Err(e) => (tr!("The key works, but it couldn't be saved: {e:#}", "A chave funciona, mas não deu para guardar: {e:#}"), false),
-                    },
-                    Err(e) => (tr!("Key not accepted: {e:#}", "Chave não aceita: {e:#}"), false),
-                };
-                let _ = weak.upgrade_in_event_loop(move |ui| {
-                    ui.set_key_busy(false);
-                    ui.set_nexus_status(txt.into());
-                    ui.set_nexus_ok(ok);
-                });
+            std::thread::spawn(move || use_key(&weak, &key));
+        });
+    }
+    ui.set_can_sign_in(crate::nexus_login::available());
+    {
+        let weak = ui.as_weak();
+        ui.on_sign_in(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_key_busy(true);
+            ui.set_nexus_status(tr!("Accept in the page that opened in your browser.", "Aceite na página que abriu no navegador.").into());
+            let weak = weak.clone();
+            std::thread::spawn(move || match crate::nexus_login::run(open) {
+                Ok(key) => use_key(&weak, &key),
+                Err(e) => {
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        ui.set_key_busy(false);
+                        ui.set_nexus_status(tr!("Not signed in: {e:#}", "Não conectado: {e:#}").into());
+                    });
+                }
             });
         });
     }

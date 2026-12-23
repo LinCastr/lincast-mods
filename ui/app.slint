@@ -781,6 +781,9 @@ component SettingsPage inherits VerticalLayout {
     in-out property <int> theme-mode;
     in-out property <int> lang-mode;
     callback save-key(string);
+    // Only a build the Nexus registered can sign in through the site.
+    in property <bool> can-sign-in;
+    callback sign-in();
     callback clear-key();
     callback register-handler();
     callback open-key-page();
@@ -811,8 +814,17 @@ component SettingsPage inherits VerticalLayout {
     Rectangle { height: 18px; }
 
     GroupLabel { text: "NEXUS MODS"; }
+    if root.can-sign-in && !root.nexus-ok: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: root.key-busy ? @tr("Waiting…") : @tr("Sign in with the browser");
+            primary: true;
+            enabled: !root.key-busy;
+            clicked => { root.sign-in(); }
+        }
+    }
     Text {
-        text: @tr("API key");
+        text: root.can-sign-in && !root.nexus-ok ? @tr("Or paste an API key") : @tr("API key");
         color: Theme.text;
     }
     HorizontalLayout {
@@ -851,7 +863,7 @@ component SettingsPage inherits VerticalLayout {
         }
         Button {
             text: root.key-busy ? @tr("Checking…") : @tr("Save");
-            primary: true;
+            primary: !root.can-sign-in;
             clicked => {
                 if key.text != "" && !root.key-busy {
                     root.save-key(key.text);
@@ -1612,6 +1624,8 @@ export component AppWindow inherits Window {
     callback filter-changed(string);
     callback show-settings();
     callback save-key(string);
+    in property <bool> can-sign-in;
+    callback sign-in();
     callback clear-key();
     callback register-handler();
     callback open-key-page();
@@ -1752,6 +1766,8 @@ export component AppWindow inherits Window {
                     lang-mode <=> root.lang-mode;
                     lang-changed(i) => { root.lang-changed(i); }
                     save-key(k) => { root.save-key(k); }
+                    can-sign-in: root.can-sign-in;
+                    sign-in => { root.sign-in(); }
                     clear-key => { root.clear-key(); }
                     register-handler => { root.register-handler(); }
                     open-key-page => { root.open-key-page(); }
