@@ -452,3 +452,6 @@ msgstr "Configurações próprias"
 
 msgid "Saves of its own"
 msgstr "Saves próprios"
+
+msgid "Share…"
+msgstr "Compartilhar…"

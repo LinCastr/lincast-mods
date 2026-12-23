@@ -10,7 +10,10 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
-const API: &str = "https://thunderstore.io/api/experimental/package";
+/// Test builds can point to a server of their own.
+pub fn site() -> String {
+    std::env::var("LINCAST_THUNDERSTORE").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "https://thunderstore.io".into())
+}
 
 /// A package as the user names it: `Namespace-Name`, `Namespace-Name-1.2.3`, a
 /// thunderstore.io page or an r2modman `ror2mm://` link.
@@ -127,8 +130,8 @@ fn package_from(v: &serde_json::Value) -> Result<Package> {
 pub fn fetch(r: &PackageRef) -> Result<Package> {
     let (ns, name) = (&r.namespace, &r.name);
     match &r.version {
-        Some(v) => package_from(&get(&format!("{API}/{ns}/{name}/{v}/"))?),
-        None => package_from(&get(&format!("{API}/{ns}/{name}/"))?["latest"]),
+        Some(v) => package_from(&get(&format!("{}/api/experimental/package/{ns}/{name}/{v}/", site()))?),
+        None => package_from(&get(&format!("{}/api/experimental/package/{ns}/{name}/", site()))?["latest"]),
     }
 }
 
@@ -186,7 +189,7 @@ pub fn schema() -> Option<serde_json::Value> {
     let fresh = fs::metadata(&p)
         .and_then(|m| m.modified())
         .is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 24 * 3600));
-    if !fresh && let Ok(v) = get("https://thunderstore.io/api/experimental/schema/dev/latest/") {
+    if !fresh && let Ok(v) = get(&format!("{}/api/experimental/schema/dev/latest/", site())) {
         let _ = fs::create_dir_all(cache_dir());
         let _ = fs::write(&p, v.to_string());
         return Some(v);

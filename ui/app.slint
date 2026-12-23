@@ -515,6 +515,7 @@ component ProfilePicker inherits Rectangle {
     in property <int> own-settings;
     in property <int> own-saves;
     callback own(string, bool);
+    callback share();
     height: 30px;
     width: row.preferred-width;
     border-radius: Theme.radius;
@@ -595,6 +596,10 @@ component ProfilePicker inherits Rectangle {
                 MenuItem {
                     text: @tr("Rename…");
                     clicked => { root.rename(); }
+                }
+                MenuItem {
+                    text: @tr("Share…");
+                    clicked => { root.share(); }
                 }
                 if root.own-settings >= 0 && (root.names.length > 1 || root.own-settings == 1): MenuItem {
                     text: @tr("Settings of its own");
@@ -2347,6 +2352,7 @@ export component AppWindow inherits Window {
     in property <int> own-settings;
     in property <int> own-saves;
     callback own-set(string, bool);
+    callback share-profile();
     in property <string> app-version;
     in-out property <string> new-version;
     in property <bool> can-update;
@@ -2598,7 +2604,8 @@ export component AppWindow inherits Window {
                                 rename => { root.rename-profile(); }
                                 own-settings: root.own-settings;
                                 own-saves: root.own-saves;
-                                own(what, on) => { root.own-set(what, on); }
+                                share => { root.share-profile(); }
+                                    own(what, on) => { root.own-set(what, on); }
                                 delete => { root.delete-profile(); }
                             }
                         }

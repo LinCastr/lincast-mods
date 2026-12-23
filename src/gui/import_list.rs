@@ -81,6 +81,12 @@ pub fn install_profile(ui: &AppWindow, game: Game, p: Profile) {
             })?;
             Ok((profile_code::report_text(&p, &r), !r.failed.is_empty()))
         });
+        if result.is_ok() && !p.extra.nexus.is_empty() {
+            let list = Collection { name: p.name.clone(), revision: 0, items: p.extra.nexus.clone(), elsewhere: Vec::new() };
+            let (items, there) = (collections::missing(&game, &list), collections::installed(&game, &list));
+            let premium = nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, premium)| premium));
+            return collect(weak, Plan { game, name: p.name, items, there, premium }, false);
+        }
         let (msg, err) = result.unwrap_or_else(|e| (tr!("Import failed: {e:#}", "A importação falhou: {e:#}"), true));
         log::line(&msg);
         let appid = game.steam.appid as i32;
@@ -184,12 +190,20 @@ pub fn list_ready(ui: &AppWindow, state: &mut State) {
         Some(Ready::Collection(p, t)) => (p, t),
         Some(Ready::Profile(p)) => {
             let title = if p.1.name.is_empty() { tr!("Profile", "Perfil") } else { p.1.name.clone() };
-            let n = p.1.mods.iter().filter(|m| !crate::thunderstore::is_loader_pack(&m.package)).count();
+            let n = p.1.extra.nexus.len() + p.1.mods.iter().filter(|m| !crate::thunderstore::is_loader_pack(&m.package)).count();
             let mut text = if n == 1 { "1 mod".to_string() } else { tr!("{n} mods", "{n} mods") };
             if !p.1.configs.is_empty() {
                 text += &tr!(" and their settings", " e as configurações deles");
             }
-            browse_tab::confirm(ui, state, &title, &(text + "."), &tr!("Install", "Instalar"), Pending::Profile(p));
+            text += ".";
+            if !p.1.extra.others.is_empty() {
+                text += &tr!(" Get these yourself: {}.", " Estes você precisa pegar por conta própria: {}.", p.1.extra.others.join(", "));
+            }
+            if !p.1.extra.nexus.is_empty() {
+                text += "\n\n";
+                text += &tr!("The ones from the Nexus are downloaded with your account; with a free one, their pages open one at a time.", "Os do Nexus são baixados com a sua conta; com uma gratuita, as páginas abrem uma de cada vez.");
+            }
+            browse_tab::confirm(ui, state, &title, &text, &tr!("Install", "Instalar"), Pending::Profile(p));
             return ask_where(ui);
         }
         None => return,
@@ -210,30 +224,35 @@ pub fn run_collection(ui: &AppWindow, plan: Plan) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let _lock = INSTALL_LOCK.lock();
-        if let Err(e) = turn_on(&plan, new) {
-            let msg = format!("{}: {e:#}", plan.name);
-            log::line(&msg);
-            let _ = weak.upgrade_in_event_loop(move |ui| {
-                ui.set_busy(false);
-                set_msg(&ui, msg, true);
-            });
-            return;
-        }
-        if plan.premium && !plan.items.is_empty() {
-            return download_all(weak, plan);
-        }
-        let appid = plan.game.steam.appid as i32;
-        let first = plan.items.first().map(collections::page);
-        *pages() = plan.items.into();
-        let msg = if first.is_none() { tr!("{}: every mod is on.", "{}: todos os mods estão ligados.", plan.name) } else { String::new() };
+        collect(weak, plan, new);
+    });
+}
+
+/// Turns on what is there and gets the rest. In a thread that holds the install lock.
+fn collect(weak: slint::Weak<AppWindow>, plan: Plan, new: bool) {
+    if let Err(e) = turn_on(&plan, new) {
+        let msg = format!("{}: {e:#}", plan.name);
+        log::line(&msg);
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_busy(false);
-            ui.invoke_nxm_finished(appid, msg.into(), false);
+            set_msg(&ui, msg, true);
         });
-        if let Some(p) = first {
-            super::open(&p);
-        }
+        return;
+    }
+    if plan.premium && !plan.items.is_empty() {
+        return download_all(weak, plan);
+    }
+    let appid = plan.game.steam.appid as i32;
+    let first = plan.items.first().map(collections::page);
+    *pages() = plan.items.into();
+    let msg = if first.is_none() { tr!("{}: every mod is on.", "{}: todos os mods estão ligados.", plan.name) } else { String::new() };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        ui.set_busy(false);
+        ui.invoke_nxm_finished(appid, msg.into(), false);
     });
+    if let Some(p) = first {
+        super::open(&p);
+    }
 }
 
 /// Before the downloads: the new profile, and the mods of the collection that are there but off.

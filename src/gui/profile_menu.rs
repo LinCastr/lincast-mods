@@ -1,10 +1,10 @@
 //! The profile menu of the game page: which list of mods is in use, and changing it.
 
 use super::browse_tab::{self, Pending};
-use super::{AppWindow, INSTALL_LOCK, State, log, refresh_mods, set_msg, set_progress};
+use super::{AppWindow, INSTALL_LOCK, State, copy_text, log, refresh_mods, set_msg, set_progress};
 use crate::games::Game;
 use crate::sets::{self, What};
-use crate::{mods, profiles, records};
+use crate::{mods, profile_code, profiles, records};
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -38,6 +38,21 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         ask_name(&ui, "");
         let options = [tr!("With the mods that are on", "Com os mods ligados agora"), tr!("Empty", "Vazio")];
         ui.set_confirm_options(ModelRc::new(VecModel::from(options.map(SharedString::from).to_vec())));
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_share_profile(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut st = st.borrow_mut();
+        let Some(code) = st.game().map(by_code) else { return };
+        let mut text = tr!("The list of the mods that are on, for another person to import.", "A lista dos mods ligados, para outra pessoa importar.");
+        if code {
+            text += &tr!(" A code is kept by Thunderstore, and works in r2modman too; whoever has it can see the settings that go along.", " O código fica guardado na Thunderstore e também funciona no r2modman; quem tiver ele consegue ver as configurações que vão junto.");
+        }
+        browse_tab::confirm(&ui, &mut st, &tr!("Share the profile {}", "Compartilhar o perfil {}", ui.get_profile()), &text, &if code { tr!("Share", "Compartilhar") } else { tr!("Save to a file", "Salvar em arquivo") }, Pending::Share);
+        if code {
+            let options = [tr!("Code", "Código"), tr!("Code without settings", "Código sem configurações"), tr!("File", "Arquivo")];
+            ui.set_confirm_options(ModelRc::new(VecModel::from(options.map(SharedString::from).to_vec())));
+        }
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_own_set(move |what, on| {
@@ -96,6 +111,46 @@ pub fn own(ui: &AppWindow, state: &State, what: What, on: bool) {
         set_msg(ui, format!("{e:#}"), true);
     }
     refresh_mods(ui, state);
+}
+
+/// "Share…": a code or a file with the mods that are on.
+pub fn share(ui: &AppWindow, state: &State) {
+    let Some(g) = state.game().cloned() else { return };
+    // Without a Thunderstore community there is only the file.
+    let choice = if by_code(&g) { ui.get_confirm_choice() } else { 2 };
+    ui.set_busy(true);
+    set_progress(ui, tr!("Preparing the profile…", "Preparando o perfil…"));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let run = || -> Result<String> {
+            let (list, data) = profile_code::export(&g, choice != 1)?;
+            let mut msg = if choice == 2 {
+                let name: String = list.name.chars().map(|c| if c == '/' { '-' } else { c }).collect();
+                let Some(at) = rfd::FileDialog::new().set_title(tr!("Save the profile", "Salvar o perfil")).set_file_name(format!("{name}.r2z")).save_file() else { return Ok(String::new()) };
+                std::fs::write(&at, data)?;
+                tr!("Saved: {}", "Salvo: {}", at.display())
+            } else {
+                let code = profile_code::upload(&data)?;
+                if copy_text(&code) { tr!("Code copied: {code}", "Código copiado: {code}") } else { tr!("Code: {code}", "Código: {code}") }
+            };
+            if !list.others.is_empty() {
+                msg += &tr!(". Left out, the app doesn't know where they came from: {}", ". Ficaram de fora, o app não sabe de onde vieram: {}", list.others.join(", "));
+            }
+            Ok(msg)
+        };
+        let (msg, err) = run().map_or_else(|e| (tr!("Not shared: {e:#}", "Não compartilhado: {e:#}"), true), |m| (m, false));
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            ui.set_busy(false);
+            set_progress(&ui, "");
+            if !msg.is_empty() {
+                set_msg(&ui, msg, err);
+            }
+        });
+    });
+}
+
+fn by_code(g: &Game) -> bool {
+    crate::thunderstore::community_cached(&g.steam).is_some() && g.loader != crate::games::Loader::Files
 }
 
 pub fn ask_name(ui: &AppWindow, name: &str) {

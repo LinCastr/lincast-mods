@@ -3,6 +3,7 @@
 
 use crate::games::Game;
 use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -14,12 +15,13 @@ pub struct Link {
     pub revision: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub domain: String,
     pub mod_id: u64,
     pub file_id: u64,
     pub name: String,
+    #[serde(default)]
     pub optional: bool,
 }
 

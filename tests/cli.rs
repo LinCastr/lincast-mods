@@ -65,6 +65,8 @@ impl Home {
             .env("HOME", &self.0)
             .env("PATH", format!("{}:{}", self.0.join("bin").display(), std::env::var("PATH").unwrap_or_default()))
             .env("LANG", "C")
+            // Nothing here talks to the real site.
+            .env("LINCAST_THUNDERSTORE", "http://127.0.0.1:9")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -1347,4 +1349,15 @@ fn a_list_goes_to_a_new_profile() {
     assert_eq!((g.join("BepInEx/plugins/Owner-Other").exists(), read(cfg)), (true, "mine".into()));
     h.ok(&["profile", "peak", z.to_str().unwrap(), "--new"]);
     assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends 2\n"));
+
+    // What this profile shares is the same list, with its settings.
+    let out = h.0.join("mine.r2z");
+    h.ok(&["share", "peak", out.to_str().unwrap()]);
+    h.ok(&["profiles", "peak", "use", "Default"]);
+    h.ok(&["profile", "peak", out.to_str().unwrap(), "--new"]);
+    assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends 2 2\n"));
+    assert_eq!((g.join("BepInEx/plugins/Owner-Other").exists(), read(g.join("BepInEx/config/cool.cfg"))), (false, "theirs".into()));
+    let s = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    assert!(!h.run(&["profile", "skyrim", out.to_str().unwrap()]).0, "a list of another game");
+    drop(s);
 }

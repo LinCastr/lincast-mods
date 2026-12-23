@@ -88,6 +88,7 @@ Mods
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
   collection <game> <address>     list what is missing of a Nexus collection (the window installs)
+  share <game> <file.r2z>         save the profile in use to a file for somebody else
   profile <game> <code> [--new]   install the mods of a profile code or file (.r2z), here or in a
                                   new profile
   r2modman                        list r2modman profiles of installed games
@@ -469,6 +470,13 @@ fn run(args: &[String]) -> Result<()> {
                 };
                 let launcher = g.other.map(|o| o.name).unwrap_or_default();
                 println!("{:>10}  {launcher:<7} {}  [{kind}]  {}", g.appid, g.name, g.dir.display());
+            }
+        }
+        ("share", [q, file]) => {
+            let (list, data) = profile_code::export(&game(q)?, true)?;
+            std::fs::write(file, data).with_context(|| file.to_string())?;
+            if !list.others.is_empty() {
+                println!("{}", tr!("Left out, no site known: {}", "Ficaram de fora, sem site conhecido: {}", list.others.join(", ")));
             }
         }
         ("profile", [q, code, rest @ ..]) if rest.is_empty() || *rest == ["--new"] => {
