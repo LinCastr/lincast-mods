@@ -32,18 +32,25 @@ pub fn connect(ui: &AppWindow) {
         }
         let _ = slint::quit_event_loop();
     });
-    if update::supported() {
-        let weak = ui.as_weak();
-        std::thread::spawn(move || {
-            loop {
-                let cfg = config::load();
-                if !cfg.no_updates && records::now().saturating_sub(cfg.update_checked) > update::EVERY {
-                    check(weak.clone(), false);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        loop {
+            let cfg = config::load();
+            if !cfg.no_updates && records::now().saturating_sub(cfg.update_checked) > update::EVERY {
+                if let Err(e) = crate::defs::update() {
+                    log::line(&format!("list of games: {e:#}"));
                 }
-                std::thread::sleep(Duration::from_secs(3600));
+                if update::supported() {
+                    check(weak.clone(), false);
+                } else {
+                    let mut cfg = config::load();
+                    cfg.update_checked = records::now();
+                    config::save(&cfg);
+                }
             }
-        });
-    }
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    });
 }
 
 fn check(weak: slint::Weak<AppWindow>, asked: bool) {

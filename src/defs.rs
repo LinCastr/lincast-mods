@@ -12,6 +12,44 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const BUILT_IN: &str = include_str!("../assets/games.toml");
+const LATEST: &str = "https://raw.githubusercontent.com/LinCastr/lincast-mods/main/assets/games.toml";
+
+/// The list as it is in the repository now, so a new game doesn't wait for a version of the
+/// app. Each version has its own copy: what comes with a newer one is newer.
+fn latest_file() -> PathBuf {
+    crate::meta::cache_root().join(format!("games-{}.toml", crate::update::VERSION))
+}
+
+/// Downloads the list. Test builds only read it from a server of their own.
+pub fn update() -> Result<()> {
+    let server = std::env::var("LINCAST_UPDATE_SERVER").ok().filter(|_| cfg!(debug_assertions)).map(|s| format!("{s}/games.toml"));
+    if server.is_none() && cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let r = crate::fetch::agent().get(server.as_deref().unwrap_or(LATEST)).timeout(std::time::Duration::from_secs(30)).call();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut std::io::Read::take(r.map_err(|e| anyhow::anyhow!(e.to_string()))?.into_reader(), 1 << 20), &mut text)?;
+    if known(&text)?.is_empty() {
+        bail!("no games in the list");
+    }
+    let at = latest_file();
+    if fs::read_to_string(&at).is_ok_and(|t| t == text) {
+        return Ok(());
+    }
+    fs::create_dir_all(crate::meta::cache_root())?;
+    let tmp = at.with_extension("part");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, &at)?;
+    reload();
+    Ok(())
+}
+
+/// The games of a list that this version understands: a newer one may use keys it doesn't know.
+fn known(text: &str) -> Result<Vec<GameDef>> {
+    let v: toml::Table = toml::from_str(text)?;
+    let games = v.get("game").and_then(|g| g.as_array()).cloned().unwrap_or_default();
+    Ok(games.into_iter().filter_map(|g| check(vec![g.try_into().ok()?]).ok()).flatten().collect())
+}
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -94,8 +132,11 @@ struct File {
 }
 
 fn parse(text: &str) -> Result<Vec<GameDef>> {
-    let f: File = toml::from_str(text)?;
-    for g in &f.game {
+    check(toml::from_str::<File>(text)?.game)
+}
+
+fn check(games: Vec<GameDef>) -> Result<Vec<GameDef>> {
+    for g in &games {
         let dirs = [&g.mods].into_iter().filter(|m| !m.is_empty()).chain(g.folders.values()).chain(g.loose.values()).chain(g.beside.values().filter(|b| !b.is_empty())).chain(&g.roots).chain(&g.dlls);
         for d in dirs {
             if !is_safe(d) {
@@ -121,7 +162,7 @@ fn parse(text: &str) -> Result<Vec<GameDef>> {
             bail!("{}: {}", g.name, tr!("invalid Nexus name: {n:?}", "nome do Nexus inválido: {n:?}"));
         }
     }
-    Ok(f.game)
+    Ok(games)
 }
 
 pub fn user_dir() -> std::path::PathBuf {
@@ -153,6 +194,7 @@ fn all() -> &'static Defs {
                 Err(e) => d.problems.push(format!("{e:#}")),
             }
         }
+        d.games.extend(fs::read_to_string(latest_file()).ok().and_then(|t| known(&t).ok()).unwrap_or_default());
         d.games.extend(parse(BUILT_IN).expect("assets/games.toml"));
         Box::leak(Box::new(d))
     })
@@ -250,6 +292,13 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), n, "two games with the same AppID");
+    }
+
+    #[test]
+    fn a_newer_list_is_read_as_far_as_possible() {
+        let g = known("[[game]]\nname = \"A\"\nloader = \"files\"\n[[game]]\nname = \"B\"\nloader = \"files\"\nnew_key = 1\n[[game]]\nname = \"C\"\nloader = \"files\"\nmods = \"../x\"\n").unwrap();
+        assert_eq!(g.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["A"]);
+        assert!(known("not toml").is_err());
     }
 
     #[test]

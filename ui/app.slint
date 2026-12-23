@@ -1157,11 +1157,11 @@ component SettingsPage inherits VerticalLayout {
 
     Rectangle { height: 22px; }
     GroupLabel { text: @tr("UPDATES"); }
-    if root.can-update: HorizontalLayout {
+    HorizontalLayout {
         alignment: start;
         spacing: 12px;
         Text {
-            text: @tr("Update lincast-mods automatically");
+            text: root.can-update ? @tr("Update lincast-mods automatically") : @tr("Update the list of games automatically");
             color: Theme.text;
             vertical-alignment: center;
         }

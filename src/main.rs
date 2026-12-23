@@ -98,6 +98,7 @@ Mods
 
 Games
   games                           list games with a mod loader
+  games update                    download the list of games the app knows
   others                          list Heroic, Lutris and Bottles games
   unity                           list Unity games without a loader
   add <game>                      add an Unreal Engine game that the app doesn't know
@@ -138,6 +139,7 @@ fn run(args: &[String]) -> Result<()> {
             Some(v) => println!("{}", tr!("lincast-mods {v} was installed.", "O lincast-mods {v} foi instalado.")),
             None => println!("{}", tr!("This is the latest version.", "Esta é a versão mais recente.")),
         },
+        ("games", ["update"]) => defs::update()?,
         ("games", []) => {
             require_launcher()?;
             for p in defs::problems() {

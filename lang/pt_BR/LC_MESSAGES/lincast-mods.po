@@ -461,3 +461,6 @@ msgstr "Nenhum outro jogo de Unity ou Unreal Engine encontrado."
 
 msgid "Unity games need a mod loader: each mod page says whether it uses MelonLoader or BepInEx. Unreal Engine games read most mods from a folder of their own."
 msgstr "Jogos de Unity precisam de um loader: a página de cada mod diz se ele usa MelonLoader ou BepInEx. Os de Unreal Engine leem a maioria dos mods de uma pasta própria."
+
+msgid "Update the list of games automatically"
+msgstr "Atualizar a lista de jogos automaticamente"

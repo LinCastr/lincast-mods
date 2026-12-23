@@ -1571,3 +1571,18 @@ fn old_plugin(master: bool) -> Vec<u8> {
     b.extend(sub);
     b
 }
+
+/// The list of games comes from the server, and a broken one changes nothing.
+#[test]
+fn the_list_of_games_updates() {
+    let h = Home::new("defs");
+    h.game(777, "New Game", &["new.exe"]);
+    let get = |list: &str| {
+        let server = serve(vec![("/games.toml".into(), list.as_bytes().to_vec())]);
+        let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods")).args(["games", "update"]).env_clear().env("HOME", &h.0).env("LINCAST_UPDATE_SERVER", server).output().unwrap();
+        (out.status.success(), h.ok(&["games"]).contains("New Game"))
+    };
+    assert_eq!(get("<html>"), (false, false));
+    assert_eq!(get("[[game]]\nname = \"New Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\n"), (true, true));
+    assert_eq!(get(""), (false, true));
+}

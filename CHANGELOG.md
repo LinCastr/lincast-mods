@@ -13,6 +13,7 @@
   the command line; `install --clean` does it with a file of yours.
 - Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
   together.
+- The list of games the app knows updates by itself, once a day.
 - BepInEx in Unity games made for Linux.
 - Oblivion Remastered, with its plugins, .pak mods, UE4SS and OBSE64.
 - Unreal Engine games: Hogwarts Legacy, Palworld, S.T.A.L.K.E.R. 2, Clair Obscur: Expedition 33,
