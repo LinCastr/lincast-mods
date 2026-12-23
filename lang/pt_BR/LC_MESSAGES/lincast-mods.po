@@ -269,3 +269,15 @@ msgstr "Voltar"
 
 msgid "Next"
 msgstr "Avançar"
+
+msgid "Plugins"
+msgstr "Plugins"
+
+msgid "needs {0}"
+msgstr "precisa de {0}"
+
+msgid "The game loads them from top to bottom; the last one wins."
+msgstr "O jogo carrega de cima para baixo; o último vence."
+
+msgid "Sort with LOOT"
+msgstr "Ordenar com o LOOT"

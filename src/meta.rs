@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 const INFO_TTL_SECS: u64 = 6 * 3600;
 const ICON_PX: u32 = 64;
 
-fn cache_root() -> PathBuf {
+pub fn cache_root() -> PathBuf {
     std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())

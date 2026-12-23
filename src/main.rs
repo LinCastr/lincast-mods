@@ -19,6 +19,7 @@ mod meta;
 mod migrate;
 mod mods;
 mod nexus;
+mod plugins;
 mod proton;
 mod r2modman;
 mod records;
@@ -44,6 +45,9 @@ Mods
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
   prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
+  plugins <game> on|off <plugin>  turn a plugin on or off
+  plugins <game> sort             put them in the order LOOT suggests
   restore <game>                  send everything the app installed to the trash
   deps <game>                     list missing dependencies (SMAPI)
   updates <game>                  check the game's Nexus mods for new versions
@@ -163,8 +167,11 @@ fn run(args: &[String]) -> Result<()> {
                 }
             }
         }
-        ("enable", [q, id]) => mods::set_enabled(&game(q)?, id, true)?,
-        ("disable", [q, id]) => mods::set_enabled(&game(q)?, id, false)?,
+        ("enable" | "disable", [q, id]) => {
+            if let Some(w) = mods::set_enabled(&game(q)?, id, cmd == "enable")? {
+                println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
+            }
+        }
         ("remove", [q, id]) => println!("{} was moved to the trash", mods::uninstall(&game(q)?, id)?),
         ("fix", [q]) => {
             let g = game(q)?;
@@ -193,6 +200,18 @@ fn run(args: &[String]) -> Result<()> {
             let n = mods::prefer(&game(q)?, name, over)?;
             println!("{}", tr!("{name} now wins over {over} ({n} files).", "{name} agora vence {over} ({n} arquivos)."));
         }
+        ("plugins", [q]) => {
+            for p in plugins::list(&game(q)?)? {
+                let mark = if p.active { "x" } else { " " };
+                let needs = if p.active && !p.missing.is_empty() { tr!("  (needs {})", "  (precisa de {})", p.missing.join(", ")) } else { String::new() };
+                println!("[{mark}] {}{needs}", p.name);
+            }
+        }
+        ("plugins", [q, "sort"]) => match plugins::sort(&game(q)?)? {
+            0 => println!("{}", tr!("Already in LOOT's order.", "Já está na ordem do LOOT.")),
+            n => println!("{}", tr!("{n} plugins changed place.", "{n} plugins mudaram de lugar.")),
+        },
+        ("plugins", [q, on @ ("on" | "off"), name]) => plugins::set_active(&game(q)?, name, *on == "on")?,
         ("restore", [q]) => {
             let g = game(q)?;
             println!("{}", restored_text(&mods::restore(&g)?));

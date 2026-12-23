@@ -12,6 +12,7 @@ slint::include_modules!();
 
 mod browse_tab;
 mod fomod_prompt;
+mod plugins_tab;
 mod replace_prompt;
 
 struct State {
@@ -136,6 +137,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         ui.set_game_tab(0);
     }
     ui.set_conflicts(ModelRc::new(VecModel::from(contests)));
+    plugins_tab::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
     let ts_updates = all
@@ -955,6 +957,7 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     }
     if let Some(tab) = std::env::var("LINCAST_TAB").ok().and_then(|t| t.parse().ok()) {
         ui.set_game_tab(tab);
+        ui.invoke_open_plugins();
     }
     if std::env::var("LINCAST_ACCEPT").as_deref() == Ok("1") {
         let weak = ui.as_weak();
@@ -1352,7 +1355,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let st = state.borrow();
             let Some(g) = st.game() else { return };
             match mods::set_enabled(g, &id, on) {
-                Ok(()) => {}
+                Ok(None) => {}
+                Ok(Some(w)) => set_msg(&ui, format!("{id}: {w}"), true),
                 Err(e) => set_msg(&ui, if on { tr!("Couldn't enable {id}: {e:#}", "Não deu para ligar {id}: {e:#}") } else { tr!("Couldn't disable {id}: {e:#}", "Não deu para desligar {id}: {e:#}") }, true),
             }
             refresh_mods(&ui, &st);
@@ -1719,6 +1723,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         });
     }
     fomod_prompt::connect(&ui, &state);
+    plugins_tab::connect(&ui, &state);
     {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_prefer_mod(move |name, over| {

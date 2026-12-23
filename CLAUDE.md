@@ -77,6 +77,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/games.rs` | `Loader` enum (SMAPI, MelonLoader, BepInEx), known games, loader detection. |
 | `src/defs.rs`, `assets/games.toml` | Games the app knows, plus the user's own `games/*.toml` (format: `docs/games.md`). |
 | `src/fomod.rs` | FOMOD installers: reads ModuleConfig.xml, keeps the rules of the groups, stages the chosen files; the normal install does the rest. |
+| `src/plugins.rs` | Plugins (.esp/.esm/.esl): libloadorder reads and writes the order in the prefix, libloot sorts it with LOOT's masterlists. |
 | `src/mods.rs` | Listing mods (SMAPI/Thunderstore manifests, DLLs), enable/disable, uninstall. |
 | `src/install.rs` | Archive extraction (zip native; 7z/bsdtar for others) and file placement per loader. |
 | `src/deploy.rs` | Every write to a game folder: undo log, letter case of existing folders. |
@@ -90,6 +91,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/r2modman.rs` | Import an r2modman profile into the game folder. |
 | `src/gui/browse_tab.rs` | The Browse tab and the confirmation dialog. |
 | `src/gui/replace_prompt.rs` | Installs that stop to ask (`Stop`), "Replace files of other mods?" and "Restore to vanilla". |
+| `src/gui/plugins_tab.rs` | The Plugins tab. |
 | `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |

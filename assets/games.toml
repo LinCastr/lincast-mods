@@ -64,6 +64,7 @@ steam = [489830]
 loader = "files"
 nexus = "skyrimspecialedition"
 mods = "Data"
+plugins = "skyrimse"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "nemesis_engine"]
 
@@ -73,6 +74,7 @@ steam = [72850]
 loader = "files"
 nexus = "skyrim"
 mods = "Data"
+plugins = "skyrim"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video"]
 
@@ -82,6 +84,7 @@ steam = [377160]
 loader = "files"
 nexus = "fallout4"
 mods = "Data"
+plugins = "fallout4"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "music", "seq", "strings", "f4se", "tools", "video"]
 
@@ -91,6 +94,7 @@ steam = [22380]
 loader = "files"
 nexus = "newvegas"
 mods = "Data"
+plugins = "falloutnv"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "nvse", "config", "video"]
 
@@ -100,6 +104,7 @@ steam = [22300, 22370]
 loader = "files"
 nexus = "fallout3"
 mods = "Data"
+plugins = "fallout3"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "fose", "video"]
 
@@ -109,6 +114,7 @@ steam = [22330]
 loader = "files"
 nexus = "oblivion"
 mods = "Data"
+plugins = "oblivion"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "obse", "video"]
 
@@ -118,5 +124,6 @@ steam = [1716740]
 loader = "files"
 nexus = "starfield"
 mods = "Data"
+plugins = "starfield"
 roots = ["Data"]
 inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "geometries", "sfse", "video"]

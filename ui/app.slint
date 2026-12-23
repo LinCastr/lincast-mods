@@ -1220,6 +1220,61 @@ component FomodLine inherits Rectangle {
     }
 }
 
+export struct PluginItem {
+    name: string,
+    on: bool,
+    // The game always loads it.
+    fixed: bool,
+    // Plugins it needs that are off or missing.
+    needs: string,
+}
+
+component PluginRow inherits Rectangle {
+    in property <PluginItem> item;
+    in property <int> place;
+    callback toggled(bool);
+    height: 36px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        Text {
+            width: 28px;
+            text: root.place;
+            color: Theme.faint;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            text: item.name;
+            color: item.on ? Theme.text : Theme.dim;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        Text {
+            text: item.needs != "" ? @tr("needs {0}", item.needs) : "";
+            color: Theme.error;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            width: 32px;
+            if !item.fixed: Toggle {
+                y: (parent.height - self.height) / 2;
+                on: item.on;
+                toggled(v) => { root.toggled(v); }
+            }
+        }
+    }
+}
+
 component ConflictRow inherits Rectangle {
     in property <ConflictItem> item;
     property <bool> open;
@@ -1292,6 +1347,10 @@ export component AppWindow inherits Window {
     in property <bool> vcrun-missing;
     in property <string> game-missing-loader;
     in property <[ConflictItem]> conflicts;
+    in property <[PluginItem]> plugins;
+    in property <bool> has-plugins;
+    // Why there is no list.
+    in property <string> plugins-note;
     in-out property <bool> fomod-open;
     in property <string> fomod-title;
     in property <string> fomod-step;
@@ -1359,6 +1418,9 @@ export component AppWindow inherits Window {
     callback apply-fix();
     // Mod whose files should be used, and the one using their place now.
     callback prefer-mod(string, string);
+    callback open-plugins();
+    callback toggle-plugin(string, bool);
+    callback sort-plugins();
     callback install-vcrun();
     callback show-add-game();
     callback install-loader(int, string);
@@ -1627,6 +1689,14 @@ export component AppWindow inherits Window {
                     selected: root.game-tab == 2;
                     clicked => { root.game-tab = 2; }
                 }
+                if root.has-plugins: TabLink {
+                    text: @tr("Plugins");
+                    selected: root.game-tab == 3;
+                    clicked => {
+                        root.game-tab = 3;
+                        root.open-plugins();
+                    }
+                }
                 Rectangle { }
                 if root.game-tab == 0 && root.vcrun-missing: LinkText {
                     text: @tr("Install Visual C++");
@@ -1791,6 +1861,41 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            }
+
+            if root.game-tab == 3: VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 8px;
+                    spacing: 14px;
+                    Text {
+                        text: root.plugins-note != "" ? root.plugins-note : @tr("The game loads them from top to bottom; the last one wins.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    if root.plugins.length > 0: Button {
+                        text: @tr("Sort with LOOT");
+                        enabled: !root.busy;
+                        clicked => { root.sort-plugins(); }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding-left: 28px;
+                        padding-right: 28px;
+                        padding-bottom: 20px;
+                        for p[i] in root.plugins: PluginRow {
+                            item: p;
+                            place: i + 1;
+                            toggled(v) => { root.toggle-plugin(p.name, v); }
+                        }
+                    }
+                }
             }
 
             if root.game-tab == 2: ScrollView {

@@ -683,7 +683,12 @@ fn install_from(
         off: None,
         warning,
     };
-    place(game, plan, rec, how.replace)
+    let before = crate::plugins::present(game);
+    let mut rec = place(game, plan, rec, how.replace)?;
+    if let Err(e) = crate::plugins::turn_on_new(game, &before) {
+        rec.warning = Some(tr!("its plugins are off: {e:#}", "os plugins dele estão desligados: {e:#}"));
+    }
+    Ok(rec)
 }
 
 /// Thunderstore package into a BepInEx game, in r2modman's layout: the package goes to

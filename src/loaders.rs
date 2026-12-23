@@ -53,7 +53,7 @@ pub fn unity_games_without_loader() -> Vec<UnityGame> {
         .collect()
 }
 
-fn agent() -> ureq::Agent {
+pub fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))

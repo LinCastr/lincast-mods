@@ -771,3 +771,60 @@ fn installers_ask_what_to_install() {
     h.ok(&["remove", "skyrim", "Sky"]);
     assert!(!game.join("Data/core.esp").exists() && !game.join("Data/Textures").exists());
 }
+
+/// A plugin file with nothing but its header, like the ones of these games. `master`: .esm flag.
+fn plugin(master: bool, needs: &[&str]) -> String {
+    let mut data = String::from("HEDR\u{c}\0\0\0\0?\0\0\0\0\0\u{8}\0\0");
+    for n in needs {
+        data += &format!("MAST{}\0{n}\0DATA\u{8}\0\0\0\0\0\0\0\0\0", char::from(n.len() as u8 + 1));
+    }
+    assert!(data.is_ascii() && data.len() < 128);
+    format!("TES4{}\0\0\0{}\0\0\0\0\0\0\0\0\0\0\0\u{2c}\0\0\0{data}", char::from(data.len() as u8), char::from(master as u8))
+}
+
+#[test]
+fn plugins_are_turned_on_and_sorted() {
+    let h = Home::new("plugins");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/"]);
+    fs::write(game.join("Data/Skyrim.esm"), plugin(true, &[])).unwrap();
+    let a = h.zip("Alpha.zip", &[("Alpha.esp", &plugin(false, &["Skyrim.esm"]))]);
+    // The game was never opened: the mod goes in and the app says why its plugin is off.
+    let text = h.ok(&["install", "skyrim", a.to_str().unwrap()]);
+    assert!(text.contains("plugins are off") && text.contains("once"), "{text}");
+    h.ok(&["remove", "skyrim", "Alpha"]);
+
+    let pfx = h.steamapps().join("compatdata/489830/pfx");
+    let local = pfx.join("drive_c/users/steamuser/AppData/Local/Skyrim Special Edition");
+    fs::create_dir_all(&local).unwrap();
+    fs::write(pfx.join("user.reg"), "WINE REGISTRY Version 2\n").unwrap();
+    // As the launcher writes it: another letter case.
+    fs::write(local.join("plugins.txt"), "").unwrap();
+    let b = h.zip("Beta.zip", &[("Beta.esp", &plugin(false, &["Skyrim.esm", "Gone.esm"]))]);
+    for z in [&a, &b] {
+        h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    }
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\n*Beta.esp\n");
+    assert!(!local.join("plugins.txt").exists());
+    let text = h.ok(&["plugins", "skyrim"]);
+    assert!(text.contains("[x] Skyrim.esm\n[x] Alpha.esp\n[x] Beta.esp  (needs Gone.esm)"), "{text}");
+
+    // LOOT's list, as if downloaded today.
+    let loot = h.0.join(".cache/lincast-mods/loot");
+    for (f, text) in [("skyrimse/masterlist.yaml", "plugins:\n  - name: 'Alpha.esp'\n    after: ['Beta.esp']\n"), ("prelude/prelude.yaml", "common: []\n")] {
+        fs::create_dir_all(loot.join(f).parent().unwrap()).unwrap();
+        fs::write(loot.join(f), text).unwrap();
+    }
+    h.ok(&["plugins", "skyrim", "sort"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\n*Alpha.esp\n");
+
+    // A plugin turned off by hand stays off when its mod is updated.
+    h.ok(&["plugins", "skyrim", "off", "alpha.esp"]);
+    h.ok(&["install", "skyrim", a.to_str().unwrap()]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\nAlpha.esp\n");
+    h.ok(&["disable", "skyrim", "Beta"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "Alpha.esp\n");
+    h.ok(&["enable", "skyrim", "Beta"]);
+    assert!(read(local.join("Plugins.txt")).contains("*Beta.esp"));
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!(read(local.join("Plugins.txt")), "");
+}

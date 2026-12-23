@@ -48,6 +48,9 @@ pub struct GameDef {
     /// DLLs that Proton must load from the game folder, when a mod brings them.
     #[serde(default)]
     pub dlls: Vec<String>,
+    /// Plugins with a load order (.esp, .esm, .esl), and which of LOOT's lists sorts them.
+    #[serde(default)]
+    pub plugins: Option<crate::plugins::Kind>,
 }
 
 #[derive(Deserialize)]

@@ -372,7 +372,7 @@ pub fn list(game: &Game) -> Vec<Mod> {
     mods
 }
 
-pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<()> {
+pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>> {
     if id.contains('/') || id == ".." || id.is_empty() {
         bail!("{}", tr!("invalid mod name: {id}", "nome de mod inválido: {id}"));
     }
@@ -381,13 +381,19 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<()> {
         let mut recs = records::load(game.steam.appid);
         let i = by_id(&recs, id).with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?;
         if recs.mods[i].off.is_none() != enable {
+            let before = crate::plugins::present(game);
             let mut tx = Deploy::new(game.dir());
             switch(game.dir(), &mut recs, &mut tx, i, enable)?;
             records::save(game.steam.appid, &recs)?;
             tx.commit();
             prune_all(game.dir(), &recs.mods[i]);
+            if !enable {
+                crate::plugins::tidy(game);
+            } else if let Err(e) = crate::plugins::turn_on_new(game, &before) {
+                return Ok(Some(tr!("the mod is on, but its plugins are off: {e:#}", "o mod está ligado, mas os plugins dele não: {e:#}")));
+            }
         }
-        return Ok(());
+        return Ok(None);
     }
     let (from, to) = if enable {
         (game.disabled_dir(), game.mods_dir())
@@ -398,7 +404,7 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<()> {
     let dst = to.join(id);
     if !src.exists() {
         if dst.exists() {
-            return Ok(());
+            return Ok(None);
         }
         bail!("{}", tr!("mod not found: {id}", "mod não encontrado: {id}"));
     }
@@ -422,7 +428,7 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Turns a recorded mod on or off file by file. Off: its files go to a folder of their own and
@@ -568,6 +574,7 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
             let r = remove_record(game, &mut recs, i);
             // Saved even when something failed: the record then has only what is left.
             records::save(appid, &recs)?;
+            crate::plugins::tidy(game);
             r
         }
         None => {
@@ -722,6 +729,7 @@ pub fn restore(game: &Game) -> Result<Restored> {
         remove_loader(dir, &mut recs)
     })();
     records::save(appid, &recs)?;
+    crate::plugins::tidy(game);
     let loader = result?;
     if (loader.is_some() || game.loader == Loader::Files)
         && let Err(e) = crate::proton::unfix(game)
