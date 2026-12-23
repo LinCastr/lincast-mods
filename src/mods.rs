@@ -514,6 +514,11 @@ pub fn restore(game: &Game) -> Result<Restored> {
     })();
     records::save(appid, &recs)?;
     let loader = result?;
+    if loader.is_some()
+        && let Err(e) = crate::proton::unfix(game)
+    {
+        crate::log::line(&format!("restoring {}: {e:#}", game.steam.name));
+    }
     let mut left: Vec<String> = list(game).into_iter().map(|m| m.name).collect();
     if let Some(l) = crate::games::detect_loader(dir) {
         left.push(l.label().to_string());

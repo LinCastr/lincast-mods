@@ -17,6 +17,7 @@ mod meta;
 mod migrate;
 mod mods;
 mod nexus;
+mod proton;
 mod r2modman;
 mod records;
 mod steam;
@@ -28,29 +29,33 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const USAGE: &str = "usage:
-  lincast-mods                      open the window
-  lincast-mods games                list games with a mod loader
-  lincast-mods mods <game>          list a game's mods
-  lincast-mods install [--replace] <game> <file.zip|.7z|.rar>...
+  lincast-mods                    open the window
+
+Mods
+  mods <game>                     list a game's mods
+  install [--replace] <game> <file.zip|.7z|.rar>...
                                   --replace: go ahead when it replaces another mod's files
                                   (they come back when this mod is removed)
-  lincast-mods enable <game> <mod>
-  lincast-mods disable <game> <mod>
-  lincast-mods remove <game> <mod>  (sends it to the trash)
-  lincast-mods restore <game>       send everything the app installed to the trash
-  lincast-mods unity                list Unity games without a loader
-  lincast-mods loader <game> melonloader|bepinex
-  lincast-mods search <game> nexus|ts [words]
-                                  search mods on the Nexus or Thunderstore
-  lincast-mods deps <game>          list missing dependencies (SMAPI)
-  lincast-mods r2modman             list r2modman profiles of installed games
-  lincast-mods r2modman import <game> [profile]
-                                  copy an r2modman profile (with BepInEx) into the game
-  lincast-mods others               list Heroic and Lutris games (detection only for now)
-  lincast-mods updates <game>       check the game's Nexus mods for new versions
-  lincast-mods ts install <game> <package>
-                                  install a Thunderstore package and its dependencies
+  enable|disable <game> <mod>
+  remove <game> <mod>             send it to the trash
+  restore <game>                  send everything the app installed to the trash
+  deps <game>                     list missing dependencies (SMAPI)
+  updates <game>                  check the game's Nexus mods for new versions
+  search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
+  ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  r2modman                        list r2modman profiles of installed games
+  r2modman import <game> [profile]
+                                  copy an r2modman profile (with BepInEx) into the game
+
+Games
+  games                           list games with a mod loader
+  others                          list Heroic and Lutris games (detection only for now)
+  unity                           list Unity games without a loader
+  loader <game> melonloader|bepinex
+                                  install a mod loader
+  fix <game>                      make Proton load the game's mod loader
+  vcrun <game>                    install the Visual C++ runtime in the game's prefix
 
 <game> is the Steam AppID or part of the name.";
 
@@ -127,6 +132,17 @@ fn run(args: &[String]) -> Result<()> {
         ("enable", [q, id]) => mods::set_enabled(&game(q)?, id, true)?,
         ("disable", [q, id]) => mods::set_enabled(&game(q)?, id, false)?,
         ("remove", [q, id]) => println!("{} was moved to the trash", mods::uninstall(&game(q)?, id)?),
+        ("fix", [q]) => {
+            let g = game(q)?;
+            proton::fix(&g)?;
+            println!("{}", tr!("{} will load {} now.", "{} vai carregar o {} agora.", g.steam.name, g.loader.label()));
+        }
+        ("vcrun", [q]) => {
+            let g = game(q)?;
+            println!("{}", tr!("Installing the Visual C++ runtime; this takes a few minutes…", "Instalando o Visual C++; leva alguns minutos…"));
+            proton::install_vcrun(&g.steam)?;
+            println!("{}", tr!("Visual C++ installed.", "Visual C++ instalado."));
+        }
         ("restore", [q]) => {
             let g = game(q)?;
             println!("{}", restored_text(&mods::restore(&g)?));
@@ -155,6 +171,12 @@ fn run(args: &[String]) -> Result<()> {
             };
             let file = loaders::install(&g, loader, il2cpp, |_, _| {})?;
             println!("{file} installed in {}", g.dir.display());
+            // The first run creates the prefix: until then, `fix` has nothing to change.
+            if let Some(g) = games::find(&g.appid.to_string())
+                && let Err(e) = proton::fix(&g)
+            {
+                println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lincast-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lincast-mods fix`."));
+            }
         }
         ("updates", [q]) => updates(&game(q)?)?,
         ("search", [q, site, words @ ..]) => {

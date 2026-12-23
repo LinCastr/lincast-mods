@@ -63,7 +63,7 @@ impl Home {
             .args(args)
             .env_clear()
             .env("HOME", &self.0)
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("PATH", format!("{}:{}", self.0.join("bin").display(), std::env::var("PATH").unwrap_or_default()))
             .env("LANG", "C")
             .output()
             .unwrap();
@@ -575,4 +575,54 @@ fn data_from_the_old_name_moves_over() {
     assert_eq!(record_names(&h.records(3527290)), ["A"]);
     h.ok(&["games"]);
     assert_eq!(record_names(&h.records(3527290)), ["A"]);
+}
+
+/// Creates the game's Proton prefix, as the first run does.
+fn prefix(h: &Home, appid: u32) -> PathBuf {
+    let p = h.steamapps().join(format!("compatdata/{appid}/pfx"));
+    fs::create_dir_all(p.join("drive_c/windows/system32")).unwrap();
+    fs::write(p.join("user.reg"), "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\DllOverrides] 2\n\"atiadlxx\"=\"disabled\"\n\n[Z] 3\n").unwrap();
+    p
+}
+
+#[test]
+fn proton_fix_edits_the_prefix_and_restore_undoes_it() {
+    let h = Home::new("proton");
+    let game = peak(&h);
+    let (ok, text) = h.run(&["fix", "peak"]);
+    assert!(!ok && text.contains("open PEAK once"), "{text}");
+    let p = prefix(&h, 3527290);
+    let before = read(p.join("user.reg"));
+    h.ok(&["fix", "peak"]);
+    let reg = read(p.join("user.reg"));
+    assert!(reg.contains("\"winhttp\"=\"native,builtin\"\n\"atiadlxx\"=\"disabled\""), "{reg}");
+    assert_eq!(read(p.join("user.reg.lincast-backup")), before);
+    // With the loader recorded as the app's, restoring takes the setting back too.
+    let rec = serde_json::json!({"loader": {"name": "b.zip", "files": [], "dirs": ["BepInEx"]}});
+    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    h.ok(&["restore", "peak"]);
+    assert_eq!(read(p.join("user.reg")), before);
+    assert!(!game.join("BepInEx").exists());
+}
+
+#[test]
+fn vcrun_goes_through_protontricks_and_is_checked() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("vcrun");
+    peak(&h);
+    let dll = prefix(&h, 3527290).join("drive_c/windows/system32/vcruntime140.dll");
+    fs::write(&dll, "MZ................................Wine builtin DLL").unwrap();
+    let tool = h.0.join("bin/protontricks");
+    fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    let script = |body: &str| {
+        fs::write(&tool, format!("#!/bin/sh\necho \"$@\" > '{}'\n{body}\n", h.0.join("args").display())).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // Says it worked but installed nothing: that is a failure.
+    script("exit 0");
+    assert!(!h.run(&["vcrun", "peak"]).0);
+    script(&format!("printf 'MZ microsoft' > '{}'", dll.display()));
+    h.ok(&["vcrun", "peak"]);
+    assert_eq!(read(h.0.join("args")).trim(), "3527290 -q vcrun2022");
 }

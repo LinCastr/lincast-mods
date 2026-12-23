@@ -245,3 +245,9 @@ msgstr "INSTALAR UM LOADER"
 
 msgid "Restore to vanilla"
 msgstr "Voltar ao original"
+
+msgid "Fix"
+msgstr "Corrigir"
+
+msgid "Install Visual C++"
+msgstr "Instalar Visual C++"

@@ -1165,6 +1165,7 @@ export component AppWindow inherits Window {
     in property <string> game-status;
     in property <bool> game-warning;
     in property <string> game-fix;
+    in property <bool> vcrun-missing;
     in property <string> game-missing-loader;
     in property <[UnityItem]> unity-games;
     in property <[ProfileItem]> r2-profiles;
@@ -1222,6 +1223,8 @@ export component AppWindow inherits Window {
     callback play();
     callback open-folder();
     callback copy-fix();
+    callback apply-fix();
+    callback install-vcrun();
     callback show-add-game();
     callback install-loader(int, string);
     callback import-profile(int, string);
@@ -1412,6 +1415,12 @@ export component AppWindow inherits Window {
                                 max-width: self.preferred-width;
                             }
                             if root.game-fix != "": LinkText {
+                                text: @tr("Fix");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.apply-fix(); }
+                            }
+                            if root.game-fix != "": LinkText {
                                 text: @tr("Copy option");
                                 vertical-alignment: center;
                                 horizontal-stretch: 0;
@@ -1475,6 +1484,11 @@ export component AppWindow inherits Window {
                     }
                 }
                 Rectangle { }
+                if root.game-tab == 0 && root.vcrun-missing: LinkText {
+                    text: @tr("Install Visual C++");
+                    vertical-alignment: center;
+                    clicked => { root.install-vcrun(); }
+                }
                 if root.game-tab == 0: LinkText {
                     text: @tr("Restore to vanilla");
                     vertical-alignment: center;

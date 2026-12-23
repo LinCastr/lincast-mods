@@ -46,8 +46,8 @@ impl State {
     }
 }
 
-/// Proton only loads the loader's DLL if WINEDLLOVERRIDES says so; both the session
-/// variable (the hollow-wired rice sets one) and the launch option count.
+/// Proton only loads the loader's DLL when told to: by the prefix's settings (what the "Fix"
+/// link sets), the launch option, or the session's WINEDLLOVERRIDES. Returns the launch option.
 fn proton_override_missing(g: &Game) -> Option<String> {
     let dll = g.loader.proxy_dll()?;
     if g.installed_loader.is_none() || !g.steam.uses_proton() {
@@ -55,7 +55,7 @@ fn proton_override_missing(g: &Game) -> Option<String> {
     }
     let has = |s: &str| s.contains("WINEDLLOVERRIDES") && s.contains(dll);
     let env = std::env::var("WINEDLLOVERRIDES").unwrap_or_default();
-    if env.contains(dll) || steam::launch_options(g.steam.appid).iter().any(|o| has(o)) {
+    if env.contains(dll) || crate::proton::has_override(&g.steam, dll) || steam::launch_options(g.steam.appid).iter().any(|o| has(o)) {
         return None;
     }
     Some(format!("WINEDLLOVERRIDES=\"{dll}=n,b\" %command%"))
@@ -68,7 +68,7 @@ fn status_of(g: &Game) -> (String, bool, String) {
     }
     if let Some(opt) = proton_override_missing(g) {
         return (
-            tr!("Proton will ignore {}. Copy the option and paste it in Steam → Properties → Launch options.", "O Proton vai ignorar o {}. Copie a opção e cole em Steam → Propriedades → Opções de inicialização.", g.loader.label()),
+            tr!("Proton will ignore {}: mods won't load.", "O Proton vai ignorar o {}: os mods não vão carregar.", g.loader.label()),
             true,
             opt,
         );
@@ -192,6 +192,7 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
     ui.set_game_status(status.into());
     ui.set_game_warning(warn);
     ui.set_game_fix(fix.into());
+    ui.set_vcrun_missing(g.steam.uses_proton() && g.installed_loader.is_some() && crate::proton::vcrun_missing(&g.steam));
     ui.set_game_missing_loader(if g.installed_loader.is_none() { g.loader.label().into() } else { SharedString::new() });
     let appid = g.steam.appid;
     ui.set_hero(load_image(steam::art(appid, "library_hero.jpg").or_else(|| steam::art(appid, "library_hero_blur.jpg"))));
@@ -1083,6 +1084,11 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         });
         let (msg, err) = match r {
             Ok(file) => {
+                if let Some(g) = games::find(&appid.to_string())
+                    && let Err(e) = crate::proton::fix(&g)
+                {
+                    log::line(&format!("override after the loader install: {e:#}"));
+                }
                 log::line(&format!("loader installed: {file} in {}", game.dir.display()));
                 (tr!("{label} installed. Start the game once so it can finish setting itself up.", "{label} instalado. Abra o jogo uma vez para ele terminar de se configurar."), false)
             }
@@ -1672,6 +1678,39 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                     set_msg(&ui, if n == 1 { tr!("1 mod has a new version.", "1 mod tem versão nova.") } else { tr!("{n} mods have a new version.", "{n} mods têm versão nova.") }, false);
                 }
             }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_apply_fix(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let (Some(g), Some(i)) = (st.game().cloned(), st.current) else { return };
+            match crate::proton::fix(&g) {
+                Ok(()) => set_msg(&ui, tr!("Done: {} will load the next time you open {}.", "Pronto: o {} vai carregar na próxima vez que você abrir {}.", g.loader.label(), g.steam.name), false),
+                Err(e) => set_msg(&ui, tr!("Not fixed: {e:#}. Or copy the option and paste it in Steam → Properties → Launch options.", "Não corrigido: {e:#}. Ou copie a opção e cole em Steam → Propriedades → Opções de inicialização."), true),
+            }
+            select(&ui, &mut st, i);
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_install_vcrun(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(g) = state.borrow().game().cloned() else { return };
+            set_progress(&ui, tr!("Installing the Visual C++ runtime, this takes a few minutes…", "Instalando o Visual C++, leva alguns minutos…"));
+            ui.set_vcrun_missing(false);
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let r = crate::proton::install_vcrun(&g.steam);
+                let _ = weak.upgrade_in_event_loop(move |ui| match r {
+                    Ok(()) => set_msg(&ui, tr!("Visual C++ installed in {}.", "Visual C++ instalado em {}.", g.steam.name), false),
+                    Err(e) => {
+                        set_msg(&ui, tr!("Visual C++ not installed: {e:#}", "Visual C++ não instalado: {e:#}"), true);
+                        ui.set_vcrun_missing(true);
+                    }
+                });
+            });
         });
     }
     {
