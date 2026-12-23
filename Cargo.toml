@@ -1,6 +1,6 @@
 [package]
 name = "lincast-mods"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "modding manager vibecoded that works like Vortex mod manager because i'm lazy to mod on linux"
 license = "GPL-3.0-or-later"

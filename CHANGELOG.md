@@ -1,0 +1,31 @@
+# Changelog
+
+## 0.2.0
+
+The first release. It runs on x86_64 systems with glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+Fedora 36, Arch and so on).
+
+- `lincast-mods-x86_64.AppImage`: allow it to run and open it.
+- `lincast-mods-x86_64`: the program alone.
+
+Both update themselves; there is a switch in Settings.
+
+**Games**
+- Steam, Heroic, Lutris and Bottles games, with SMAPI, MelonLoader or BepInEx.
+- Games without a loader: The Witcher 3, Kingdom Come: Deliverance I and II, Cyberpunk 2077, Skyrim,
+  Fallout 3, New Vegas and 4, Oblivion and Starfield. Others can be added with a few lines of TOML.
+- Proton: the loader's DLL override is set in one click, and Visual C++ installed through protontricks.
+
+**Mods**
+- Installs from the Nexus and Thunderstore buttons, from the Browse tab and from files.
+- FOMOD installers, Nexus collections, Thunderstore profile codes and r2modman profiles.
+- Conflicts tab: which mod wins when two have the same files.
+- Plugins tab: load order, missing masters and sorting with LOOT's library and lists.
+
+**Safety**
+- Failed installs are undone, replaced files are kept and come back, and "Restore to vanilla" also
+  takes the files that mods created while you played.
+
+Known limits: the Bethesda games, FOMOD, collections with a Premium account and profile codes were
+tested with made-up files, not yet with the real thing. If something goes wrong,
+[open an issue](https://github.com/LinCastr/lincast-mods/issues).
