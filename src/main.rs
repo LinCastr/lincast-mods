@@ -24,6 +24,7 @@ mod mods;
 mod nexus;
 mod plugins;
 mod profile_code;
+mod profiles;
 mod proton;
 mod r2modman;
 mod records;
@@ -52,6 +53,11 @@ Mods
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
   prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  profiles <game>                 list the profiles; * is the one in use
+  profiles <game> new [--empty] <name>
+                                  start a profile with the mods that are on (or none)
+  profiles <game> use|delete <name>
+  profiles <game> rename <name> <new name>
   plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
   plugins <game> on|off <plugin>  turn a plugin on or off
   plugins <game> sort             put them in the order LOOT suggests
@@ -186,7 +192,14 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
             }
         }
-        ("remove", [q, id]) => println!("{} was moved to the trash", mods::uninstall(&game(q)?, id)?),
+        ("remove", [q, id]) => {
+            let g = game(q)?;
+            let others = profiles::with_mod(&g, id);
+            println!("{} was moved to the trash", mods::uninstall(&g, id)?);
+            if !others.is_empty() {
+                println!("{}", tr!("It also left these profiles: {}", "Ele também saiu destes perfis: {}", others.join(", ")));
+            }
+        }
         ("fix", [q]) => {
             let g = game(q)?;
             proton::fix(&g)?;
@@ -214,6 +227,26 @@ fn run(args: &[String]) -> Result<()> {
         ("prefer", [q, name, over]) => {
             let n = mods::prefer(&game(q)?, name, over)?;
             println!("{}", tr!("{name} now wins over {over} ({n} files).", "{name} agora vence {over} ({n} arquivos)."));
+        }
+        ("profiles", [q]) => {
+            for (i, n) in profiles::names(&game(q)?).into_iter().enumerate() {
+                println!("{} {n}", if i == 0 { "*" } else { " " });
+            }
+        }
+        ("profiles", [q, "rename", name, new]) => profiles::rename(&game(q)?, name, new)?,
+        ("profiles", [q, what @ ("new" | "use" | "delete"), rest @ ..]) => {
+            let g = game(q)?;
+            let warning = match (*what, rest) {
+                ("new", ["--empty", name]) => profiles::create(&g, name, true)?,
+                ("new", [name]) => profiles::create(&g, name, false)?,
+                ("use", [name]) => profiles::switch_to(&g, name)?,
+                ("delete", [name]) => profiles::delete(&g, name)?,
+                _ => bail!("{USAGE}"),
+            };
+            if let Some(w) = warning {
+                println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
+            }
+            println!("{}", tr!("Profile in use: {}", "Perfil em uso: {}", profiles::names(&g)[0]));
         }
         ("plugins", [q]) => {
             for p in plugins::list(&game(q)?)? {

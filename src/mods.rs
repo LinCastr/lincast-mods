@@ -298,7 +298,7 @@ fn scan(loader: Loader, dir: &Path, enabled: bool, out: &mut Vec<Mod>) {
 
 /// In a game without a loader the mods' files are mixed with the game's: the record is what
 /// tells them apart, and its name identifies the mod.
-fn id_of(r: &records::Record) -> String {
+pub fn id_of(r: &records::Record) -> String {
     r.name.replace('/', "-")
 }
 
@@ -396,24 +396,30 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
         }
         return Ok(None);
     }
+    let mut tx = Deploy::new(game.dir());
+    move_unit(game, &mut tx, id, enable)?;
+    tx.commit();
+    Ok(None)
+}
+
+/// Turns a mod on or off by moving its folder or DLL in or out of the loader's sight.
+pub fn move_unit(game: &Game, tx: &mut Deploy, id: &str, enable: bool) -> Result<()> {
     let (from, to) = if enable {
         (game.disabled_dir(), game.mods_dir())
     } else {
         (game.mods_dir(), game.disabled_dir())
     };
-    let src = from.join(id);
-    let dst = to.join(id);
+    let (src, dst) = (from.join(id), to.join(id));
     if !src.exists() {
         if dst.exists() {
-            return Ok(None);
+            return Ok(());
         }
         bail!("{}", tr!("mod not found: {id}", "mod não encontrado: {id}"));
     }
     if dst.exists() {
         bail!("{}", tr!("there is already a mod named {id} in {}", "já existe um mod com o nome {id} em {}", to.display()));
     }
-    fs::create_dir_all(&to).with_context(|| tr!("creating {}", "criando {}", to.display()))?;
-    fs::rename(&src, &dst).with_context(|| tr!("moving {} to {}", "movendo {} para {}", src.display(), dst.display()))?;
+    tx.move_to(&src, &dst)?;
     // A Thunderstore package may also have BepInEx/{patchers,core,monomod}/<id>: a
     // disabled mod must not leave its patcher running.
     if game.loader == Loader::BepInEx {
@@ -422,14 +428,11 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
             let rel = Path::new("BepInEx").join(sub).join(id);
             let (src, dst) = if enable { (off.join(&rel), dir.join(&rel)) } else { (dir.join(&rel), off.join(&rel)) };
             if src.is_dir() && !dst.exists() {
-                if let Some(parent) = dst.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                fs::rename(&src, &dst).with_context(|| tr!("moving {} to {}", "movendo {} para {}", src.display(), dst.display()))?;
+                tx.move_to(&src, &dst)?;
             }
         }
     }
-    Ok(None)
+    Ok(())
 }
 
 /// Turns a recorded mod on or off file by file. Off: its files go to a folder of their own and
@@ -483,6 +486,14 @@ fn prune_all(dir: &Path, r: &records::Record) {
     }
     for sub in [KEPT, DISABLED] {
         remove_empty(&dir.join(sub));
+    }
+}
+
+/// Folders left empty by a mod that `switch` or `move_unit` moved.
+pub fn prune_unit(game: &Game, recs: &Records, record: Option<usize>, id: &str) {
+    match record {
+        Some(i) => prune_all(game.dir(), &recs.mods[i]),
+        None => prune(game.dir(), &game.disabled_dir().join(id)),
     }
 }
 
@@ -570,7 +581,7 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
     } else {
         recs.owner(&unit)
     };
-    match found {
+    let removed = match found {
         Some(i) => {
             let r = remove_record(game, &mut recs, i);
             // Saved even when something failed: the record then has only what is left.
@@ -583,7 +594,9 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
             remove_path(game.dir(), &mut recs, &unit, &[])?;
             Ok(id.to_string())
         }
-    }
+    };
+    crate::profiles::forget_removed(game);
+    removed
 }
 
 fn trash(p: &Path) -> Result<()> {
@@ -736,6 +749,7 @@ pub fn restore(game: &Game) -> Result<Restored> {
     records::save(appid, &recs)?;
     crate::plugins::tidy(game);
     crate::bethesda::tidy(game);
+    crate::profiles::forget_removed(game);
     recs = records::load(appid);
     let loader = result?;
     if (loader.is_some() || game.loader == Loader::Files)

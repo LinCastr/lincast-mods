@@ -211,6 +211,7 @@ pub fn import(p: &Profile) -> Result<Report> {
             installed_at: records::now(),
             replaced: Default::default(),
             off: None,
+            uid: 0,
             warning: None,
         });
         count += 1;
