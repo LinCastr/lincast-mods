@@ -113,7 +113,7 @@ mod tests {
         let steam = crate::steam::SteamGame { appid: 0xffff_fff0, name: "Fake".into(), dir: dir.clone(), other: None };
         let game = Game { steam, installed_loader: None, loader: crate::games::Loader::MelonLoader, nexus: None, def: None };
         let watch = Watch::new(&game);
-        let mut child = std::process::Command::new(dir.join("game")).arg("0.4").spawn().unwrap();
+        let mut child = crate::update::when_free(|| std::process::Command::new(dir.join("game")).arg("0.4").spawn()).unwrap();
         std::thread::spawn(move || child.wait());
         std::fs::write(dir.join("Mods/new.cfg"), "").unwrap();
         assert_eq!(watch.wait(), ["Mods/new.cfg"]);

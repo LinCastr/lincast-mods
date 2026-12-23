@@ -881,7 +881,15 @@ fn the_app_replaces_itself_only_with_what_it_can_verify() {
         fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
         let latest = format!(r#"{{"tag_name":"v9.9.9","assets":[{{"name":"{asset}","browser_download_url":"BASE/file","digest":"sha256:{sum}"}}]}}"#);
         let server = serve(vec![("/latest".into(), latest.into_bytes()), ("/file".into(), new.as_bytes().to_vec())]);
-        let out = Command::new(&exe).arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINCAST_UPDATE_SERVER", server).output().unwrap();
+        let mut cmd = Command::new(&exe);
+        cmd.arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINCAST_UPDATE_SERVER", server);
+        // "Text file busy": a program started by another test may hold the copy open for an instant.
+        let out = loop {
+            match cmd.output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(20)),
+                r => break r.unwrap(),
+            }
+        };
         (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr))
     };
     let sum = |s: &str| {

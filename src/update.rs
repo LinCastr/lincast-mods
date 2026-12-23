@@ -7,7 +7,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -148,8 +148,20 @@ fn fetch(agent: &ureq::Agent, r: &Release, to: &Path) -> Result<()> {
 
 /// What a copy of the program says to `--version`.
 fn version_of(p: &Path) -> Option<String> {
-    let out = Command::new(p).arg("--version").output().ok().filter(|o| o.status.success())?;
+    let out = when_free(|| Command::new(p).arg("--version").output()).ok().filter(|o| o.status.success())?;
     String::from_utf8_lossy(&out.stdout).trim().strip_prefix("lincast-mods ").map(String::from)
+}
+
+/// Runs a file that was just written. Linux refuses while any process has it open for writing,
+/// and one started by another thread at the wrong moment holds a copy of our handle for an instant.
+pub fn when_free<T>(mut run: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for _ in 0..50 {
+        match run() {
+            Err(e) if e.kind() == io::ErrorKind::ExecutableFileBusy => std::thread::sleep(Duration::from_millis(20)),
+            r => return r,
+        }
+    }
+    run()
 }
 
 /// Starts the program again in this process, after the window closed.
@@ -162,6 +174,22 @@ pub fn restart() -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_copy_that_is_still_open_is_not_a_broken_one() {
+        let p = std::env::temp_dir().join(format!("lincast-busy-{}", std::process::id()));
+        let mut f = fs::File::create(&p).unwrap();
+        f.write_all(b"#!/bin/sh\necho lincast-mods 9.9.9\n").unwrap();
+        f.set_permissions(fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(Command::new(&p).output().unwrap_err().kind(), io::ErrorKind::ExecutableFileBusy);
+        let open = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(f);
+        });
+        assert_eq!(version_of(&p).as_deref(), Some("9.9.9"));
+        open.join().unwrap();
+        fs::remove_file(p).unwrap();
+    }
 
     #[test]
     fn only_newer_verifiable_releases_count() {
