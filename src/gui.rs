@@ -21,6 +21,7 @@ mod plugins_tab;
 mod profile_menu;
 mod replace_prompt;
 mod selection;
+mod settings_tab;
 mod update_check;
 mod versions_prompt;
 
@@ -162,6 +163,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     }
     ui.set_conflicts(ModelRc::new(VecModel::from(contests)));
     plugins_tab::refresh(ui, g);
+    settings_tab::refresh(ui, g);
     profile_menu::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
@@ -1821,6 +1823,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     labels_menu::connect(&ui, &state);
     files_prompt::connect(&ui, &state);
     order_tab::connect(&ui, &state);
+    settings_tab::connect(&ui, &state);
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

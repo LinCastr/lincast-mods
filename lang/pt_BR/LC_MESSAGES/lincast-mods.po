@@ -431,3 +431,18 @@ msgstr "Ordem"
 
 msgid "When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order."
 msgstr "Quando dois mods têm o mesmo arquivo, o jogo usa o do mod que está mais embaixo nesta lista. Arraste para mudar a ordem."
+
+msgid "Mod settings"
+msgstr "Ajustes dos mods"
+
+msgid "Back to {0}"
+msgstr "Voltar para {0}"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Open the file"
+msgstr "Abrir o arquivo"
+
+msgid "Open the game once with the mods on: they create their settings when it starts."
+msgstr "Abra o jogo uma vez com os mods ligados: eles criam os ajustes quando ele começa."

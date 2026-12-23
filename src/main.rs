@@ -25,6 +25,7 @@ mod loaders;
 mod log;
 mod meta;
 mod migrate;
+mod mod_settings;
 mod mods;
 mod nexus;
 mod nexus_login;
@@ -63,6 +64,8 @@ Mods
   remove <game> <mod>             send it to the trash
   conflicts <game>                files that more than one mod has, and whose is in use
   prefer <game> <mod> <other>     use the first mod's copies instead of the other's
+  config <game> [<file> [<setting> <value>]]
+                                  list or change the mods' settings
   order <game> [<mod> <place>]    list who wins (the last one), or move a mod
   files <game> <mod>              list a mod's files
   files <game> <mod> on|off <file>
@@ -282,6 +285,20 @@ fn run(args: &[String]) -> Result<()> {
                     println!("  {f}");
                 }
             }
+        }
+        ("config", [q]) => mod_settings::files(&game(q)?).iter().for_each(|f| println!("{}  ({})", f.path, f.name)),
+        ("config", [q, file]) => {
+            for e in mod_settings::read(&game(q)?, file)? {
+                let at = if e.section.is_empty() { e.key.clone() } else { format!("[{}] {}", e.section, e.key) };
+                println!("{at} = {}", e.value);
+            }
+        }
+        ("config", [q, file, key, value]) => {
+            let g = game(q)?;
+            let all = mod_settings::read(&g, file)?;
+            let found: Vec<_> = all.iter().enumerate().filter(|(_, e)| e.key == *key || format!("[{}] {}", e.section, e.key) == *key).collect();
+            let [(i, e)] = found[..] else { bail!("{}", tr!("{} settings match {key}; write [section] key", "{} ajustes batem com {key}; escreva [seção] chave", found.len())) };
+            mod_settings::set(&g, file, i, &e.section, &e.key, value)?;
         }
         ("order", [q]) => order::list(&game(q)?).iter().enumerate().for_each(|(i, n)| println!("{:3} {n}", i + 1)),
         ("order", [q, id, place]) => {
