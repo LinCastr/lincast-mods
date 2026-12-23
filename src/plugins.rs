@@ -153,6 +153,58 @@ pub fn turn_on_new(g: &Game, before: &BTreeSet<String>) -> Result<()> {
     Ok(order.save()?)
 }
 
+/// The load order and which plugins are on, for a profile. None before the game was opened.
+pub fn order(g: &Game) -> Option<Vec<(String, bool)>> {
+    let k = kind(g)?;
+    if !crate::proton::prefix(&g.steam).is_some_and(|_| local_dir(g, k).is_ok_and(|d| d.is_dir())) {
+        return None;
+    }
+    match open(g) {
+        Ok(o) => Some(o.plugin_names().into_iter().map(|n| (n.to_string(), o.is_active(n))).collect()),
+        Err(e) => {
+            crate::log::line(&format!("plugins of {}: {e:#}", g.steam.name));
+            None
+        }
+    }
+}
+
+/// Puts back what `order` had returned. A plugin it didn't have goes after the ones it follows
+/// now (a master) or to the end.
+pub fn set_order(g: &Game, saved: &[(String, bool)]) -> Result<()> {
+    let mut order = open(g)?;
+    let now: Vec<String> = order.plugin_names().into_iter().map(String::from).collect();
+    let real = |name: &str| now.iter().find(|n| n.eq_ignore_ascii_case(name)).cloned();
+    let saved: Vec<(String, bool)> = saved.iter().filter_map(|(n, on)| Some((real(n)?, *on))).collect();
+    // Off first: the game has a limit of plugins that are on.
+    for on in [false, true] {
+        for (n, _) in saved.iter().filter(|(n, s)| *s == on && order.is_active(n) != on && !order.game_settings().is_implicitly_active(n)).collect::<Vec<_>>() {
+            if on { order.activate(n)? } else { order.deactivate(n)? }
+        }
+    }
+    order.save()?;
+    let mut names: Vec<String> = saved.into_iter().map(|(n, _)| n).collect();
+    let new: Vec<&String> = now.iter().filter(|n| !names.contains(n)).collect();
+    if !new.is_empty() {
+        let kind = kind(g).context("plugins")?;
+        let mut game = libloot::Game::with_local_path(kind.ids().1, g.dir(), &local_dir(g, kind)?)?;
+        game.load_plugin_headers(&new.iter().map(Path::new).collect::<Vec<_>>())?;
+        for n in new {
+            let before = now.iter().take_while(|p| *p != n).last();
+            let at = match before.and_then(|b| names.iter().position(|p| p == b)) {
+                _ if !game.plugin(n).is_some_and(|p| p.is_master()) => names.len(),
+                Some(i) => i + 1,
+                None => 0,
+            };
+            names.insert(at, n.clone());
+        }
+    }
+    if names != now {
+        order.set_load_order(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        order.save()?;
+    }
+    Ok(())
+}
+
 /// After a mod left: its plugins leave the game's list.
 pub fn tidy(g: &Game) {
     let run = || -> Result<()> {

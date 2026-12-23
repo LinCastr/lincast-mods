@@ -999,3 +999,126 @@ fn loose_files_are_allowed_while_a_mod_needs_them() {
     assert!(text.contains(r#"bash -c 'exec "${@/%Starfield.exe/sfse_loader.exe}"' -- %command%"#), "{text}");
     assert!(game.join("sfse_loader.exe").is_file() && game.join("sfse_1_16.dll").is_file());
 }
+
+/// The folder without the copies kept aside, which get new numbers.
+fn in_use(dir: &Path) -> Vec<(PathBuf, String)> {
+    tree(dir).into_iter().filter(|(p, _)| !p.to_string_lossy().contains(".lincast-")).collect()
+}
+
+#[test]
+fn profiles_come_back_as_they_were() {
+    let h = Home::new("profiles");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm", "Data/textures/shared.dds"]);
+    let vanilla = tree(&game);
+    for m in ["A", "B", "C"] {
+        let z = h.zip(&format!("{m}.zip"), &[("textures/shared.dds", m), (&format!("textures/{m}.dds"), m)]);
+        h.ok(&["install", "--replace", "skyrim", z.to_str().unwrap()]);
+    }
+    // Not the order they were installed in: A, C, B from the bottom up.
+    h.ok(&["prefer", "skyrim", "B", "C"]);
+    let shared = game.join("Data/textures/shared.dds");
+    let first = in_use(&game);
+    assert_eq!(read(shared.clone()), "B");
+
+    assert!(h.ok(&["profiles", "skyrim"]).contains("* Default"));
+    h.ok(&["profiles", "skyrim", "new", "--empty", "Clean"]);
+    assert_eq!(in_use(&game), vanilla, "nothing on");
+    h.ok(&["enable", "skyrim", "C"]);
+    h.ok(&["enable", "skyrim", "A"]);
+    let second = in_use(&game);
+    assert_eq!(read(shared.clone()), "A");
+    for _ in 0..2 {
+        h.ok(&["profiles", "skyrim", "use", "default"]);
+        assert_eq!(in_use(&game), first);
+        h.ok(&["profiles", "skyrim", "use", "Clean"]);
+        assert_eq!(in_use(&game), second);
+    }
+
+    // The copies under the one in use are in their order too.
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    h.ok(&["disable", "skyrim", "B"]);
+    assert_eq!(read(shared.clone()), "C");
+
+    // An update keeps its place in the profiles, whatever the archive is called.
+    let z = h.zip("C v2.zip", &[("textures/shared.dds", "C2"), ("textures/C.dds", "C2")]);
+    h.ok(&["install", "--replace", "skyrim", z.to_str().unwrap()]);
+    h.ok(&["profiles", "skyrim", "use", "Clean"]);
+    assert_eq!(read(game.join("Data/textures/C.dds")), "C2");
+    assert_eq!(read(shared.clone()), "A");
+
+    // A removed mod leaves every profile.
+    assert!(h.ok(&["remove", "skyrim", "A"]).contains("profiles: Default"));
+    h.ok(&["profiles", "skyrim", "rename", "Default", "Main"]);
+    h.ok(&["profiles", "skyrim", "use", "main"]);
+    assert!(!game.join("Data/textures/A.dds").exists());
+    assert!(!h.run(&["profiles", "skyrim", "new", "CLEAN"]).0, "the name is taken");
+    assert!(h.ok(&["profiles", "skyrim", "delete", "Main"]).contains("in use: Clean"));
+    assert!(!h.run(&["profiles", "skyrim", "delete", "Clean"]).0, "the last one stays");
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!(tree(&game), vanilla);
+}
+
+#[test]
+fn a_profile_change_that_fails_changes_nothing() {
+    let h = Home::new("profiles-undo");
+    let game = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll"]);
+    for m in ["A", "B", "C"] {
+        fs::create_dir_all(game.join("Mods").join(m)).unwrap();
+        fs::write(game.join("Mods").join(m).join("manifest.json"), format!(r#"{{"Name":"{m}","UniqueID":"x.{m}"}}"#)).unwrap();
+    }
+    let all = tree(&game);
+    h.ok(&["profiles", "stardew", "new", "--empty", "None"]);
+    assert!(!game.join("Mods/A").exists() && game.join(".lincast-disabled/Mods/C").is_dir());
+    h.ok(&["profiles", "stardew", "use", "Default"]);
+    assert_eq!(tree(&game), all);
+
+    // Something with C's name is already where it would go.
+    fs::create_dir_all(game.join(".lincast-disabled/Mods/C")).unwrap();
+    fs::write(game.join(".lincast-disabled/Mods/C/x"), "").unwrap();
+    let before = tree(&game);
+    let out = h.run(&["profiles", "stardew", "use", "None"]);
+    assert!(!out.0);
+    assert_eq!(tree(&game), before);
+    assert!(h.ok(&["profiles", "stardew"]).contains("* Default"));
+}
+
+#[test]
+fn profiles_keep_the_plugin_order() {
+    let h = Home::new("profiles-plugins");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe"]);
+    fs::create_dir_all(game.join("Data")).unwrap();
+    fs::write(game.join("Data/Skyrim.esm"), plugin(true, &[])).unwrap();
+    let local = prefix(&h, 489830).join("drive_c/users/steamuser/AppData/Local/Skyrim Special Edition");
+    fs::create_dir_all(&local).unwrap();
+    let list = || read(local.join("Plugins.txt")).replace('\r', "");
+    for (m, master) in [("A", false), ("B", false), ("C", false)] {
+        let z = h.zip(&format!("{m}.zip"), &[(&format!("{m}.esp"), &plugin(master, &["Skyrim.esm"]))]);
+        h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    }
+    h.ok(&["plugins", "skyrim", "off", "B.esp"]);
+    assert_eq!(list(), "*A.esp\nB.esp\n*C.esp\n");
+
+    h.ok(&["profiles", "skyrim", "new", "Other"]);
+    assert_eq!(list(), "*A.esp\nB.esp\n*C.esp\n", "a copy changes nothing");
+    // A comes back last, B is on, and D is only here.
+    for a in [["disable", "skyrim", "A"], ["enable", "skyrim", "A"]] {
+        h.ok(&a);
+    }
+    h.ok(&["plugins", "skyrim", "on", "B.esp"]);
+    let z = h.zip("D.zip", &[("D.esm", &plugin(true, &[])), ("D.esp", &plugin(false, &["D.esm"]))]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    let other = list();
+    assert_eq!(other, "*D.esm\n*B.esp\n*C.esp\n*A.esp\n*D.esp\n");
+    for _ in 0..2 {
+        h.ok(&["profiles", "skyrim", "use", "Default"]);
+        assert_eq!(list(), "*A.esp\nB.esp\n*C.esp\n");
+        h.ok(&["profiles", "skyrim", "use", "Other"]);
+        assert_eq!(list(), other);
+    }
+
+    // An update brought plugins the other profile doesn't know: on, and in valid places.
+    let z = h.zip("A.zip", &[("A.esp", &plugin(false, &["Skyrim.esm"])), ("A2.esm", &plugin(true, &[])), ("A3.esp", &plugin(false, &["A2.esm"]))]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert_eq!(list(), "*A2.esm\n*A.esp\nB.esp\n*C.esp\n*A3.esp\n");
+}

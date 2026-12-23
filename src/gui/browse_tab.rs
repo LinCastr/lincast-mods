@@ -29,6 +29,12 @@ pub enum Pending {
     /// A list of mods: what was typed in the dialog.
     Import,
     Collection(Box<super::import_list::Plan>),
+    /// Start a profile: its name and how it starts are in the dialog.
+    NewProfile,
+    RenameProfile(String),
+    DeleteProfile(String),
+    /// Remove a mod that other profiles use too.
+    RemoveMod(String),
 }
 
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
@@ -275,6 +281,8 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
     ui.set_confirm_text(text.into());
     ui.set_confirm_button(button.into());
     ui.set_confirm_input(false);
+    ui.set_confirm_options(Default::default());
+    ui.set_confirm_choice(0);
     ui.set_confirm_open(true);
 }
 
@@ -299,6 +307,10 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
         Some(Pending::Import) => super::import_list::run(ui, state, &ui.get_confirm_value()),
+        Some(Pending::NewProfile) => super::profile_menu::create(ui, state),
+        Some(Pending::RenameProfile(name)) => super::profile_menu::rename(ui, state, &name),
+        Some(Pending::DeleteProfile(name)) => super::profile_menu::delete(ui, state, name),
+        Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
         None => {}
     }
 }

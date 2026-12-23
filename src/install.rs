@@ -687,6 +687,7 @@ fn install_from(
         installed_at: records::now(),
         replaced: Default::default(),
         off: None,
+        uid: 0,
         warning,
     };
     let before = crate::plugins::present(game);
@@ -771,6 +772,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
         installed_at: records::now(),
         replaced: Default::default(),
         off: None,
+        uid: 0,
         warning,
     };
     place(game, plan, rec, replace)

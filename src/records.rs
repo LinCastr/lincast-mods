@@ -44,6 +44,9 @@ pub struct Record {
     /// Disabled, in a game without a loader: the folder that holds its files meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off: Option<String>,
+    /// Number the profiles know it by, which updates keep. 0 until a profile needs it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub uid: u64,
     /// Install warning (e.g. mod made for another loader). Not saved.
     #[serde(skip)]
     pub warning: Option<String>,
@@ -65,9 +68,19 @@ pub struct Records {
     /// The game's .ini was changed so that it uses the mods' loose files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<crate::bethesda::Loose>,
+    /// Profile in use; empty until it is named.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub profile: String,
+    /// The profiles that aren't in use.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub profiles: BTreeMap<String, crate::profiles::Profile>,
     /// Numbers the kept copies: the highest one is the last to be replaced.
     #[serde(default)]
     pub kept: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +170,7 @@ impl Records {
             for (f, kept) in old.replaced {
                 rec.replaced.entry(f).or_insert(kept);
             }
+            rec.uid = old.uid;
             rec.nexus = rec.nexus.or(old.nexus);
             rec.thunderstore = rec.thunderstore.or(old.thunderstore);
         }
@@ -213,7 +227,7 @@ mod tests {
     use super::*;
 
     fn rec(name: &str, files: &[&str]) -> Record {
-        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), off: None, warning: None }
+        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), off: None, uid: 0, warning: None }
     }
 
     #[test]

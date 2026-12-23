@@ -28,6 +28,16 @@ keeps a record of every file it puts there, and this page says what that record 
 - Saves are never touched. A mod can still write things into a save that the game doesn't like without
   the mod: back them up before removing mods from a game in progress.
 
+## Profiles
+
+- A profile is a list, not a copy: which mods are on, whose copy is used when several have the same
+  file, and the order of the plugins. Changing profile turns mods on and off, as you would by hand.
+- The change is one operation: if a file can't be moved, the ones already moved go back and the profile
+  stays the same. It is refused while the game is open.
+- Installing, turning on and turning off only change the profile in use. Removing a mod takes it out of
+  all of them, and the app asks first.
+- The mods' settings, their versions and your saves are the same in every profile.
+
 ## Outside the game folder
 
 | Where | What |

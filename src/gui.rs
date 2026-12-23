@@ -14,6 +14,7 @@ mod browse_tab;
 mod fomod_prompt;
 mod import_list;
 mod plugins_tab;
+mod profile_menu;
 mod replace_prompt;
 mod update_check;
 
@@ -148,6 +149,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     }
     ui.set_conflicts(ModelRc::new(VecModel::from(contests)));
     plugins_tab::refresh(ui, g);
+    profile_menu::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
     let ts_updates = all
@@ -218,15 +220,19 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     ui.set_mods(ModelRc::new(VecModel::from(items)));
 }
 
-fn select(ui: &AppWindow, state: &mut State, i: usize) {
-    state.current = Some(i);
-    let Some(g) = state.game() else { return };
-    ui.set_game_name(g.steam.name.clone().into());
+fn show_status(ui: &AppWindow, g: &Game) {
     let (status, warn, fix, can_fix) = status_of(g);
     ui.set_game_status(status.into());
     ui.set_game_warning(warn);
     ui.set_game_fix(fix.into());
     ui.set_game_can_fix(can_fix);
+}
+
+fn select(ui: &AppWindow, state: &mut State, i: usize) {
+    state.current = Some(i);
+    let Some(g) = state.game() else { return };
+    ui.set_game_name(g.steam.name.clone().into());
+    show_status(ui, g);
     ui.set_game_on_steam(g.steam.other.is_none());
     ui.set_vcrun_missing(g.steam.uses_proton() && g.installed_loader.is_some() && crate::proton::vcrun_missing(&g.steam));
     ui.set_game_missing_loader(if g.installed_loader.is_none() { g.loader.label().into() } else { SharedString::new() });
@@ -1384,13 +1390,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_remove_mod(move |id| {
             let Some(ui) = weak.upgrade() else { return };
-            let st = state.borrow();
-            let Some(g) = st.game() else { return };
-            match mods::uninstall(g, &id) {
-                Ok(name) => set_msg(&ui, tr!("{name} was moved to the trash.", "{name} foi para a Lixeira."), false),
-                Err(e) => set_msg(&ui, tr!("Couldn't remove {id}: {e:#}", "Não deu para remover {id}: {e:#}"), true),
-            }
-            refresh_mods(&ui, &st);
+            profile_menu::remove_mod(&ui, &mut state.borrow_mut(), &id);
         });
     }
     {
@@ -1506,6 +1506,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                     }
                 }
                 refresh_mods(&ui, &st);
+                show_status(&ui, &g);
                 browse_tab::reclassify(&ui, &mut st);
                 // A new icon.png (installed or updated package) needs its thumbnail.
                 let icons: Vec<PathBuf> = mods::list(&g).into_iter().filter_map(|m| m.icon_src).collect();
@@ -1756,6 +1757,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
+    profile_menu::connect(&ui, &state);
     update_check::connect(&ui);
     {
         let (weak, state) = (ui.as_weak(), state.clone());
