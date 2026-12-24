@@ -141,7 +141,7 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     ui.set_browse_status(SharedString::new());
     state.browse.clear();
     if ui.get_game_tab() == 1 {
-        ui.invoke_browse_search();
+        search(ui, state);
     }
 }
 

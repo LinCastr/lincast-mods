@@ -80,6 +80,7 @@
   dragged too.
 - "Files…" in a mod's menu shows its files, whose copy is in use, and turns single files off.
 - Groups that fold, and notes, in the list of mods (right click).
+- Fixed: the app closed when a mod came back from the site while the Browse tab was open.
 
 ## 0.2.2
 

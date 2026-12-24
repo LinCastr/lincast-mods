@@ -751,8 +751,11 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
     // Whoever is watching the downloads stays there.
     if ui.get_page() != 3 {
         ui.set_page(0);
-        ui.set_current(i as i32);
-        select(ui, state, i);
+        // The game that is open stays as it is, with its search.
+        if state.current != Some(i) {
+            ui.set_current(i as i32);
+            select(ui, state, i);
+        }
     }
     let game = state.games[i].clone();
     let id = downloads::add(game.steam.appid, &game.steam.name, link);
