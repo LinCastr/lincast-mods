@@ -18,11 +18,13 @@ use std::sync::Mutex;
 
 pub fn ask(ui: &AppWindow, state: &mut State) {
     let Some(g) = state.game() else { return };
+    let lists = g.loader == crate::games::Loader::Files;
     let title = tr!("Import a list of mods into {}", "Importar uma lista de mods para o {}", g.steam.name);
     let text = tr!("Paste a profile code (r2modman, Thunderstore app) or the address of a Nexus collection. Files of profiles (.r2z) and of Wabbajack lists can be dropped on the window.", "Cole um código de perfil (r2modman, app da Thunderstore) ou o endereço de uma coleção do Nexus. Arquivos de perfil (.r2z) e de listas do Wabbajack podem ser soltos na janela.");
     browse_tab::confirm(ui, state, &title, &text, &tr!("Import", "Importar"), Pending::Import);
     ui.set_confirm_value(Default::default());
     ui.set_confirm_input(true);
+    ui.set_confirm_gallery(lists);
 }
 
 /// The dialog was accepted.
@@ -36,6 +38,57 @@ pub fn run(ui: &AppWindow, state: &mut State, value: &str) {
         return read(ui, game, move || profile_code::fetch(&value));
     }
     set_msg(ui, tr!("This is neither a profile code nor the address of a collection.", "Isto não é um código de perfil nem o endereço de uma coleção."), true);
+}
+
+/// The lists of Wabbajack's gallery for this game.
+pub fn gallery(ui: &AppWindow, state: &State) {
+    let Some(game) = state.game().cloned() else { return };
+    ui.set_confirm_open(false);
+    set_progress(ui, tr!("Looking for lists…", "Procurando listas…"));
+    let (weak, adult) = (ui.as_weak(), ui.get_browse_hidden());
+    std::thread::spawn(move || {
+        let found = crate::gallery::lists(&game, adult);
+        let appid = game.steam.appid as i32;
+        let _ = weak.upgrade_in_event_loop(move |ui| match found {
+            Ok(l) => ui.invoke_gallery_found(appid, serde_json::to_string(&l).unwrap_or_default().into()),
+            Err(e) => set_msg(&ui, format!("{e:#}"), true),
+        });
+    });
+}
+
+pub fn gallery_found(ui: &AppWindow, state: &mut State, appid: i32, json: &str) {
+    set_progress(ui, "");
+    let Some(g) = state.game().filter(|g| g.steam.appid == appid as u32) else { return };
+    let all: Vec<crate::gallery::Entry> = serde_json::from_str(json).unwrap_or_default();
+    if all.is_empty() {
+        return set_msg(ui, tr!("Wabbajack has no lists for {}.", "O Wabbajack não tem listas para o {}.", g.steam.name), false);
+    }
+    let title = tr!("Wabbajack lists for {}", "Listas do Wabbajack para o {}", g.steam.name);
+    let items = all.iter().map(|e| super::PickItem { title: e.title.clone().into(), detail: e.describe().into(), current: false }).collect();
+    super::versions_prompt::show(ui, state, &title, items, super::versions_prompt::Pick::Gallery(all));
+}
+
+/// Gets the list itself. What it installs is asked after reading it.
+pub fn gallery_picked(ui: &AppWindow, state: &State, e: crate::gallery::Entry) {
+    let Some(game) = state.game().cloned() else { return };
+    let weak = ui.as_weak();
+    set_progress(ui, tr!("Downloading the list {}…", "Baixando a lista {}…", e.title));
+    std::thread::spawn(move || {
+        let last = std::cell::Cell::new(0);
+        let step = |n: u64| {
+            let percent = n * 100 / e.size.max(1);
+            if last.replace(percent) != percent {
+                let txt = tr!("Downloading the list {}… {percent}%", "Baixando a lista {}… {percent}%", e.title);
+                let _ = weak.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
+            }
+        };
+        let got = e.download(&step);
+        let title = e.title.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| match got {
+            Ok(path) => wabbajack(&ui, game, path),
+            Err(e) => set_msg(&ui, format!("{title}: {e:#}"), true),
+        });
+    });
 }
 
 /// A profile file, chosen or dropped on the window.

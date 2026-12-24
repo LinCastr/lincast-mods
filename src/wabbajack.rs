@@ -132,7 +132,7 @@ fn kind_of(t: &str) -> &str {
     t.split([',', '+']).next().unwrap_or(t).trim()
 }
 
-fn domain_of(game: &str) -> String {
+pub fn domain_of(game: &str) -> String {
     match game.to_lowercase().as_str() {
         "falloutnewvegas" => "newvegas".into(),
         "skyrimvr" => "skyrimspecialedition".into(),
@@ -451,6 +451,20 @@ fn cdn(url: &str, to: &Path, size: u64, step: &dyn Fn(u64)) -> Result<()> {
     }
     fs::rename(part, to)?;
     Ok(())
+}
+
+/// A list of the gallery, downloaded once.
+pub fn fetch_list(url: &str, title: &str, size: u64, hash: &str, step: &dyn Fn(u64)) -> Result<PathBuf> {
+    let plain: String = title.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).take(80).collect();
+    let hash = hash_of(hash)?;
+    let on_cdn = url.starts_with("https://authored-files.wabbajack.org/") || url.contains(".b-cdn.net/");
+    let from = if on_cdn { From::Cdn(url.into()) } else { From::Http(url.into()) };
+    let list = Archive { hash, name: format!("{}-{hash:016x}.wabbajack", plain.trim()), size, from };
+    fs::create_dir_all(store())?;
+    match kept(&list) {
+        Some(p) => Ok(p),
+        None => download(&list, None, step),
+    }
 }
 
 fn download(a: &Archive, key: Option<&str>, step: &dyn Fn(u64)) -> Result<PathBuf> {

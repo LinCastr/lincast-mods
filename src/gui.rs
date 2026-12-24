@@ -1987,6 +1987,22 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             }
         });
     }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_show_gallery(move || {
+            if let Some(ui) = weak.upgrade() {
+                import_list::gallery(&ui, &state.borrow());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_gallery_found(move |appid, json| {
+            if let Some(ui) = weak.upgrade() {
+                import_list::gallery_found(&ui, &mut state.borrow_mut(), appid, &json);
+            }
+        });
+    }
     nexus_get::learn(&ui);
     downloads_page::connect(&ui, &state);
     versions_prompt::connect(&ui, &state);

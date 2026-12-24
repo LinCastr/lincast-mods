@@ -557,3 +557,6 @@ msgstr "Empezar"
 
 msgid "Turn it off"
 msgstr "Desactivarlo"
+
+msgid "Browse the lists of Wabbajack"
+msgstr "Ver las listas de Wabbajack"

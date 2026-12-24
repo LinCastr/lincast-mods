@@ -2883,6 +2883,10 @@ export component AppWindow inherits Window {
     // The dialog has a text field.
     in-out property <bool> confirm-input;
     in-out property <string> confirm-value;
+    // It offers Wabbajack's lists for the game.
+    in property <bool> confirm-gallery;
+    callback show-gallery();
+    callback gallery-found(int, string);
     // Choices of the dialog, if any.
     in property <[string]> confirm-options;
     in-out property <int> confirm-choice;
@@ -4387,6 +4391,14 @@ export component AppWindow inherits Window {
                             root.confirm-open = false;
                             root.confirm-accept();
                         }
+                    }
+                }
+                if root.confirm-gallery: HorizontalLayout {
+                    alignment: start;
+                    LinkText {
+                        text: @tr("Browse the lists of Wabbajack");
+                        over: true;
+                        clicked => { root.show-gallery(); }
                     }
                 }
                 if root.confirm-options.length > 0: HorizontalLayout {

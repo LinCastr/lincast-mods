@@ -17,6 +17,7 @@ mod dragonage;
 mod fetch;
 mod files;
 mod fomod;
+mod gallery;
 mod gamebanana;
 mod games;
 mod generated;
@@ -610,6 +611,17 @@ fn run(args: &[String]) -> Result<()> {
             if !rest.is_empty() {
                 wabbajack::install(&g, &l, &|s| println!("{s}"))?.iter().for_each(|n| println!("{n}"));
             }
+        }
+        ("lists", [q]) => {
+            for e in gallery::lists(&game(q)?, false)? {
+                println!("{}  ({})", e.title, e.describe());
+            }
+        }
+        ("lists", [q, title @ .., "get"]) if !title.is_empty() => {
+            let (g, title) = (game(q)?, title.join(" "));
+            let e = gallery::lists(&g, true)?.into_iter().find(|e| e.title.eq_ignore_ascii_case(&title));
+            let e = e.with_context(|| tr!("no list has this name: {title}", "nenhuma lista tem este nome: {title}"))?;
+            println!("{}", e.download(&|_| ())?.display());
         }
         ("collection", [q, link, rest @ ..]) if rest.is_empty() || *rest == ["install"] => {
             let slug = collections::parse(link).map(|l| l.slug).unwrap_or_default();

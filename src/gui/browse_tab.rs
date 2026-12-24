@@ -313,6 +313,7 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
     ui.set_confirm_text(text.into());
     ui.set_confirm_button(button.into());
     ui.set_confirm_input(false);
+    ui.set_confirm_gallery(false);
     ui.set_confirm_options(Default::default());
     ui.set_confirm_choice(0);
     ui.set_confirm_open(true);

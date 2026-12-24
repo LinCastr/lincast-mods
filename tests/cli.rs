@@ -1968,6 +1968,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
     let key = h.0.join(".config/lin-mods/nexus-key");
     fs::create_dir_all(key.parent().unwrap()).unwrap();
     fs::write(key, "key").unwrap();
+    let at_all = serve(at);
     let out = Command::new(env!("CARGO_BIN_EXE_lin-mods"))
         .args(args)
         .env_clear()
@@ -1975,7 +1976,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .envs([("LINMODS_NEXUS_API", serve(at.clone())), ("LINMODS_GAMEBANANA", serve(at))])
+        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK"].map(|k| (k, at_all.clone())))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -2221,4 +2222,32 @@ fn gamebanana_installs_checks_and_updates() {
     third.push("3");
     assert!(online(&h, page("1.1", &[(2, false, ""), (3, false, "")]), &third).0);
     assert_eq!(hat(), "three");
+}
+
+#[test]
+fn lists_of_the_gallery_download_and_are_checked() {
+    let h = Home::new("gallery");
+    h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let file = fs::read(h.zip("a.zip", &[("modlist", "{}")])).unwrap();
+    let at = |hash: &str| {
+        let one = format!(r#"[{{"title":"My List","author":"Ann","version":"2","game":"skyrimspecialedition","links":{{"download":"BASE/file"}},"download_metadata":{{"Hash":"{hash}","Size":{}}}}},
+            {{"title":"Other","game":"fallout4","links":{{"download":"BASE/other"}},"download_metadata":{{"Hash":"{hash}","Size":1}}}}]"#, file.len());
+        vec![
+            ("/repositories.json".to_string(), br#"{"a":"BASE/one.json","b":"BASE/broken.json"}"#.to_vec()),
+            ("/one.json".to_string(), one.into_bytes()),
+            ("/broken.json".to_string(), b"[{},]".to_vec()),
+            ("/file".to_string(), file.clone()),
+        ]
+    };
+    let (ok, text) = online(&h, at("AAAAAAAAAAA="), &["lists", "skyrim"]);
+    assert!(ok && text.contains("My List  (Ann · 2)") && !text.contains("Other"), "{text}");
+    let get = ["lists", "skyrim", "my", "list", "get"];
+    let (ok, text) = online(&h, at("AAAAAAAAAAA="), &get);
+    assert!(!ok, "the hash is another one: {text}");
+    let h = Home::new("gallery-good");
+    h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let hash = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, twox_hash::XxHash64::oneshot(0, &file).to_le_bytes());
+    let (ok, text) = online(&h, at(&hash), &get);
+    assert!(ok, "{text}");
+    assert_eq!(fs::read(text.trim()).unwrap(), file);
 }

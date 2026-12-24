@@ -1790,3 +1790,30 @@ msgstr "elige el archivo por su número"
 
 msgid "Mods"
 msgstr "Mods"
+
+msgid "couldn't reach Wabbajack's gallery"
+msgstr "no se pudo conectar con la galería de Wabbajack"
+
+msgid "{} to download"
+msgstr "{} para descargar"
+
+msgid "{} installed"
+msgstr "{} instalada"
+
+msgid "no list has this name: {title}"
+msgstr "ninguna lista tiene este nombre: {title}"
+
+msgid "Looking for lists…"
+msgstr "Buscando listas…"
+
+msgid "Wabbajack has no lists for {}."
+msgstr "Wabbajack no tiene listas para {}."
+
+msgid "Wabbajack lists for {}"
+msgstr "Listas de Wabbajack para {}"
+
+msgid "Downloading the list {}…"
+msgstr "Descargando la lista {}…"
+
+msgid "Downloading the list {}… {percent}%"
+msgstr "Descargando la lista {}… {percent}%"
