@@ -10,6 +10,8 @@ depends=(dbus fontconfig gcc-libs glibc xdg-utils)
 makedepends=(cargo git)
 optdepends=('7zip: .7z and .rar archives'
             'protontricks: install the Visual C++ runtime')
+# C code compiled for GCC's LTO (ring) doesn't link with Rust's linker.
+options=(!lto)
 source=("git+$url.git#tag=v$pkgver")
 sha256sums=(SKIP)
 
