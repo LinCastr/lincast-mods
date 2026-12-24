@@ -233,7 +233,7 @@ fn read(p: &Path) -> Result<String> {
 }
 
 fn write(p: &Path, text: &str) -> Result<()> {
-    let tmp = p.with_extension("lincast-tmp");
+    let tmp = p.with_extension("lin-mods-tmp");
     fs::write(&tmp, text.chars().map(|c| c as u8).collect::<Vec<u8>>())?;
     if let Ok(m) = fs::metadata(p) {
         fs::set_permissions(&tmp, m.permissions())?;

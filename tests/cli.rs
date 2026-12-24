@@ -16,7 +16,7 @@ impl Drop for Home {
 
 impl Home {
     fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("lincast-cli-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lin-mods-cli-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(p.join(".local/share/Steam/steamapps/common")).unwrap();
         Home(p)
@@ -59,14 +59,14 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> (bool, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods"))
+        let out = Command::new(env!("CARGO_BIN_EXE_lin-mods"))
             .args(args)
             .env_clear()
             .env("HOME", &self.0)
             .env("PATH", format!("{}:{}", self.0.join("bin").display(), std::env::var("PATH").unwrap_or_default()))
             .env("LANG", "C")
             // Nothing here talks to the real site.
-            .env("LINCAST_THUNDERSTORE", "http://127.0.0.1:9")
+            .env("LINMODS_THUNDERSTORE", "http://127.0.0.1:9")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -75,12 +75,12 @@ impl Home {
 
     fn ok(&self, args: &[&str]) -> String {
         let (ok, text) = self.run(args);
-        assert!(ok, "lincast-mods {args:?} failed:\n{text}");
+        assert!(ok, "lin-mods {args:?} failed:\n{text}");
         text
     }
 
     fn records(&self, appid: u32) -> serde_json::Value {
-        let p = self.0.join(format!(".local/share/lincast-mods/{appid}.json"));
+        let p = self.0.join(format!(".local/share/lin-mods/{appid}.json"));
         serde_json::from_str(&fs::read_to_string(p).unwrap_or_else(|_| "{}".into())).unwrap()
     }
 
@@ -117,7 +117,7 @@ fn smapi_mod_lifecycle() {
 
     h.ok(&["disable", "413150", "CoolMod"]);
     assert!(!game.join("Mods/CoolMod").exists());
-    assert!(game.join(".lincast-disabled/Mods/CoolMod/manifest.json").is_file());
+    assert!(game.join(".lin-mods-disabled/Mods/CoolMod/manifest.json").is_file());
     assert!(h.ok(&["mods", "413150"]).contains("off  Cool Mod"));
 
     // Reinstalling a disabled mod keeps it disabled.
@@ -241,8 +241,8 @@ fn remove_ignores_record_paths_outside_the_game() {
     fs::write(&outside, "keep").unwrap();
     let files = serde_json::json!(["Mods/Bad", "..", "../Stardew Valley", outside, ""]);
     let rec = serde_json::json!({"mods": [{"name": "Bad", "files": files, "archive": "bad.zip"}]});
-    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
-    fs::write(h.0.join(".local/share/lincast-mods/413150.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lin-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lin-mods/413150.json"), rec.to_string()).unwrap();
     h.ok(&["remove", "413150", "Bad"]);
     assert!(!game.join("Mods/Bad").exists());
     assert!(game.join("StardewValley.exe").is_file(), "the game folder went to the trash");
@@ -344,7 +344,7 @@ fn shared_file_asks_and_comes_back() {
 
     h.ok(&["remove", "peak", "A.dll"]);
     assert!(!shared.exists());
-    assert!(!game.join(".lincast-replaced").exists(), "kept copies left behind");
+    assert!(!game.join(".lin-mods-replaced").exists(), "kept copies left behind");
 }
 
 #[test]
@@ -424,7 +424,7 @@ fn failed_install_leaves_no_trace() {
     assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "old");
     assert_eq!(read(game.join("BepInEx/config/zz")), "in the way");
     assert!(!game.join("BepInEx/plugins/N").exists());
-    assert!(!game.join(".lincast-replaced").exists());
+    assert!(!game.join(".lin-mods-replaced").exists());
     assert!(record_names(&h.records(3527290)).is_empty());
 }
 
@@ -451,8 +451,8 @@ fn disabled_mod_stays_disabled_when_updated() {
     let v2 = h.zip("Fast.zip", &[("Fast.dll", "v2"), ("New.dll", "n")]);
     h.ok(&["install", "peak", v2.to_str().unwrap()]);
     assert!(!game.join("BepInEx/plugins/Fast").exists(), "part of a disabled mod was enabled");
-    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
-    assert!(game.join(".lincast-disabled/BepInEx/plugins/Fast/New.dll").is_file());
+    assert_eq!(read(game.join(".lin-mods-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
+    assert!(game.join(".lin-mods-disabled/BepInEx/plugins/Fast/New.dll").is_file());
 }
 
 #[test]
@@ -470,7 +470,7 @@ fn restore_removes_installed_mods_and_names_the_rest() {
     for f in ["A.dll", "B.dll", "Shared.dll"] {
         assert!(!game.join("BepInEx/plugins").join(f).exists(), "{f} left behind");
     }
-    assert!(!game.join(".lincast-disabled").exists() && !game.join(".lincast-replaced").exists());
+    assert!(!game.join(".lin-mods-disabled").exists() && !game.join(".lin-mods-replaced").exists());
     assert!(game.join("BepInEx/plugins/ByHand.dll").is_file(), "a mod installed by hand was removed");
     assert!(game.join("PEAK.exe").is_file());
     assert!(record_names(&h.records(3527290)).is_empty());
@@ -482,15 +482,15 @@ fn restore_puts_the_game_back() {
     let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll", "winhttp.dll", "BepInEx/core/b.dll", "BepInEx/LogOutput.log", "BepInEx/config/x.cfg"]);
     // As the loader install leaves it: its files, the folders it brought and the game's own dll.
     fs::write(game.join("winhttp.dll"), "loader").unwrap();
-    fs::create_dir_all(game.join(".lincast-replaced/000001")).unwrap();
-    fs::write(game.join(".lincast-replaced/000001/winhttp.dll"), "game").unwrap();
+    fs::create_dir_all(game.join(".lin-mods-replaced/000001")).unwrap();
+    fs::write(game.join(".lin-mods-replaced/000001/winhttp.dll"), "game").unwrap();
     let rec = serde_json::json!({
         "mods": [],
         "loader": {"name": "BepInEx_win_x64_5.zip", "files": ["winhttp.dll", "BepInEx/core/b.dll", "../PEAK/PEAK.exe"], "dirs": ["BepInEx", ".."]},
-        "originals": {"winhttp.dll": ".lincast-replaced/000001/winhttp.dll"}, "kept": 1
+        "originals": {"winhttp.dll": ".lin-mods-replaced/000001/winhttp.dll"}, "kept": 1
     });
-    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
-    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lin-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lin-mods/3527290.json"), rec.to_string()).unwrap();
     let a = h.zip("ModA.zip", &[("A.dll", "BepInEx")]);
     h.ok(&["install", "peak", a.to_str().unwrap()]);
     let out = h.ok(&["restore", "peak"]);
@@ -507,7 +507,7 @@ fn r2modman_import_is_recorded_and_can_be_restored() {
     let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll"]);
     let schema = serde_json::json!({"games": {"peak": {"r2modman": [{"internalFolderName": "PEAK", "distributions": [{"platform": "steam", "identifier": "3527290"}]}]}}});
     // Fresh cache: the import doesn't go to the network.
-    let find_cache = h.0.join(".cache/lincast-mods/thunderstore");
+    let find_cache = h.0.join(".cache/lin-mods/thunderstore");
     fs::create_dir_all(&find_cache).unwrap();
     fs::write(find_cache.join("schema.json"), schema.to_string()).unwrap();
     let prof = h.0.join(".config/r2modmanPlus-local/PEAK/profiles/Default");
@@ -525,8 +525,8 @@ fn r2modman_import_is_recorded_and_can_be_restored() {
     let out = h.ok(&["r2modman", "import", "peak"]);
     assert!(out.contains("2 mods imported") && out.contains("BepInEx was installed too"), "{out}");
     assert!(game.join("BepInEx/plugins/Own-On/On.dll").is_file());
-    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
-    assert!(!game.join(".lincast-replaced").exists());
+    assert_eq!(read(game.join(".lin-mods-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
+    assert!(!game.join(".lin-mods-replaced").exists());
     h.ok(&["restore", "peak"]);
     let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
     left.sort();
@@ -569,7 +569,7 @@ fn data_from_the_old_name_moves_over() {
     file(h.0.join(".local/share/linex-mods/3527290.json"), &rec.to_string());
     file(h.0.join(".config/linex-mods/config.json"), r#"{"lang":"en"}"#);
     assert!(h.ok(&["mods", "peak"]).contains("Off"));
-    assert!(h.0.join(".config/lincast-mods/config.json").is_file() && !h.0.join(".config/linex-mods").exists());
+    assert!(h.0.join(".config/lin-mods/config.json").is_file() && !h.0.join(".config/linex-mods").exists());
     h.ok(&["remove", "peak", "S.dll"]);
     assert_eq!(read(game.join("BepInEx/plugins/S.dll")), "from A");
     // A second run changes nothing, and existing data is never overwritten.
@@ -577,6 +577,76 @@ fn data_from_the_old_name_moves_over() {
     assert_eq!(record_names(&h.records(3527290)), ["A"]);
     h.ok(&["games"]);
     assert_eq!(record_names(&h.records(3527290)), ["A"]);
+}
+
+/// Data as 0.2.2 left it, with a mod that is off and lives in the Windows user's folder, the list
+/// of downloads and a window of that version still open.
+#[test]
+fn data_of_lincast_mods_moves_over() {
+    let h = Home::new("migrate2");
+    let game = peak(&h);
+    let file = |p: PathBuf, data: &str| {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    };
+    file(game.join(".lincast-disabled/000002/.lincast-user/Mods/C.pak"), "c");
+    file(game.join(".lincast-replaced/000001/BepInEx/plugins/S.dll"), "from A");
+    file(game.join(".lincast-profiles/1/a.cfg"), "mine");
+    file(game.join("BepInEx/plugins/S.dll"), "from B");
+    // Something the new version already made isn't in the way.
+    file(game.join(".lin-mods-disabled/000009/x"), "new");
+    std::os::unix::fs::symlink("/nowhere", game.join(".lincast-user")).unwrap();
+    let rec = serde_json::json!({"mods": [
+        {"name": "A", "files": ["BepInEx/plugins/S.dll"], "archive": "", "replaced": {"BepInEx/plugins/S.dll": ".lincast-replaced/000001/BepInEx/plugins/S.dll"}},
+        {"name": "B", "files": ["BepInEx/plugins/S.dll"], "archive": ""},
+        {"name": "C", "files": [".lincast-user/Mods/C.pak"], "archive": "", "off": ".lincast-disabled/000002"}], "kept": 2});
+    let data = h.0.join(".local/share/lincast-mods");
+    file(data.join("3527290.json"), &rec.to_string());
+    file(data.join("99.json"), r#"{"mods":[{"name":"Z","files":[".lincast-user/z"],"archive":""}]}"#);
+    file(data.join("downloads.json"), &serde_json::json!({"items": [{"path": data.join("downloads/a.zip")}]}).to_string());
+    file(h.0.join(".local/state/lincast-mods/lincast-mods.log"), "before\n");
+    let run = h.0.join("run");
+    fs::create_dir_all(&run).unwrap();
+
+    // No desktop: the notice about the open window would show up on the real one.
+    let games = || {
+        let bin = env!("CARGO_BIN_EXE_lin-mods");
+        Command::new(bin).arg("games").env_clear().envs([("HOME", h.0.as_path()), ("XDG_RUNTIME_DIR", run.as_path())]).env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent").output().unwrap()
+    };
+    let window = std::os::unix::net::UnixListener::bind(run.join("lincast-mods.sock")).unwrap();
+    let out = games();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("Close its window"), "{out:?}");
+    assert!(data.join("3527290.json").is_file(), "nothing moves with the window open");
+    drop(window);
+
+    let out = games();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!data.exists());
+    let data = h.0.join(".local/share/lin-mods");
+    let text = read(data.join("3527290.json"));
+    assert!(!text.contains("lincast") && text.contains("\".lin-mods-disabled/000002\"") && text.contains("\".lin-mods-user/Mods/C.pak\""), "{text}");
+    assert_eq!(read(game.join(".lin-mods-disabled/000002/.lin-mods-user/Mods/C.pak")), "c");
+    assert_eq!(read(game.join(".lin-mods-disabled/000009/x")), "new");
+    assert_eq!(read(game.join(".lin-mods-profiles/1/a.cfg")), "mine");
+    assert!(game.join(".lin-mods-user").is_symlink());
+    assert!(fs::read_dir(&game).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("lincast")));
+    assert!(read(data.join("downloads.json")).contains(".local/share/lin-mods/downloads/a.zip"));
+    // The new log already exists here: the notice that couldn't be shown is in it.
+    assert_eq!(read(h.0.join(".local/state/lin-mods/lincast-mods.log")), "before\n");
+    // This game isn't here now: its record waits for its folder.
+    assert!(read(data.join("99.json")).contains(".lincast-user/z"));
+    h.ok(&["remove", "peak", "S.dll"]);
+    assert_eq!(read(game.join("BepInEx/plugins/S.dll")), "from A");
+}
+
+#[test]
+fn the_updater_of_0_2_2_takes_this_version() {
+    let h = Home::new("oldname");
+    let new = h.0.join(".lincast-mods-x86_64.AppImage.new");
+    fs::copy(env!("CARGO_BIN_EXE_lin-mods"), &new).unwrap();
+    let says = |p: &std::path::Path| String::from_utf8(Command::new(p).arg("--version").output().unwrap().stdout).unwrap();
+    assert_eq!(says(&new).trim(), format!("lincast-mods {}", env!("CARGO_PKG_VERSION")));
+    assert_eq!(says(std::path::Path::new(env!("CARGO_BIN_EXE_lin-mods"))).trim(), format!("lin-mods {}", env!("CARGO_PKG_VERSION")));
 }
 
 /// Creates the game's Proton prefix, as the first run does.
@@ -598,11 +668,11 @@ fn proton_fix_edits_the_prefix_and_restore_undoes_it() {
     h.ok(&["fix", "peak"]);
     let reg = read(p.join("user.reg"));
     assert!(reg.contains("\"winhttp\"=\"native,builtin\"\n\"atiadlxx\"=\"disabled\""), "{reg}");
-    assert_eq!(read(p.join("user.reg.lincast-backup")), before);
+    assert_eq!(read(p.join("user.reg.lin-mods-backup")), before);
     // With the loader recorded as the app's, restoring takes the setting back too.
     let rec = serde_json::json!({"loader": {"name": "b.zip", "files": [], "dirs": ["BepInEx"]}});
-    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
-    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lin-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lin-mods/3527290.json"), rec.to_string()).unwrap();
     h.ok(&["restore", "peak"]);
     assert_eq!(read(p.join("user.reg")), before);
     assert!(!game.join("BepInEx").exists());
@@ -728,7 +798,7 @@ fn games_can_be_defined_by_the_user() {
     let h = Home::new("defs");
     let game = h.game(777, "My Game", &["Game.exe"]);
     assert!(!h.ok(&["games"]).contains("My Game"));
-    let dir = h.0.join(".config/lincast-mods/games");
+    let dir = h.0.join(".config/lin-mods/games");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("mine.toml"), "[[game]]\nname = \"My Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\nmarker = \"mod.info\"\n").unwrap();
     fs::write(dir.join("bad.toml"), "[[game]]\nname = \"Bad\"\nloader = \"files\"\nmods = \"../..\"\n").unwrap();
@@ -811,7 +881,7 @@ fn plugins_are_turned_on_and_sorted() {
     assert!(text.contains("[x] Skyrim.esm\n[x] Alpha.esp\n[x] Beta.esp  (needs Gone.esm)"), "{text}");
 
     // LOOT's list, as if downloaded today.
-    let loot = h.0.join(".cache/lincast-mods/loot");
+    let loot = h.0.join(".cache/lin-mods/loot");
     for (f, text) in [("skyrimse/masterlist.yaml", "plugins:\n  - name: 'Alpha.esp'\n    after: ['Beta.esp']\n"), ("prelude/prelude.yaml", "common: []\n")] {
         fs::create_dir_all(loot.join(f).parent().unwrap()).unwrap();
         fs::write(loot.join(f), text).unwrap();
@@ -846,7 +916,7 @@ fn restore_takes_what_the_mods_created() {
     fs::create_dir_all(game.join("Data/SKSE")).unwrap();
     fs::write(game.join("Data/SKSE/a.ini"), "").unwrap();
     // As the window records it after the game closes. A path outside the game is ignored.
-    let p = h.0.join(".local/share/lincast-mods/489830.json");
+    let p = h.0.join(".local/share/lin-mods/489830.json");
     let mut recs = h.records(489830);
     recs["generated"] = serde_json::json!(["Data/SKSE/a.ini", "Data/gone.ini", "../../../keep.txt"]);
     fs::write(&p, recs.to_string()).unwrap();
@@ -883,15 +953,15 @@ fn serve(files: Vec<(String, Vec<u8>)>) -> String {
 fn the_app_replaces_itself_only_with_what_it_can_verify() {
     use std::os::unix::fs::PermissionsExt;
     let h = Home::new("update");
-    let exe = h.0.join("lincast-mods");
-    let asset = format!("lincast-mods-{}", std::env::consts::ARCH);
+    let exe = h.0.join("lin-mods");
+    let asset = format!("lin-mods-{}", std::env::consts::ARCH);
     let update = |new: &str, sum: &str| -> (bool, String) {
-        fs::copy(env!("CARGO_BIN_EXE_lincast-mods"), &exe).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_lin-mods"), &exe).unwrap();
         fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
         let latest = format!(r#"{{"tag_name":"v9.9.9","assets":[{{"name":"{asset}","browser_download_url":"BASE/file","digest":"sha256:{sum}"}}]}}"#);
         let server = serve(vec![("/latest".into(), latest.into_bytes()), ("/file".into(), new.as_bytes().to_vec())]);
         let mut cmd = Command::new(&exe);
-        cmd.arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINCAST_UPDATE_SERVER", server);
+        cmd.arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINMODS_UPDATE_SERVER", server);
         // "Text file busy": a program started by another test may hold the copy open for an instant.
         let out = loop {
             match cmd.output() {
@@ -906,8 +976,8 @@ fn the_app_replaces_itself_only_with_what_it_can_verify() {
         fs::write(&p, s).unwrap();
         String::from_utf8(Command::new("sha256sum").arg(p).output().unwrap().stdout).unwrap()[..64].to_string()
     };
-    let same = |exe: &Path| fs::read(exe).unwrap() == fs::read(env!("CARGO_BIN_EXE_lincast-mods")).unwrap();
-    let good = "#!/bin/sh\necho lincast-mods 9.9.9\n";
+    let same = |exe: &Path| fs::read(exe).unwrap() == fs::read(env!("CARGO_BIN_EXE_lin-mods")).unwrap();
+    let good = "#!/bin/sh\necho lin-mods 9.9.9\n";
 
     let (ok, text) = update(good, &"0".repeat(64));
     assert!(!ok && text.contains("damaged") && same(&exe), "{text}");
@@ -917,7 +987,7 @@ fn the_app_replaces_itself_only_with_what_it_can_verify() {
     let (ok, text) = update(good, &sum(good));
     assert!(ok && text.contains("9.9.9 was installed"), "{text}");
     assert_eq!(read(exe.clone()), good);
-    assert!(!h.0.join(".lincast-mods.new").exists());
+    assert!(!h.0.join(".lin-mods.new").exists());
 }
 
 #[test]
@@ -1011,7 +1081,7 @@ fn loose_files_are_allowed_while_a_mod_needs_them() {
 
 /// The folder without the copies kept aside, which get new numbers.
 fn in_use(dir: &Path) -> Vec<(PathBuf, String)> {
-    tree(dir).into_iter().filter(|(p, _)| !p.to_string_lossy().contains(".lincast-")).collect()
+    tree(dir).into_iter().filter(|(p, _)| !p.to_string_lossy().contains(".lin-mods-")).collect()
 }
 
 #[test]
@@ -1079,13 +1149,13 @@ fn a_profile_change_that_fails_changes_nothing() {
     }
     let all = tree(&game);
     h.ok(&["profiles", "stardew", "new", "--empty", "None"]);
-    assert!(!game.join("Mods/A").exists() && game.join(".lincast-disabled/Mods/C").is_dir());
+    assert!(!game.join("Mods/A").exists() && game.join(".lin-mods-disabled/Mods/C").is_dir());
     h.ok(&["profiles", "stardew", "use", "Default"]);
     assert_eq!(tree(&game), all);
 
     // Something with C's name is already where it would go.
-    fs::create_dir_all(game.join(".lincast-disabled/Mods/C")).unwrap();
-    fs::write(game.join(".lincast-disabled/Mods/C/x"), "").unwrap();
+    fs::create_dir_all(game.join(".lin-mods-disabled/Mods/C")).unwrap();
+    fs::write(game.join(".lin-mods-disabled/Mods/C/x"), "").unwrap();
     let before = tree(&game);
     let out = h.run(&["profiles", "stardew", "use", "None"]);
     assert!(!out.0);
@@ -1140,7 +1210,7 @@ fn the_report_has_the_game_and_no_personal_paths() {
     h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
     let zip = h.zip("Cool Mod.zip", &[("CoolMod/manifest.json", r#"{"Name":"Cool Mod","Version":"1.2.0"}"#)]);
     h.ok(&["install", "413150", zip.to_str().unwrap()]);
-    let log = h.0.join(".local/state/lincast-mods/lincast-mods.log");
+    let log = h.0.join(".local/state/lin-mods/lin-mods.log");
     fs::create_dir_all(log.parent().unwrap()).unwrap();
     fs::write(&log, format!("1 opened {}/x\n", h.0.display())).unwrap();
     let out = h.ok(&["diagnose", "stardew"]);
@@ -1160,7 +1230,7 @@ fn another_version_leaves_nothing_of_the_old_one() {
     h.ok(&["install", "--clean", "489830", v2.to_str().unwrap()]);
     let read = |p: &str| fs::read_to_string(g.join("Data").join(p)).unwrap_or_default();
     assert_eq!((read("textures/a.dds"), read("textures/shared.dds"), read("SKSE/Plugins/mod.ini")), ("2".into(), "other".into(), "mine".into()));
-    assert!(!g.join("Data/textures/old").exists() && !g.join(".lincast-replaced").exists());
+    assert!(!g.join("Data/textures/old").exists() && !g.join(".lin-mods-replaced").exists());
     // A loose BepInEx mod has a folder of its own.
     let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
     let v1 = h.zip("Cool-7-1-0.zip", &[("Cool.dll", "1"), ("CoolOld.dll", "1")]);
@@ -1180,7 +1250,7 @@ fn lists_the_versions_of_a_package() {
     let dir = g.join("BepInEx/plugins/Owner-Cool_Mod");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("manifest.json"), r#"{"name":"Cool_Mod","version_number":"1.1.0","dependencies":[]}"#).unwrap();
-    let cache = h.0.join(".cache/lincast-mods/thunderstore");
+    let cache = h.0.join(".cache/lin-mods/thunderstore");
     fs::create_dir_all(&cache).unwrap();
     fs::write(cache.join("schema.json"), r#"{"games":{"peak":{"distributions":[{"platform":"steam","identifier":"3527290"}]}}}"#).unwrap();
     let page = r#"[{"owner":"Owner","name":"Cool_Mod","categories":[],"versions":[{"version_number":"1.2.0","date_created":"2026-02-01"},{"version_number":"1.1.0","date_created":"2026-01-01"}]}]"#;
@@ -1224,7 +1294,7 @@ fn single_files_can_be_turned_off() {
     assert!(!h.run(&["files", "489830", "A", "off", "../x"]).0);
     h.ok(&["restore", "489830"]);
     assert_eq!(read("textures/x.dds"), "game");
-    assert!(!g.join(".lincast-replaced").exists() && !g.join(".lincast-disabled").exists() && !g.join("Data/textures/a.dds").exists());
+    assert!(!g.join(".lin-mods-replaced").exists() && !g.join(".lin-mods-disabled").exists() && !g.join("Data/textures/a.dds").exists());
 
     // A mod that is a folder: the file inside stays off when a new version replaces the folder.
     let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
@@ -1237,7 +1307,7 @@ fn single_files_can_be_turned_off() {
     assert_eq!(fs::read_to_string(g.join("Mods/Cool/extra.dll")).unwrap(), "2");
     h.ok(&["files", "413150", "Cool", "off", "Mods/Cool/extra.dll"]);
     h.ok(&["remove", "413150", "Cool"]);
-    assert!(!g.join(".lincast-replaced").exists());
+    assert!(!g.join(".lin-mods-replaced").exists());
 }
 
 /// The last mod of the list wins: when it is moved, turned on again or updated.
@@ -1269,7 +1339,7 @@ fn the_order_says_which_mod_wins() {
     h.ok(&["profiles", "489830", "use", "Default"]);
     assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
     h.ok(&["restore", "489830"]);
-    assert!(!g.join("Data/textures").exists() && !g.join(".lincast-replaced").exists());
+    assert!(!g.join("Data/textures").exists() && !g.join(".lin-mods-replaced").exists());
 }
 
 #[test]
@@ -1320,7 +1390,7 @@ fn a_profile_can_have_its_own_settings_and_saves() {
     h.ok(&["profiles", "skyrim", "own", "settings", "off"]);
     assert_eq!((read(save.clone()), read(ini.clone())), ("hard".into(), "main".into()));
     h.ok(&["restore", "skyrim"]);
-    assert_eq!((read(save), read(ini), g.join(".lincast-profiles").exists()), ("main".into(), "main".into(), false));
+    assert_eq!((read(save), read(ini), g.join(".lin-mods-profiles").exists()), ("main".into(), "main".into(), false));
 
     // SMAPI mods keep their settings in their folders, also when they are off.
     let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
@@ -1335,7 +1405,7 @@ fn a_profile_can_have_its_own_settings_and_saves() {
     h.ok(&["profiles", "stardew", "use", "Default"]);
     assert_eq!(read(config.clone()), "1");
     h.ok(&["profiles", "stardew", "use", "Two"]);
-    assert_eq!(read(g.join(".lincast-disabled/Mods/Cool/config.json")), "2");
+    assert_eq!(read(g.join(".lin-mods-disabled/Mods/Cool/config.json")), "2");
     h.ok(&["enable", "stardew", "Cool"]);
     assert_eq!(read(config), "2");
 }
@@ -1351,7 +1421,7 @@ fn a_list_goes_to_a_new_profile() {
         fs::write(g.join(format!("BepInEx/plugins/Owner-{m}/{m}.dll")), m).unwrap();
     }
     let rec = |m: &str| format!(r#"{{"name":"{m}","files":["BepInEx/plugins/Owner-{m}"],"archive":"","thunderstore":{{"namespace":"Owner","name":"{m}","version":"1.0.0"}},"installed_at":1}}"#);
-    let data = h.0.join(".local/share/lincast-mods");
+    let data = h.0.join(".local/share/lin-mods");
     fs::create_dir_all(&data).unwrap();
     fs::write(data.join("3527290.json"), format!(r#"{{"mods":[{},{}]}}"#, rec("Cool"), rec("Other"))).unwrap();
     let cfg = g.join("BepInEx/config/cool.cfg");
@@ -1440,7 +1510,7 @@ fn baldurs_gate_3_mods_go_in_the_games_list() {
     assert!(at("Beta").is_some());
     h.ok(&["restore", "1086940"]);
     assert_eq!(read(list), vanilla);
-    assert!(!g.join(".lincast-user").exists() && !user.join("Mods/Alpha.pak").exists());
+    assert!(!g.join(".lin-mods-user").exists() && !user.join("Mods/Alpha.pak").exists());
 }
 
 /// Elden Ring: each kind of mod goes to the folder of what loads it.
@@ -1505,7 +1575,7 @@ fn the_sims_4_mods_go_to_documents() {
     h.ok(&["install", "1222670", z.to_str().unwrap()]);
     assert!(docs.join("Mods/a.package").is_file() && docs.join("Mods/a.ts4script").is_file() && docs.join("Tray/house.trayitem").is_file());
     h.ok(&["restore", "1222670"]);
-    assert!(!docs.join("Mods/a.package").exists() && docs.join("Mods/Resource.cfg").is_file() && !g.join(".lincast-user").is_symlink());
+    assert!(!docs.join("Mods/a.package").exists() && docs.join("Mods/Resource.cfg").is_file() && !g.join(".lin-mods-user").is_symlink());
 }
 
 /// Unreal Engine: the folders come from the game itself, known or added by the user.
@@ -1580,7 +1650,7 @@ fn the_list_of_games_updates() {
     h.game(777, "New Game", &["new.exe"]);
     let get = |list: &str| {
         let server = serve(vec![("/games.toml".into(), list.as_bytes().to_vec())]);
-        let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods")).args(["games", "update"]).env_clear().env("HOME", &h.0).env("LINCAST_UPDATE_SERVER", server).output().unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_lin-mods")).args(["games", "update"]).env_clear().env("HOME", &h.0).env("LINMODS_UPDATE_SERVER", server).output().unwrap();
         (out.status.success(), h.ok(&["games"]).contains("New Game"))
     };
     assert_eq!(get("<html>"), (false, false));
@@ -1611,17 +1681,17 @@ fn with_nexus(h: &Home, revision: u64, files: &[(u64, u64, &str, Vec<u8>)], list
 
 /// Runs the app with these answers in the place of the Nexus.
 fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String) {
-    let key = h.0.join(".config/lincast-mods/nexus-key");
+    let key = h.0.join(".config/lin-mods/nexus-key");
     fs::create_dir_all(key.parent().unwrap()).unwrap();
     fs::write(key, "key").unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods"))
+    let out = Command::new(env!("CARGO_BIN_EXE_lin-mods"))
         .args(args)
         .env_clear()
         .env("HOME", &h.0)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .env("LINCAST_NEXUS_API", serve(at))
+        .env("LINMODS_NEXUS_API", serve(at))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -1809,7 +1879,7 @@ fn a_wabbajack_list_becomes_a_profile() {
     let (ok, text) = online(&h, nexus(), &args);
     assert!(!ok && text.contains("hand.zip") && text.contains("https://mega.example/file") && !text.contains("never"), "{text}");
     assert!(!game.join("Data/textures").exists() && !game.join("Data/Textures").exists());
-    let store = h.0.join(".local/share/lincast-mods/downloads/wabbajack");
+    let store = h.0.join(".local/share/lin-mods/downloads/wabbajack");
     fs::write(store.join("renamed by the site.zip"), &hand).unwrap();
     let (ok, text) = online(&h, vec![], &args);
     assert!(ok, "{text}");

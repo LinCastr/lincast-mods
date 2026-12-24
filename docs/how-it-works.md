@@ -10,7 +10,7 @@ keeps a record of every file it puts there, and this page says what that record 
 - An archive can only write inside the game folder. Paths that leave it, symbolic links and special
   files are refused.
 - When a file is already there and belongs to another mod, the app asks. The other mod's copy is
-  moved to `.lincast-replaced/`, not deleted, and comes back when the newer mod is removed.
+  moved to `.lin-mods-replaced/`, not deleted, and comes back when the newer mod is removed.
 - In games without a mod loader, the game's own files that a mod replaces are kept the same way.
 - Settings you edited stay when a mod is reinstalled or updated.
 - A script extender (SKSE and its siblings) has to start the game, so its loader takes the place of the
@@ -19,7 +19,7 @@ keeps a record of every file it puts there, and this page says what that record 
 
 ## Turning off and removing
 
-- A mod that is off is out of the folders that the game reads (`.lincast-disabled/`), with its files
+- A mod that is off is out of the folders that the game reads (`.lin-mods-disabled/`), with its files
   intact.
 - Removing sends the files to the system's trash. Files that another mod also installed stay.
 - **Restore to vanilla** removes every mod the app installed, the loader if the app installed it, the
@@ -42,9 +42,9 @@ keeps a record of every file it puts there, and this page says what that record 
 
 | Where | What |
 | --- | --- |
-| `~/.local/share/lincast-mods/` | The records, one file per game. |
-| `~/.config/lincast-mods/` | Preferences, and the games you define. |
-| `~/.cache/lincast-mods/` | Icons, lists and downloads. Can be deleted. |
+| `~/.local/share/lin-mods/` | The records, one file per game. |
+| `~/.config/lin-mods/` | Preferences, and the games you define. |
+| `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
@@ -63,5 +63,5 @@ the old one. Settings has a switch to turn this off. Every file is built by the 
 workflow, and you can check that:
 
 ```sh
-gh attestation verify lincast-mods-x86_64.AppImage --repo LinCastr/lincast-mods
+gh attestation verify lin-mods-x86_64.AppImage --repo LinCastr/lin-mods
 ```

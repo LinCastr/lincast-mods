@@ -1,4 +1,4 @@
-//! App preferences in ~/.config/lincast-mods/config.json.
+//! App preferences in ~/.config/lin-mods/config.json.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -37,7 +37,7 @@ pub fn dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("lincast-mods")
+        .join("lin-mods")
 }
 
 fn path() -> PathBuf {

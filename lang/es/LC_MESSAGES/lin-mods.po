@@ -1,145 +1,145 @@
 msgid ""
 msgstr ""
+"Language: es\n"
 "Content-Type: text/plain; charset=UTF-8\n"
-"Language: pt_BR\n"
 
 msgid "Confirm removal"
-msgstr "Confirmar remoção"
+msgstr "Confirmar"
 
 msgid "Remove"
-msgstr "Remover"
+msgstr "Quitar"
 
 msgid "Key saved. Paste another one to replace it."
-msgstr "Chave salva. Cole outra para trocar."
+msgstr "Clave guardada. Pega otra para reemplazarla."
 
 msgid "Paste your key here"
-msgstr "Cole a chave aqui"
+msgstr "Pega tu clave aquí"
 
 msgid "Checking…"
-msgstr "Verificando…"
+msgstr "Comprobando…"
 
 msgid "Save"
-msgstr "Salvar"
+msgstr "Guardar"
 
 msgid "Get your key at nexusmods.com (Settings → API Keys, at the bottom of the page)"
-msgstr "Gere a chave em nexusmods.com (Configurações → API Keys, no fim da página)"
+msgstr "Consigue tu clave en nexusmods.com (Settings → API Keys, al final de la página)"
 
-msgid "Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lincast-mods"
-msgstr "Abrir no lincast-mods os botões de download do Nexus (\"Mod Manager Download\") e da Thunderstore (\"Install with Mod Manager\")"
+msgid "Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods"
+msgstr "Abrir en lin-mods los botones de descarga de Nexus (\"Mod Manager Download\") y de Thunderstore (\"Install with Mod Manager\")"
 
-msgid "The first time, your browser asks which program opens the link: pick lincast-mods."
-msgstr "Na primeira vez, o navegador pergunta qual programa abre o link: escolha o lincast-mods."
+msgid "The first time, your browser asks which program opens the link: pick lin-mods."
+msgstr "La primera vez, el navegador pregunta qué programa abre el enlace: elige lin-mods."
 
 msgid "Default"
-msgstr "Padrão"
+msgstr "Predeterminado"
 
 msgid "From wallpaper (wallust)"
-msgstr "Do papel de parede (wallust)"
+msgstr "Del fondo de pantalla (wallust)"
 
 msgid "Read from {}. Follows your wallpaper."
-msgstr "Lido de {}. Muda junto com o papel de parede."
+msgstr "Leído de {}. Sigue tu fondo de pantalla."
 
 msgid "No wallust palette found: the wallpaper theme shows up here once a palette exists."
-msgstr "O wallust não foi encontrado: o tema do papel de parede aparece aqui quando houver uma paleta gerada."
+msgstr "No se encontró una paleta de wallust: el tema del fondo de pantalla aparece aquí cuando exista una."
 
 msgid "Install {}"
 msgstr "Instalar {}"
 
 msgid "No mods installed. Use \"Add mod\", the Nexus \"Mod Manager Download\" button, or drop a file here."
-msgstr "Nenhum mod instalado. Use \"Adicionar mod\", o botão \"Mod Manager Download\" do Nexus ou solte um arquivo aqui."
+msgstr "No hay mods instalados. Usa \"Añadir mod\", el botón \"Mod Manager Download\" de Nexus, o suelta un archivo aquí."
 
 msgid "All"
 msgstr "Todos"
 
 msgid "Enabled"
-msgstr "Ligados"
+msgstr "Activados"
 
 msgid "Disabled"
-msgstr "Desligados"
+msgstr "Desactivados"
 
 msgid "Drop to install in {}"
-msgstr "Solte para instalar em {}"
+msgstr "Suelta para instalar en {}"
 
 msgid "Installing…"
 msgstr "Instalando…"
 
 msgid "Add mod"
-msgstr "Adicionar mod"
+msgstr "Añadir mod"
 
 msgid "Open a game to install"
-msgstr "Abra um jogo para instalar"
+msgstr "Abre un juego para instalar"
 
 msgid ".zip, .7z or .rar files"
-msgstr "Arquivos .zip, .7z ou .rar"
+msgstr "Archivos .zip, .7z o .rar"
 
 msgid "Notifications"
-msgstr "Notificações"
+msgstr "Avisos"
 
 msgid "Clear"
-msgstr "Limpar"
+msgstr "Limpiar"
 
 msgid "Nothing here."
-msgstr "Nada por aqui."
+msgstr "No hay nada aquí."
 
 msgid "No mods here."
-msgstr "Nada aqui."
+msgstr "No hay mods aquí."
 
 msgid "No mod with that name."
-msgstr "Nenhum mod com esse nome."
+msgstr "Ningún mod con ese nombre."
 
 msgid "No games with a mod loader found."
-msgstr "Nenhum jogo com loader de mods encontrado."
+msgstr "No se encontró ningún juego con cargador de mods."
 
 msgid "Settings"
-msgstr "Configurações"
+msgstr "Ajustes"
 
 msgid "Add game"
-msgstr "Adicionar jogo"
+msgstr "Añadir juego"
 
 msgid "VERSION"
-msgstr "VERSÃO"
+msgstr "VERSIÓN"
 
 msgid "AUTHOR"
 msgstr "AUTOR"
 
 msgid "ON"
-msgstr "ATIVO"
+msgstr "SÍ"
 
 msgid "GAMES"
-msgstr "JOGOS"
+msgstr "JUEGOS"
 
 msgid "WEBSITE LINKS"
-msgstr "LINKS DO SITE"
+msgstr "ENLACES DE LOS SITIOS"
 
 msgid "APPEARANCE"
-msgstr "APARÊNCIA"
+msgstr "APARIENCIA"
 
 msgid "Colors"
-msgstr "Cores"
+msgstr "Colores"
 
 msgid "Copy option"
-msgstr "Copiar opção"
+msgstr "Copiar opción"
 
 msgid "API key"
-msgstr "Chave da API"
+msgstr "Clave de la API"
 
 msgid "Search mods"
-msgstr "Buscar mod"
+msgstr "Buscar mods"
 
 msgid "Active."
-msgstr "Ativo."
+msgstr "Activo."
 
 msgid "Turn on"
-msgstr "Ativar"
+msgstr "Activar"
 
 msgid "Delete key"
-msgstr "Apagar chave"
+msgstr "Borrar clave"
 
 msgid "Open folder"
-msgstr "Abrir pasta"
+msgstr "Abrir carpeta"
 
 msgid "Play"
-msgstr "Jogar"
+msgstr "Jugar"
 
 msgid "LANGUAGE"
 msgstr "IDIOMA"
@@ -148,25 +148,25 @@ msgid "Automatic"
 msgstr "Automático"
 
 msgid "Disable"
-msgstr "Desligar"
+msgstr "Desactivar"
 
 msgid "Enable"
-msgstr "Ligar"
+msgstr "Activar"
 
 msgid "Show in folder"
-msgstr "Mostrar na pasta"
+msgstr "Mostrar en la carpeta"
 
 msgid "Open mod page"
-msgstr "Abrir página do mod"
+msgstr "Abrir la página del mod"
 
 msgid "Properties"
-msgstr "Propriedades"
+msgstr "Propiedades"
 
 msgid "Move to trash"
-msgstr "Mover para a Lixeira"
+msgstr "Mover a la papelera"
 
 msgid "Check for updates"
-msgstr "Buscar atualizações"
+msgstr "Buscar actualizaciones"
 
 msgid "Mods"
 msgstr "Mods"
@@ -181,10 +181,10 @@ msgid "Installed"
 msgstr "Instalado"
 
 msgid "Update"
-msgstr "Atualizar"
+msgstr "Actualizar"
 
 msgid "Download"
-msgstr "Baixar"
+msgstr "Descargar"
 
 msgid "Install"
 msgstr "Instalar"
@@ -193,16 +193,16 @@ msgid "Popular"
 msgstr "Populares"
 
 msgid "Updated"
-msgstr "Recentes"
+msgstr "Actualizados"
 
 msgid "Name"
-msgstr "Nome"
+msgstr "Nombre"
 
 msgid "Hide adult and deprecated"
-msgstr "Esconder adultos e descontinuados"
+msgstr "Ocultar adultos y obsoletos"
 
 msgid "Show adult and deprecated"
-msgstr "Mostrar adultos e descontinuados"
+msgstr "Mostrar adultos y obsoletos"
 
 msgid "Searching…"
 msgstr "Buscando…"
@@ -211,19 +211,19 @@ msgid "Cancel"
 msgstr "Cancelar"
 
 msgid "Update all ({})"
-msgstr "Atualizar todos ({})"
+msgstr "Actualizar todos ({})"
 
 msgid "Download missing dependencies"
-msgstr "Baixar dependências que faltam"
+msgstr "Descargar las dependencias que faltan"
 
 msgid "needs {}"
-msgstr "precisa de {}"
+msgstr "necesita {}"
 
 msgid "FROM R2MODMAN"
-msgstr "DO R2MODMAN"
+msgstr "DE R2MODMAN"
 
 msgid "Copies the profile's mods and settings into the game folder (BepInEx included), so the game runs modded straight from Steam."
-msgstr "Copia os mods e as configurações do perfil para a pasta do jogo (com o BepInEx), para o jogo abrir com mods direto pela Steam."
+msgstr "Copia los mods y los ajustes del perfil a la carpeta del juego (BepInEx incluido), para que el juego se abra con mods desde Steam."
 
 msgid "Profile \"{}\" · {}"
 msgstr "Perfil \"{}\" · {}"
@@ -235,175 +235,175 @@ msgid "Import"
 msgstr "Importar"
 
 msgid "Restore to vanilla"
-msgstr "Voltar ao original"
+msgstr "Dejar como el original"
 
 msgid "Fix"
-msgstr "Corrigir"
+msgstr "Arreglar"
 
 msgid "Install Visual C++"
 msgstr "Instalar Visual C++"
 
 msgid "Conflicts"
-msgstr "Conflitos"
+msgstr "Conflictos"
 
 msgid "replaces {0} of {1}"
-msgstr "substitui {0} de {1}"
+msgstr "reemplaza {0} de {1}"
 
 msgid "Use the other"
-msgstr "Usar o outro"
+msgstr "Usar el otro"
 
 msgid "These mods have the same files. The game uses one copy; the other is kept."
-msgstr "Estes mods têm os mesmos arquivos. O jogo usa uma cópia; a outra fica guardada."
+msgstr "Estos mods tienen los mismos archivos. El juego usa una copia; la otra se conserva."
 
 msgid "Back"
-msgstr "Voltar"
+msgstr "Atrás"
 
 msgid "Next"
-msgstr "Avançar"
+msgstr "Siguiente"
 
 msgid "Plugins"
 msgstr "Plugins"
 
 msgid "needs {0}"
-msgstr "precisa de {0}"
+msgstr "necesita {0}"
 
 msgid "The game loads them from top to bottom; the last one wins."
-msgstr "O jogo carrega de cima para baixo; o último vence."
+msgstr "El juego los carga de arriba abajo; gana el último."
 
 msgid "Sort with LOOT"
-msgstr "Ordenar com o LOOT"
+msgstr "Ordenar con LOOT"
 
 msgid "Import a list"
-msgstr "Importar uma lista"
+msgstr "Importar una lista"
 
 msgid "UPDATES"
-msgstr "ATUALIZAÇÕES"
+msgstr "ACTUALIZACIONES"
 
-msgid "Update lincast-mods automatically"
-msgstr "Atualizar o lincast-mods automaticamente"
+msgid "Update lin-mods automatically"
+msgstr "Actualizar lin-mods automáticamente"
 
 msgid "Version {0}. Version {1} is installed and opens the next time."
-msgstr "Versão {0}. A versão {1} já está instalada e abre da próxima vez."
+msgstr "Versión {0}. La versión {1} está instalada y se abre la próxima vez."
 
 msgid "Version {0}."
-msgstr "Versão {0}."
+msgstr "Versión {0}."
 
 msgid "Version {0}, not from the releases page: update it the way you installed it."
-msgstr "Versão {0}, que não veio da página de releases: atualize do jeito que você instalou."
+msgstr "Versión {0}, que no es de la página de versiones: actualízala como la instalaste."
 
 msgid "Restart now"
-msgstr "Reiniciar agora"
+msgstr "Reiniciar ahora"
 
 msgid "Checking…"
-msgstr "Procurando…"
+msgstr "Comprobando…"
 
 msgid "Check now"
-msgstr "Procurar agora"
+msgstr "Comprobar ahora"
 
 msgid "Profile:"
 msgstr "Perfil:"
 
 msgid "New profile…"
-msgstr "Perfil novo…"
+msgstr "Perfil nuevo…"
 
 msgid "Rename…"
-msgstr "Renomear…"
+msgstr "Cambiar nombre…"
 
 msgid "Delete profile…"
-msgstr "Apagar perfil…"
+msgstr "Borrar perfil…"
 
 msgid "PROBLEMS"
 msgstr "PROBLEMAS"
 
 msgid "Copies a text about your system, the open game, its mods and the app's log, without your name or keys."
-msgstr "Copia um texto sobre o seu sistema, o jogo aberto, os mods dele e o registro do app, sem seu nome nem chaves."
+msgstr "Copia un texto sobre tu sistema, el juego abierto, sus mods y el registro de la app, sin tu nombre ni tus claves."
 
 msgid "Copy report"
-msgstr "Copiar relatório"
+msgstr "Copiar informe"
 
 msgid "Report a problem"
-msgstr "Relatar um problema"
+msgstr "Informar de un problema"
 
 msgid "Waiting…"
 msgstr "Esperando…"
 
 msgid "Sign in with the browser"
-msgstr "Entrar pelo navegador"
+msgstr "Entrar con el navegador"
 
 msgid "Or paste an API key"
-msgstr "Ou cole uma chave da API"
+msgstr "O pega una clave de la API"
 
 msgid "Downloads"
-msgstr "Downloads"
+msgstr "Descargas"
 
 msgid "Pause"
 msgstr "Pausar"
 
 msgid "Resume"
-msgstr "Retomar"
+msgstr "Continuar"
 
 msgid "Try again"
-msgstr "Tentar de novo"
+msgstr "Reintentar"
 
 msgid "Install again"
-msgstr "Instalar de novo"
+msgstr "Instalar de nuevo"
 
 msgid "Delete file"
-msgstr "Apagar arquivo"
+msgstr "Borrar archivo"
 
 msgid "Open"
 msgstr "Abrir"
 
 msgid "Change"
-msgstr "Trocar"
+msgstr "Cambiar"
 
 msgid "Keep files after installing"
-msgstr "Guardar os arquivos depois de instalar"
+msgstr "Conservar los archivos después de instalar"
 
 msgid "{} in files kept to install again or go back to an older version."
-msgstr "{} em arquivos guardados para instalar de novo ou voltar a uma versão anterior."
+msgstr "{} en archivos guardados para instalar de nuevo o volver a una versión anterior."
 
 msgid "Delete the installed ones"
-msgstr "Apagar os já instalados"
+msgstr "Borrar los ya instalados"
 
 msgid "Nothing yet. What you download with the Nexus \"Mod Manager Download\" button shows up here."
-msgstr "Nada ainda. O que você baixar com o botão \"Mod Manager Download\" do Nexus aparece aqui."
+msgstr "Todavía no hay nada. Lo que descargues con el botón \"Mod Manager Download\" de Nexus aparece aquí."
 
 msgid "Versions…"
-msgstr "Versões…"
+msgstr "Versiones…"
 
 msgid "in use"
-msgstr "em uso"
+msgstr "en uso"
 
 msgid "Select"
-msgstr "Selecionar"
+msgstr "Seleccionar"
 
 msgid "Unselect"
-msgstr "Tirar da seleção"
+msgstr "Quitar de la selección"
 
 msgid "1 mod selected"
-msgstr "1 mod selecionado"
+msgstr "1 mod seleccionado"
 
 msgid "{} mods selected"
-msgstr "{} mods selecionados"
+msgstr "{} mods seleccionados"
 
 msgid "Remove…"
-msgstr "Remover…"
+msgstr "Quitar…"
 
 msgid "Select all"
-msgstr "Selecionar todos"
+msgstr "Seleccionar todo"
 
 msgid "Clear selection"
-msgstr "Limpar seleção"
+msgstr "Limpiar selección"
 
 msgid "Move up"
 msgstr "Subir"
 
 msgid "Move down"
-msgstr "Descer"
+msgstr "Bajar"
 
 msgid "Delete the group"
-msgstr "Apagar o grupo"
+msgstr "Borrar el grupo"
 
 msgid "Group…"
 msgstr "Grupo…"
@@ -412,106 +412,106 @@ msgid "Note…"
 msgstr "Nota…"
 
 msgid "Files…"
-msgstr "Arquivos…"
+msgstr "Archivos…"
 
 msgid "Search files"
-msgstr "Buscar arquivos"
+msgstr "Buscar archivos"
 
 msgid "Order"
-msgstr "Ordem"
+msgstr "Orden"
 
 msgid "When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order."
-msgstr "Quando dois mods têm o mesmo arquivo, o jogo usa o do mod que está mais embaixo nesta lista. Arraste para mudar a ordem."
+msgstr "Cuando dos mods tienen el mismo archivo, el juego usa el del mod que está más abajo en esta lista. Arrastra para cambiar el orden."
 
 msgid "Mod settings"
-msgstr "Ajustes dos mods"
+msgstr "Ajustes de los mods"
 
 msgid "Back to {0}"
-msgstr "Voltar para {0}"
+msgstr "Volver a {0}"
 
 msgid "Search"
 msgstr "Buscar"
 
 msgid "Open the file"
-msgstr "Abrir o arquivo"
+msgstr "Abrir el archivo"
 
 msgid "Open the game once with the mods on: they create their settings when it starts."
-msgstr "Abra o jogo uma vez com os mods ligados: eles criam os ajustes quando ele começa."
+msgstr "Abre el juego una vez con los mods activados: crean sus ajustes cuando empieza."
 
 msgid "Settings of its own"
-msgstr "Configurações próprias"
+msgstr "Ajustes propios"
 
 msgid "Saves of its own"
-msgstr "Saves próprios"
+msgstr "Partidas propias"
 
 msgid "Share…"
-msgstr "Compartilhar…"
+msgstr "Compartir…"
 
 msgid "Add the mods of another…"
-msgstr "Juntar os mods de outro…"
+msgstr "Añadir los mods de otro…"
 
 msgid "Add"
-msgstr "Adicionar"
+msgstr "Añadir"
 
 msgid "INSTALLED GAMES"
-msgstr "JOGOS INSTALADOS"
+msgstr "JUEGOS INSTALADOS"
 
 msgid "No other Unity or Unreal Engine game found."
-msgstr "Nenhum outro jogo de Unity ou Unreal Engine encontrado."
+msgstr "No se encontró otro juego de Unity o Unreal Engine."
 
 msgid "Unity games need a mod loader: each mod page says whether it uses MelonLoader or BepInEx. Unreal Engine games read most mods from a folder of their own."
-msgstr "Jogos de Unity precisam de um loader: a página de cada mod diz se ele usa MelonLoader ou BepInEx. Os de Unreal Engine leem a maioria dos mods de uma pasta própria."
+msgstr "Los juegos de Unity necesitan un cargador de mods: la página de cada mod dice si usa MelonLoader o BepInEx. Los juegos de Unreal Engine leen la mayoría de los mods de una carpeta propia."
 
 msgid "Update the list of games automatically"
-msgstr "Atualizar a lista de jogos automaticamente"
+msgstr "Actualizar la lista de juegos automáticamente"
 
 msgid "Collections…"
-msgstr "Coleções…"
+msgstr "Colecciones…"
 
 msgid "The file isn't there any more: {}"
-msgstr "O arquivo não está mais lá: {}"
+msgstr "El archivo ya no está ahí: {}"
 
 msgid "Take out"
-msgstr "Tirar da lista"
+msgstr "Quitar de la lista"
 
 msgid "Options…"
-msgstr "Opções…"
+msgstr "Opciones…"
 
 msgid "Run"
-msgstr "Rodar"
+msgstr "Ejecutar"
 
 msgid "Tools"
-msgstr "Ferramentas"
+msgstr "Herramientas"
 
 msgid "Programs like xEdit, DynDOLOD or BodySlide, run in the game's Windows. The ones that come with a mod show up here. What they create becomes a mod."
-msgstr "Programas como xEdit, DynDOLOD ou BodySlide, abertos no Windows do jogo. Os que vêm com um mod aparecem aqui. O que eles criam vira um mod."
+msgstr "Programas como xEdit, DynDOLOD o BodySlide, ejecutados en el Windows del juego. Los que vienen con un mod aparecen aquí. Lo que crean se convierte en un mod."
 
 msgid "Add a program"
-msgstr "Adicionar programa"
+msgstr "Añadir un programa"
 
 msgid "Running"
-msgstr "Aberto"
+msgstr "En marcha"
 
 msgid "Notifications ({})"
-msgstr "Notificações ({})"
+msgstr "Avisos ({})"
 
 msgid "Update to {}"
-msgstr "Atualizar para {}"
+msgstr "Actualizar a {}"
 
 msgid "Size"
-msgstr "Tamanho"
+msgstr "Tamaño"
 
 msgid "{0}. {1}"
 msgstr "{0}. {1}"
 
 msgid "Sorted from A to Z"
-msgstr "Em ordem de A a Z"
+msgstr "En orden de la A a la Z"
 
 msgid "Sorted from Z to A"
-msgstr "Em ordem de Z a A"
+msgstr "En orden de la Z a la A"
 
 msgid "Close"
-msgstr "Fechar"
+msgstr "Cerrar"
 
 msgid "Show"
 msgstr "Mostrar"

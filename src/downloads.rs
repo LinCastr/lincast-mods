@@ -332,7 +332,7 @@ fn download(id: u64, changed: &dyn Fn()) -> Result<Downloaded> {
 
 /// Changes the folder of the next downloads. The files that are there stay where they are.
 pub fn set_dir(d: &Path) -> Result<()> {
-    let probe = d.join(".lincast-mods");
+    let probe = d.join(".lin-mods");
     if !d.is_absolute() || fs::write(&probe, "").is_err() {
         bail!("{}", tr!("the app can't write in {}", "o app não consegue gravar em {}", d.display()));
     }

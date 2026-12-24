@@ -1,5 +1,5 @@
 //! Interface language: the system's, or the one chosen in Settings. The .slint texts use Slint's
-//! bundled translations (lang/<language>/LC_MESSAGES/lincast-mods.po). Messages built in Rust use
+//! bundled translations (lang/<language>/LC_MESSAGES/lin-mods.po). Messages built in Rust use
 //! `tr!`: English and Portuguese in the code, the other languages in `messages.po`, beside it
 //! (see tr/src/lib.rs). How to add a language: docs/translating.md.
 
@@ -40,7 +40,7 @@ pub fn apply_without_ui(choice: &str) {
 /// language and formats it like `format!`.
 #[macro_export]
 macro_rules! tr {
-    ($($t:tt)*) => { ::lincast_tr::tr!($($t)*) };
+    ($($t:tt)*) => { ::lin_mods_tr::tr!($($t)*) };
 }
 
 #[cfg(test)]
@@ -88,7 +88,7 @@ mod tests {
         rust_texts(&root.join("src"), &mut messages);
         assert!(window.len() > 100 && messages.len() > 400);
         for (_, folder, name) in &LANGS[1..] {
-            assert_eq!(window.difference(&ids(folder, "lincast-mods.po")).collect::<Vec<_>>(), Vec::<&String>::new(), "{name}: window");
+            assert_eq!(window.difference(&ids(folder, "lin-mods.po")).collect::<Vec<_>>(), Vec::<&String>::new(), "{name}: window");
             if *folder != "pt_BR" {
                 let have = ids(folder, "messages.po");
                 assert_eq!(messages.difference(&have).collect::<Vec<_>>(), Vec::<&String>::new(), "{name}: messages");

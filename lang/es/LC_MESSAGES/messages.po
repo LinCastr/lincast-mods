@@ -489,8 +489,8 @@ msgstr "En cada página, haz clic en \"Mod Manager Download\": vuelven aquí y s
 msgid "Copied. Look it over before you post it."
 msgstr "Copiado. Revísalo antes de publicarlo."
 
-msgid "Couldn't copy (wl-copy or xclip is missing). In a terminal, use: lincast-mods diagnose"
-msgstr "No se pudo copiar (falta wl-copy o xclip). En una terminal, usa: lincast-mods diagnose"
+msgid "Couldn't copy (wl-copy or xclip is missing). In a terminal, use: lin-mods diagnose"
+msgstr "No se pudo copiar (falta wl-copy o xclip). En una terminal, usa: lin-mods diagnose"
 
 msgid "1 mod has a new version."
 msgstr "1 mod tiene una versión nueva."
@@ -990,8 +990,8 @@ msgstr "{} creó 1 archivo. Está en la lista como un mod."
 msgid "{} made {n} files. They are in the list as a mod."
 msgstr "{} creó {n} archivos. Están en la lista como un mod."
 
-msgid "lincast-mods {v} was installed. It opens the next time you start the app."
-msgstr "Se instaló lincast-mods {v}. Se abre la próxima vez que inicies la app."
+msgid "lin-mods {v} was installed. It opens the next time you start the app."
+msgstr "Se instaló lin-mods {v}. Se abre la próxima vez que inicies la app."
 
 msgid "This is the latest version."
 msgstr "Esta es la última versión."
@@ -1110,11 +1110,11 @@ msgstr "este BepInEx no tiene un script de inicio para Linux"
 msgid "Steam not found (looked in ~/.local/share/Steam, ~/.steam and the Flatpak folder)"
 msgstr "no se encontró Steam (se buscó en ~/.local/share/Steam, ~/.steam y la carpeta de Flatpak)"
 
-msgid "lincast-mods {v} was installed."
-msgstr "Se instaló lincast-mods {v}."
+msgid "lin-mods {v} was installed."
+msgstr "Se instaló lin-mods {v}."
 
-msgid "No game with a mod loader. `lincast-mods unity` lists Unity games that can get one."
-msgstr "No hay ningún juego con cargador de mods. `lincast-mods unity` lista los juegos de Unity que pueden tener uno."
+msgid "No game with a mod loader. `lin-mods unity` lists Unity games that can get one."
+msgstr "No hay ningún juego con cargador de mods. `lin-mods unity` lista los juegos de Unity que pueden tener uno."
 
 msgid "No mods installed."
 msgstr "No hay mods instalados."
@@ -1179,8 +1179,8 @@ msgstr "añadido: {}"
 msgid "No Unity game without a loader."
 msgstr "No hay ningún juego de Unity sin cargador."
 
-msgid "Proton still has to be told to load it: {e:#}. Then run `lincast-mods fix`."
-msgstr "Todavía falta decirle a Proton que lo cargue: {e:#}. Después ejecuta `lincast-mods fix`."
+msgid "Proton still has to be told to load it: {e:#}. Then run `lin-mods fix`."
+msgstr "Todavía falta decirle a Proton que lo cargue: {e:#}. Después ejecuta `lin-mods fix`."
 
 msgid "this game is not on Thunderstore"
 msgstr "este juego no está en Thunderstore"
@@ -1580,3 +1580,6 @@ msgstr "Instalando {name} ({}/{total})…"
 
 msgid "Automatic"
 msgstr "Automático"
+
+msgid "{name} is now {NEW}. Close its window and open the app again."
+msgstr "{name} ahora es {NEW}. Cierra su ventana y abre la app de nuevo."

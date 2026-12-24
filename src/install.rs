@@ -23,7 +23,7 @@ impl TempDir {
     pub fn within(base: &Path) -> Result<Self> {
         let pid = std::process::id();
         for n in 0..1000u32 {
-            let p = base.join(format!("lincast-mods-{pid}-{n}"));
+            let p = base.join(format!("lin-mods-{pid}-{n}"));
             if fs::create_dir(&p).is_ok() {
                 return Ok(TempDir(p));
             }
@@ -234,7 +234,7 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
             rec.name = format!("{} ({n})", rec.name);
         }
     }
-    // Where a path is now: with its mod's folder in `.lincast-disabled` when that is disabled.
+    // Where a path is now: with its mod's folder in `.lin-mods-disabled` when that is disabled.
     let at = |root: &Path, rel: &Path| if !exists(&dir.join(root)) && exists(&off.join(root)) { off.join(rel) } else { dir.join(rel) };
     let root_of = |recs: &records::Records, rel: &Path| match (&plan.group, recs.owner(&text(rel))) {
         (Some(g), _) if rel.starts_with(g) => g.clone(),
@@ -924,7 +924,7 @@ mod tests {
 
     #[test]
     fn symlinks_and_fifos_are_not_followed() {
-        let base = std::env::temp_dir().join(format!("lincast-links-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-links-{}", std::process::id()));
         let (src, outside, dst) = (base.join("src"), base.join("outside"), base.join("dst"));
         fs::create_dir_all(src.join("Mod")).unwrap();
         fs::create_dir_all(&outside).unwrap();

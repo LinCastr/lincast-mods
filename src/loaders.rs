@@ -179,7 +179,7 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| steam::home().join(".cache"))
-        .join("lincast-mods/loaders")
+        .join("lin-mods/loaders")
 }
 
 /// Downloads (or reuses from the cache) the loader and puts it in the game folder.
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn loader_keeps_the_games_file_and_the_users_config() {
-        let base = std::env::temp_dir().join(format!("lincast-loader-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-loader-{}", std::process::id()));
         let (game, src) = (base.join("game"), base.join("src"));
         fs::create_dir_all(&game).unwrap();
         fs::create_dir_all(src.join("BepInEx/config")).unwrap();
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn linux_games_get_a_script_that_runs() {
         use std::os::unix::fs::PermissionsExt;
-        let base = std::env::temp_dir().join(format!("lincast-linux-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-linux-{}", std::process::id()));
         let (game, src) = (base.join("game"), base.join("src"));
         fs::create_dir_all(game.join("A $Game_Data/Managed")).unwrap();
         fs::create_dir_all(&src).unwrap();
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn detects_unity() {
-        let base = std::env::temp_dir().join(format!("lincast-unity-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-unity-{}", std::process::id()));
         let (mono, il2, old, nat) = (base.join("mono"), base.join("il2"), base.join("old"), base.join("nat"));
         for d in [&mono, &il2, &old.join("Jogo_Data/Managed"), &nat] {
             fs::create_dir_all(d).unwrap();

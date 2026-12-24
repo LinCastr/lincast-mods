@@ -6,5 +6,5 @@ fn main() {
     println!("cargo:rerun-if-changed=lang");
     // `tr!` reads the translations when it is compiled: a change in them has to compile it again.
     let stamp = std::fs::read_dir("lang").into_iter().flatten().flatten().filter_map(|e| std::fs::metadata(e.path().join("LC_MESSAGES/messages.po")).ok()?.modified().ok());
-    println!("cargo:rustc-env=LINCAST_LANG_STAMP={stamp:?}", stamp = stamp.max());
+    println!("cargo:rustc-env=LINMODS_LANG_STAMP={stamp:?}", stamp = stamp.max());
 }

@@ -1,5 +1,5 @@
 //! Game definitions: the ones in assets/games.toml and the user's, in
-//! ~/.config/lincast-mods/games/*.toml. The format is documented in docs/games.md.
+//! ~/.config/lin-mods/games/*.toml. The format is documented in docs/games.md.
 
 use crate::games::Loader;
 use crate::records::is_safe;
@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const BUILT_IN: &str = include_str!("../assets/games.toml");
-const LATEST: &str = "https://raw.githubusercontent.com/LinCastr/lincast-mods/main/assets/games.toml";
+/// By its number, the repository answers under any name.
+const LATEST: &str = "https://api.github.com/repositories/1414533155/contents/assets/games.toml?ref=main";
 
 /// The list as it is in the repository now, so a new game doesn't wait for a version of the
 /// app. Each version has its own copy: what comes with a newer one is newer.
@@ -22,11 +23,11 @@ fn latest_file() -> PathBuf {
 
 /// Downloads the list. Test builds only read it from a server of their own.
 pub fn update() -> Result<()> {
-    let server = std::env::var("LINCAST_UPDATE_SERVER").ok().filter(|_| cfg!(debug_assertions)).map(|s| format!("{s}/games.toml"));
+    let server = std::env::var("LINMODS_UPDATE_SERVER").ok().filter(|_| cfg!(debug_assertions)).map(|s| format!("{s}/games.toml"));
     if server.is_none() && cfg!(debug_assertions) {
         return Ok(());
     }
-    let r = crate::fetch::agent().get(server.as_deref().unwrap_or(LATEST)).timeout(std::time::Duration::from_secs(30)).call();
+    let r = crate::fetch::agent().get(server.as_deref().unwrap_or(LATEST)).set("Accept", "application/vnd.github.raw+json").timeout(std::time::Duration::from_secs(30)).call();
     let mut text = String::new();
     std::io::Read::read_to_string(&mut std::io::Read::take(r.map_err(|e| anyhow::anyhow!(e.to_string()))?.into_reader(), 1 << 20), &mut text)?;
     if known(&text)?.is_empty() {
@@ -85,7 +86,7 @@ pub struct GameDef {
     #[serde(default)]
     pub beside: BTreeMap<String, String>,
     /// A folder of the Windows user where the game reads mods, which the other paths call
-    /// ".lincast-user".
+    /// ".lin-mods-user".
     #[serde(default)]
     pub user: Option<String>,
     /// Baldur's Gate 3's list of mods, in the Windows user's folder.

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 pub fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
         .build()
@@ -178,7 +178,7 @@ mod tests {
     }
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lincast-fetch-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("lin-mods-fetch-{name}-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         d
     }

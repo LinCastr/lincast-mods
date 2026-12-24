@@ -1,4 +1,4 @@
-# Games lincast-mods knows. Your own go in ~/.config/lincast-mods/games/*.toml, in the same
+# Games lin-mods knows. Your own go in ~/.config/lin-mods/games/*.toml, in the same
 # format, and win over the ones here. See docs/games.md.
 
 [[game]]
@@ -153,11 +153,11 @@ steam = [1086940]
 loader = "files"
 nexus = "baldursgate3"
 user = "AppData/Local/Larian Studios/Baldur's Gate 3"
-mods = ".lincast-user/Mods"
+mods = ".lin-mods-user/Mods"
 modsettings = "AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/modsettings.lsx"
 roots = ["Data", "bin"]
 beside = { "DWrite.dll" = "bin", "bink2w64.dll" = "bin", "NativeMods/" = "bin", "Public/" = "Data", "Generated/" = "Data" }
-loose = { pak = ".lincast-user/Mods" }
+loose = { pak = ".lin-mods-user/Mods" }
 dlls = ["bin/DWrite.dll"]
 saves = ["AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames"]
 
@@ -324,11 +324,11 @@ steam = [1222670]
 loader = "files"
 nexus = "thesims4"
 user = "Documents/Electronic Arts/The Sims 4"
-mods = ".lincast-user/Mods"
-roots = [".lincast-user"]
+mods = ".lin-mods-user/Mods"
+roots = [".lin-mods-user"]
 # Scripts load from "Mods" itself or one folder below it.
-beside = { "Mods/" = ".lincast-user", "Tray/" = ".lincast-user" }
-loose = { package = ".lincast-user/Mods", ts4script = ".lincast-user/Mods", trayitem = ".lincast-user/Tray", blueprint = ".lincast-user/Tray", bpi = ".lincast-user/Tray", householdbinary = ".lincast-user/Tray", hhi = ".lincast-user/Tray", sgi = ".lincast-user/Tray", room = ".lincast-user/Tray", rmi = ".lincast-user/Tray" }
+beside = { "Mods/" = ".lin-mods-user", "Tray/" = ".lin-mods-user" }
+loose = { package = ".lin-mods-user/Mods", ts4script = ".lin-mods-user/Mods", trayitem = ".lin-mods-user/Tray", blueprint = ".lin-mods-user/Tray", bpi = ".lin-mods-user/Tray", householdbinary = ".lin-mods-user/Tray", hhi = ".lin-mods-user/Tray", sgi = ".lin-mods-user/Tray", room = ".lin-mods-user/Tray", rmi = ".lin-mods-user/Tray" }
 saves = ["Documents/Electronic Arts/The Sims 4/saves"]
 
 # Unreal Engine: the app finds the folders by itself.

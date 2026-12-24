@@ -42,7 +42,7 @@ pub struct Extra {
     pub others: Vec<String>,
 }
 
-const EXTRA: &str = "lincast.json";
+const EXTRA: &str = "lin-mods.json";
 /// Settings files that are bigger than this aren't settings.
 const BIG: u64 = 1 << 20;
 

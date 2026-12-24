@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
+  Nexus key and the menu entry move over by themselves the first time it opens. The command is
+  `lin-mods`.
 - Spanish. Adding a language is now a matter of two files: see `docs/translating.md`.
 - On a Steam Deck: full screen in the game mode, bigger text, and holding a finger on a mod opens its
   menu. "Size" in Settings makes everything bigger on any screen.
@@ -95,4 +98,4 @@ Both update themselves; there is a switch in Settings.
 
 Known limits: the Bethesda games, FOMOD, collections with a Premium account and profile codes were
 tested with made-up files, not yet with the real thing. If something goes wrong,
-[open an issue](https://github.com/LinCastr/lincast-mods/issues).
+[open an issue](https://github.com/LinCastr/lin-mods/issues).

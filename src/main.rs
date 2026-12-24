@@ -53,7 +53,7 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const USAGE: &str = "usage:
-  lincast-mods                    open the window
+  lin-mods                        open the window
   update                          update the app itself (the builds from the releases page)
   --version                       show the version
 
@@ -145,7 +145,7 @@ fn run(args: &[String]) -> Result<()> {
     match (cmd, rest.as_slice()) {
         ("help" | "-h" | "--help", _) => println!("{USAGE}"),
         ("update", []) => match update::run()? {
-            Some(v) => println!("{}", tr!("lincast-mods {v} was installed.", "O lincast-mods {v} foi instalado.")),
+            Some(v) => println!("{}", tr!("lin-mods {v} was installed.", "O lin-mods {v} foi instalado.")),
             None => println!("{}", tr!("This is the latest version.", "Esta é a versão mais recente.")),
         },
         ("games", ["update"]) => defs::update()?,
@@ -156,7 +156,7 @@ fn run(args: &[String]) -> Result<()> {
             }
             let list = games::moddable_games();
             if list.is_empty() {
-                println!("{}", tr!("No game with a mod loader. `lincast-mods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `lincast-mods unity` lista os jogos Unity que podem receber um."));
+                println!("{}", tr!("No game with a mod loader. `lin-mods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `lin-mods unity` lista os jogos Unity que podem receber um."));
             }
             for g in list {
                 let state = match g.installed_loader {
@@ -423,7 +423,7 @@ fn run(args: &[String]) -> Result<()> {
                 && !unity.native
                 && let Err(e) = proton::fix(&g)
             {
-                println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lincast-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lincast-mods fix`."));
+                println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lin-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lin-mods fix`."));
             }
         }
         ("updates", [q]) => updates(&game(q)?)?,
@@ -668,9 +668,15 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The updater asks this of a copy that isn't installed yet: nothing is written.
     if args.first().is_some_and(|a| a == "--version") {
-        return println!("lincast-mods {}", update::VERSION);
+        return println!("{}", update::name_and_version());
     }
-    migrate::run();
+    // For what goes wrong before the settings can be read.
+    i18n::apply_without_ui("");
+    if let Err(e) = migrate::run() {
+        gui::tell(&e.to_string());
+        eprintln!("error: {e:#}");
+        std::process::exit(1);
+    }
     let is_link = |a: &str| a.starts_with("nxm://") || a.starts_with("ror2mm://");
     if args.is_empty() || is_link(&args[0]) {
         gui::prefer_x11();

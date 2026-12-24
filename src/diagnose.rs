@@ -33,12 +33,12 @@ fn anonymous(text: &str, home: &str, user: &str) -> String {
 
 pub fn report(game: Option<&Game>) -> String {
     let mut t = String::new();
-    let kind = match (option_env!("LINCAST_RELEASE").is_some(), crate::update::appimage().is_some()) {
+    let kind = match (option_env!("LINMODS_RELEASE").is_some(), crate::update::appimage().is_some()) {
         (true, true) => "AppImage",
         (true, false) => "release",
         _ => "built from source",
     };
-    let _ = writeln!(t, "lincast-mods {} ({kind})", crate::update::VERSION);
+    let _ = writeln!(t, "lin-mods {} ({kind})", crate::update::VERSION);
     let _ = writeln!(t, "System: {}, {}, {}", os_name(), env("XDG_CURRENT_DESKTOP"), env("XDG_SESSION_TYPE"));
     let tools = ["7z", "bsdtar", "protontricks", "xdg-open", "wl-copy", "xclip"];
     let (have, lack): (Vec<&str>, Vec<&str>) = tools.into_iter().partition(|c| crate::install::have(c));

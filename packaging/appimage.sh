@@ -17,9 +17,9 @@ fetch https://github.com/AppImage/type2-runtime/releases/download/20251108/runti
 chmod +x "$tmp/appimagetool"
 
 app=$tmp/AppDir
-install -Dm755 "$bin" "$app/usr/bin/lincast-mods"
-install -Dm644 "$here/lincast-mods.desktop" "$app/lincast-mods.desktop"
-install -Dm644 "$here/../assets/lincast-mods.svg" "$app/lincast-mods.svg"
-install -Dm644 "$here/../LICENSE" "$app/usr/share/licenses/lincast-mods/LICENSE"
-ln -s usr/bin/lincast-mods "$app/AppRun"
+install -Dm755 "$bin" "$app/usr/bin/lin-mods"
+install -Dm644 "$here/lin-mods.desktop" "$app/lin-mods.desktop"
+install -Dm644 "$here/../assets/lin-mods.svg" "$app/lin-mods.svg"
+install -Dm644 "$here/../LICENSE" "$app/usr/share/licenses/lin-mods/LICENSE"
+ln -s usr/bin/lin-mods "$app/AppRun"
 ARCH=x86_64 "$tmp/appimagetool" --appimage-extract-and-run --no-appstream --runtime-file "$tmp/runtime" "$app" "$out"

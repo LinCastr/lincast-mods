@@ -279,7 +279,7 @@ pub fn watch_controllers(ui: &AppWindow) {
 
 /// For tests: events of a controller from this file.
 fn fake() -> Option<PathBuf> {
-    if cfg!(debug_assertions) { std::env::var_os("LINCAST_CONTROLLER").map(PathBuf::from) } else { None }
+    if cfg!(debug_assertions) { std::env::var_os("LINMODS_CONTROLLER").map(PathBuf::from) } else { None }
 }
 
 // ---- Size ---------------------------------------------------------------------

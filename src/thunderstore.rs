@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 /// Test builds can point to a server of their own.
 pub fn site() -> String {
-    std::env::var("LINCAST_THUNDERSTORE").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "https://thunderstore.io".into())
+    std::env::var("LINMODS_THUNDERSTORE").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "https://thunderstore.io".into())
 }
 
 /// A package as the user names it: `Namespace-Name`, `Namespace-Name-1.2.3`, a
@@ -164,7 +164,7 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("lincast-mods/thunderstore")
+        .join("lin-mods/thunderstore")
 }
 
 /// Downloads the package zip (cached: a version never changes).

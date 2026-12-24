@@ -26,7 +26,7 @@ From reading the code: a failed install is not undone, and loader files are not 
    to the trash and puts back any game file that was replaced.
 
 Non-goals: profiles, load order, hardlink or overlay deployment, Heroic/Lutris installs, the
-rest of the linex → lincast rename.
+rest of the linex → lin-mods rename.
 
 ## Approaches
 

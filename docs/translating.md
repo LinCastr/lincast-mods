@@ -1,8 +1,8 @@
-# Translating lincast-mods
+# Translating lin-mods
 
 A language is two files in `lang/<code>/LC_MESSAGES/`:
 
-- `lincast-mods.po`: the texts of the window.
+- `lin-mods.po`: the texts of the window.
 - `messages.po`: the messages the program builds (errors, notifications, the command line).
 
 Portuguese has only the first one: its messages are in the code, next to the English ones.

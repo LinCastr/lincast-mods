@@ -345,7 +345,7 @@ pub mod tests {
     }
 
     fn open(tag: &str, b: &[u8]) -> Result<Archive> {
-        let p = std::env::temp_dir().join(format!("lincast-bsa-{tag}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lin-mods-bsa-{tag}-{}", std::process::id()));
         std::fs::write(&p, b)?;
         let a = Archive::open(&p);
         std::fs::remove_file(p)?;

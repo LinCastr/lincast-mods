@@ -11,6 +11,8 @@ use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+const APP: &str = "lin-mods";
+
 /// Sockets this process created; only these are removed on exit, so closing a second
 /// window doesn't take the first window's socket with it.
 static BOUND: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -28,18 +30,23 @@ fn ours(p: &Path) -> bool {
     }
 }
 
-fn paths() -> Vec<PathBuf> {
+fn paths(app: &str) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(d) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()) {
-        v.push(d.join("lincast-mods.sock"));
+        v.push(d.join(format!("{app}.sock")));
     }
-    v.push(PathBuf::from(format!("/tmp/lincast-mods-{}.sock", uid())));
+    v.push(PathBuf::from(format!("/tmp/{app}-{}.sock", uid())));
     v
+}
+
+/// Is there a window of the app with this name (it had others)?
+pub fn is_open(app: &str) -> bool {
+    paths(app).iter().any(|p| p.exists() && ours(p) && UnixStream::connect(p).is_ok())
 }
 
 /// Sends the message to the open instance. `false` = there is none.
 pub fn send(msg: &str) -> bool {
-    for p in paths() {
+    for p in paths(APP) {
         if p.exists()
             && ours(&p)
             && let Ok(mut s) = UnixStream::connect(&p)
@@ -53,7 +60,7 @@ pub fn send(msg: &str) -> bool {
 
 /// Listens on every path; each line received goes to `on_message`.
 pub fn listen(on_message: impl Fn(String) + Send + Sync + Clone + 'static) {
-    for p in paths() {
+    for p in paths(APP) {
         if !ours(&p) {
             continue;
         }
@@ -92,7 +99,7 @@ mod tests {
 
     #[test]
     fn only_our_own_sockets_are_trusted() {
-        let base = std::env::temp_dir().join(format!("lincast-ipc-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-ipc-{}", std::process::id()));
         fs::create_dir_all(&base).unwrap();
         let (missing, file, sock) = (base.join("missing"), base.join("file"), base.join("sock"));
         fs::write(&file, "").unwrap();

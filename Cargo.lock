@@ -3151,7 +3151,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lincast-mods"
+name = "lin-mods"
 version = "0.2.2"
 dependencies = [
  "anyhow",
@@ -3163,7 +3163,7 @@ dependencies = [
  "libc",
  "libloadorder",
  "libloot",
- "lincast-tr",
+ "lin-mods-tr",
  "lz4_flex",
  "notify-rust",
  "png 0.17.16",
@@ -3185,7 +3185,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lincast-tr"
+name = "lin-mods-tr"
 version = "0.1.0"
 
 [[package]]

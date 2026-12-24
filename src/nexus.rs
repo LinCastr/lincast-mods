@@ -10,9 +10,9 @@ const API: &str = "https://api.nexusmods.com/v1";
 
 /// Test builds can point to a server of their own.
 fn api() -> String {
-    std::env::var("LINCAST_NEXUS_API").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| API.into())
+    std::env::var("LINMODS_NEXUS_API").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| API.into())
 }
-const KEYRING_SERVICE: &str = "lincast-mods";
+const KEYRING_SERVICE: &str = "lin-mods";
 const KEYRING_USER: &str = "nexus-api-key";
 pub const API_KEYS_PAGE: &str = "https://www.nexusmods.com/settings/api-keys";
 
@@ -82,7 +82,7 @@ fn key_file() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("lincast-mods/nexus-key")
+        .join("lin-mods/nexus-key")
 }
 
 fn entry() -> Option<keyring::Entry> {
@@ -149,7 +149,7 @@ fn get(url: &str, key: &str) -> Result<serde_json::Value> {
     match crate::fetch::agent()
         .get(url)
         .set("apikey", key)
-        .set("Application-Name", "lincast-mods")
+        .set("Application-Name", "lin-mods")
         .set("Application-Version", env!("CARGO_PKG_VERSION"))
         .call()
     {
@@ -267,7 +267,7 @@ pub fn files(domain: &str, mod_id: u64, key: &str) -> Result<serde_json::Value> 
 
 /// The address of the site's queries, which need no key.
 pub fn graphql() -> String {
-    let own = std::env::var("LINCAST_NEXUS_API").ok().filter(|_| cfg!(debug_assertions));
+    let own = std::env::var("LINMODS_NEXUS_API").ok().filter(|_| cfg!(debug_assertions));
     own.map_or("https://api.nexusmods.com/v2/graphql".into(), |s| format!("{s}/graphql"))
 }
 
