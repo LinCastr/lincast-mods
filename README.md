@@ -31,7 +31,7 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 **Finding mods**
 - **Browse** tab in every game: search the **Nexus**, **Thunderstore** or **GameBanana** without
   leaving the app. Results show what you already have, what has a newer version, and the same mod installed
-  from another site.
+  from another site. The Nexus can be filtered by date, category, language and tags.
 - The website buttons, Nexus **"Mod Manager Download"** and Thunderstore **"Install with Mod
   Manager"**, open straight in lin-mods.
 - **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium

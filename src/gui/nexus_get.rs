@@ -56,7 +56,21 @@ fn open_page(weak: &slint::Weak<AppWindow>, page: &str) {
     });
 }
 
+/// The Nexus gives nothing to an app without the user's key, not even after the click on the page: asks for
+/// it first. False: there is none yet.
+pub fn ready(ui: &AppWindow) -> bool {
+    if nexus::load_key().is_some() {
+        return true;
+    }
+    ui.set_page(1);
+    set_msg(ui, tr!("Save your Nexus API key here first: without it nothing can be downloaded. Then go back and download again.", "Antes, salve aqui a sua chave do Nexus: sem ela nada pode ser baixado. Depois volte e baixe de novo."), true);
+    false
+}
+
 pub fn one(ui: &AppWindow, game: Game, want: Want) {
+    if !gamebanana::is(&want.domain) && !ready(ui) {
+        return;
+    }
     set_progress(ui, tr!("Looking for the files of {}…", "Procurando os arquivos de {}…", want.name));
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -90,6 +104,9 @@ pub fn one(ui: &AppWindow, game: Game, want: Want) {
 /// Several at once: updates, or what a mod needs. With Premium they are downloaded and installed;
 /// otherwise their pages open, the next one when the one before arrives.
 pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
+    if wants.iter().any(|w| !gamebanana::is(&w.domain)) && !ready(ui) {
+        return;
+    }
     set_progress(ui, tr!("Looking for the files…", "Procurando os arquivos…"));
     ui.set_busy(true);
     let weak = ui.as_weak();
@@ -116,15 +133,7 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
             let to = if direct { &mut now } else { &mut pages };
             to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
         }
-        if key.is_none() && !pages.is_empty() && !super::own_window() {
-            for i in &pages {
-                super::open(&nexus::mod_page(&i.domain, i.mod_id));
-            }
-            let _ = weak.upgrade_in_event_loop(|ui| {
-                ui.set_busy(false);
-                set_msg(&ui, tr!("On each page, click \"Mod Manager Download\": they come back here and install.", "Em cada página, clique em \"Mod Manager Download\": eles voltam para cá e instalam."), false);
-            });
-        } else if !pages.is_empty() {
+        if !pages.is_empty() {
             import_list::open_pages(&weak, pages, std::mem::take(&mut unclear));
         }
         if !now.is_empty() || !unclear.is_empty() {

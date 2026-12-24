@@ -118,6 +118,13 @@ export struct BrowseItem {
     picked: bool,
 }
 
+export struct FilterItem {
+    name: string,
+    value: string,
+    // Something other than everything is chosen.
+    on: bool,
+}
+
 // Two mods with the same files: which one's copies are in use.
 export struct ConflictItem {
     winner: string,
@@ -1902,6 +1909,62 @@ component TabLink inherits Rectangle {
 }
 
 // Site button in "Browse": the site's mark and name.
+// A filter of the search: what it is, and what is chosen.
+component FilterButton inherits Rectangle {
+    in property <FilterItem> item;
+    // Little room: the name alone, or the value alone when something is chosen.
+    in property <bool> short;
+    callback clicked;
+    height: 30px;
+    // Only a chosen value gives room, by its text.
+    min-width: root.short && !item.on ? flay.preferred-width : flay.min-width;
+    max-width: flay.preferred-width;
+    preferred-width: flay.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius;
+    background: fta.has-hover ? Theme.hover : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    flay := HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 6px;
+        if !root.short || !item.on: Text {
+            text: root.short ? item.name : item.name + ":";
+            color: Theme.dim;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
+        if !root.short || item.on: Text {
+            text: item.value;
+            color: item.on ? Theme.accent : Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: min(self.preferred-width, 170px);
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Path {
+                width: 8px;
+                height: 4px;
+                viewbox-width: 8;
+                viewbox-height: 4;
+                commands: "M 0 0 L 4 4 L 8 0";
+                stroke: Theme.dim;
+                stroke-width: 1.5px;
+            }
+        }
+    }
+    fta := Press {
+        label: item.name + ": " + item.value;
+        clicked => { root.clicked(); }
+    }
+}
+
 component SourceButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -2875,6 +2938,10 @@ export component AppWindow inherits Window {
     in-out property <string> browse-query;
     in-out property <int> browse-sort;
     in-out property <bool> browse-hidden;
+    // Of the Nexus: order, when it was added, category, language, tags.
+    in property <[FilterItem]> browse-filters;
+    callback browse-filter(int);
+    callback browse-filter-clear();
     in property <[BrowseItem]> browse-items;
     in property <string> browse-status;
     in property <bool> browse-loading;
@@ -3897,18 +3964,48 @@ export component AppWindow inherits Window {
                     padding-right: 28px;
                     padding-bottom: 12px;
                     spacing: 12px;
-                    alignment: start;
                     SearchBox {
                         width: 240px;
                         text <=> root.browse-query;
                         edited(t) => { root.browse-query-edited(t); }
                     }
-                    Segmented {
+                    if root.browse-source == 1 && root.browse-filters.length > 0: FilterButton {
+                        item: root.browse-filters[0];
+                        clicked => { root.browse-filter(0); }
+                    }
+                    if root.browse-source != 1: Segmented {
                         label: @tr("Sort by");
                         options: [@tr("Popular"), @tr("Updated"), @tr("Name")];
                         current <=> root.browse-sort;
                         changed => { root.browse-search(); }
                     }
+                    Rectangle { }
+                    if root.updatable > 0: Button {
+                        height: 30px;
+                        text: @tr("Update all ({})", root.updatable);
+                        primary: true;
+                        enabled: !root.busy;
+                        clicked => { root.update-all(); }
+                    }
+                }
+                if root.browse-source == 1: HorizontalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 12px;
+                    spacing: 8px;
+                    // The first one is the order, beside the search.
+                    for i in max(0, root.browse-filters.length - 1): FilterButton {
+                        item: root.browse-filters[i + 1];
+                        short: root.narrow;
+                        clicked => { root.browse-filter(i + 1); }
+                    }
+                    if root.browse-filters.length > 4 && (root.browse-filters[1].on || root.browse-filters[2].on || root.browse-filters[3].on || root.browse-filters[4].on): LinkText {
+                        text: @tr("Clear filters");
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        clicked => { root.browse-filter-clear(); }
+                    }
+                    Rectangle { }
                 }
                 HorizontalLayout {
                     padding-left: 28px;

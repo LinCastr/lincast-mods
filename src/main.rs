@@ -497,7 +497,7 @@ fn run(args: &[String]) -> Result<()> {
             let query = words.join(" ");
             let installed = mods::list(&g);
             let list = match *site {
-                "nexus" => browse::nexus_search(&g.nexus_domain(), &query, browse::Sort::Popular, false)?,
+                "nexus" => browse::nexus_search(&g.nexus_domain(), &query, &Default::default(), false)?.0,
                 "ts" | "thunderstore" => {
                     let c = thunderstore::community_for(&g.steam).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
                     browse::ts_search(&c, &query, browse::Sort::Popular, false)?
@@ -742,25 +742,15 @@ fn updates(g: &games::Game) -> Result<()> {
         }
         return Ok(());
     }
-    let key = nexus::load_key().context(tr!("no Nexus API key: add it in the window's Settings", "sem chave da API do Nexus: coloque em Configurações, na janela"))?;
     let mut info = meta::load_info();
+    let old: Vec<(String, u64)> = list.iter().filter_map(|m| m.nexus_key.clone()).filter(|(d, id)| !info.get(&meta::info_key(d, *id)).is_some_and(meta::is_fresh)).collect();
+    if !old.is_empty() {
+        info.extend(nexus::infos(&old)?);
+    }
     let mut newer = 0;
     for m in &list {
         let Some((domain, id)) = m.nexus_key.clone() else { continue };
-        let k = meta::info_key(&domain, id);
-        let i = match info.get(&k).filter(|i| meta::is_fresh(i)).cloned() {
-            Some(i) => i,
-            None => match nexus::mod_info(&domain, id, &key) {
-                Ok(i) => {
-                    info.insert(k, i.clone());
-                    i
-                }
-                Err(e) => {
-                    eprintln!("{}: {e:#}", m.name);
-                    continue;
-                }
-            },
-        };
+        let Some(i) = info.get(&meta::info_key(&domain, id)) else { continue };
         if let (Some(remote), Some(local)) = (&i.version, &m.version)
             && nexus::is_newer(remote, local) {
             newer += 1;

@@ -7,6 +7,11 @@
   choose so in Settings ("Website links"), they open in the browser as before.
 - Without Premium, "Download" and "Update" on mods of the Nexus gather them instead of opening each page at once.
   "Finish", at the bottom of the Mods and Browse tabs, opens the pages one after the other.
+- The Browse tab filters the Nexus as the site does: when a mod was added, category, language and tags, and nine ways
+  to sort.
+- Updates of mods from the Nexus are found without an API key, and "Update all" is in the Browse tab too.
+- Without a Nexus API key, downloads ask for it before opening the pages, and not after the click on the site.
+  The page where the key is made opens in lin-mods' window too.
 - Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
   instead of taking its place.
 - Fixed: pages of the Nexus didn't open when the browser is a Flatpak and Flatpak's documents folder had

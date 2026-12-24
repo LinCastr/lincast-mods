@@ -587,3 +587,6 @@ msgstr "Selecionado"
 
 msgid "Unselect the update"
 msgstr "Tirar a atualização da seleção"
+
+msgid "Clear filters"
+msgstr "Limpar filtros"

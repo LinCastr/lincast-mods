@@ -11,7 +11,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::Relaxed};
 
 const WEBKIT: &CStr = c"libwebkit2gtk-4.1.so.0";
 const SITE: &str = "https://www.nexusmods.com/";
@@ -114,6 +114,9 @@ pub fn show(page: &str, wayland: Option<&std::ffi::OsString>) -> bool {
 /// The view, for what runs without it at hand. Only the main thread uses it.
 static VIEW: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static WINDOW: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static BAR: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+/// The page of the API key is the one asked for.
+static KEY_PAGE: AtomicBool = AtomicBool::new(false);
 /// Counts the pages asked for: a window that was about to close stays when another page comes.
 static PAGES: AtomicU32 = AtomicU32::new(0);
 
@@ -172,10 +175,35 @@ unsafe extern "C" fn close_if_idle(pages: P) -> c_int {
     0
 }
 
+/// Goes to a page that the app asked for, and says above it what to do there.
+fn visit(page: &CStr) {
+    let key = page.to_bytes().ends_with(b"/settings/api-keys");
+    KEY_PAGE.store(key, Relaxed);
+    let hint = match key {
+        true => tr!("At the bottom of the page, create your personal key and copy it to lin-mods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do lin-mods"),
+        false => tr!("Click the download button: the mod goes to lin-mods", "Clique no botão de download: o mod vai para o lin-mods"),
+    };
+    if let Ok(hint) = CString::new(hint) {
+        c!(gtk_header_bar_set_subtitle(BAR.load(Relaxed) => P, hint.as_ptr() => *const c_char));
+    }
+    c!(webkit_web_view_load_uri(VIEW.load(Relaxed) => P, page.as_ptr() => *const c_char));
+}
+
+/// What was copied goes away with the program it came from: after the page of the key, closing the window only
+/// hides it, and the process ends with the app.
+unsafe extern "C" fn on_close(window: P, _: P, _: P) -> c_int {
+    if !KEY_PAGE.load(Relaxed) {
+        return 0;
+    }
+    c!(gtk_widget_hide(window => P));
+    c!(webkit_web_view_load_uri(VIEW.load(Relaxed) => P, c"about:blank".as_ptr() => *const c_char));
+    1
+}
+
 /// Another page, from the app.
 unsafe extern "C" fn load(page: P) -> c_int {
     let page = unsafe { CString::from_raw(page as *mut c_char) };
-    c!(webkit_web_view_load_uri(VIEW.load(Relaxed) => P, page.as_ptr() => *const c_char));
+    visit(&page);
     c!(gtk_window_present(WINDOW.load(Relaxed) => P));
     0
 }
@@ -239,13 +267,11 @@ pub fn run(page: &str) -> Result<()> {
 
     let window = c!(gtk_window_new(0 => c_int) -> P);
     let bar = c!(gtk_header_bar_new() -> P);
-    let hint = CString::new(tr!("Click the download button: the mod goes to lin-mods", "Clique no botão de download: o mod vai para o lin-mods"))?;
     let title = CString::new("Nexus Mods - lin-mods")?;
     let view = c!(webkit_web_view_new_with_context(context => P) -> P);
     let back = c!(gtk_button_new_from_icon_name(c"go-previous-symbolic".as_ptr() => *const c_char, 1 => c_int) -> P);
     let back_name = CString::new(tr!("Back", "Voltar"))?;
     c!(gtk_widget_set_tooltip_text(back => P, back_name.as_ptr() => *const c_char));
-    c!(gtk_header_bar_set_subtitle(bar => P, hint.as_ptr() => *const c_char));
     c!(gtk_header_bar_set_show_close_button(bar => P, 1 => c_int));
     c!(gtk_header_bar_pack_start(bar => P, back => P));
     c!(gtk_window_set_titlebar(window => P, bar => P));
@@ -254,13 +280,14 @@ pub fn run(page: &str) -> Result<()> {
     c!(gtk_container_add(window => P, view => P));
     VIEW.store(view, Relaxed);
     WINDOW.store(window, Relaxed);
+    BAR.store(bar, Relaxed);
     connect(view, c"decide-policy", on_decide as *const () as P, null);
     connect(view, c"notify::uri", on_uri as *const () as P, bar);
     connect(back, c"clicked", on_back as *const () as P, view);
+    connect(window, c"delete-event", on_close as *const () as P, null);
     connect(window, c"destroy", on_destroy as *const () as P, null);
 
-    let first = CString::new(page)?;
-    c!(webkit_web_view_load_uri(view => P, first.as_ptr() => *const c_char));
+    visit(&CString::new(page)?);
     c!(gtk_widget_show_all(window => P));
 
     std::thread::spawn(|| {

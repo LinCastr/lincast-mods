@@ -210,9 +210,6 @@ msgstr "Buscando actualizaciones…"
 msgid "Revision {n} of {} is out: profile menu › Collections."
 msgstr "Salió la revisión {n} de {}: menú del perfil › Colecciones."
 
-msgid "Add your Nexus API key in Settings to check the Nexus mods."
-msgstr "Pon tu clave de la API de Nexus en Ajustes para comprobar los mods de Nexus."
-
 msgid "All {total} mods with a site link are up to date."
 msgstr "Los {total} mods con enlace a un sitio están al día."
 
@@ -470,9 +467,6 @@ msgstr "No se pudo registrar: {e:#}"
 
 msgid "{name}: not found on the Nexus; look for it on the mod's page."
 msgstr "{name}: no se encontró en Nexus; búscalo en la página del mod."
-
-msgid "On each page, click \"Mod Manager Download\": they come back here and install."
-msgstr "En cada página, haz clic en \"Mod Manager Download\": vuelven aquí y se instalan."
 
 msgid "Copied. Look it over before you post it."
 msgstr "Copiado. Revísalo antes de publicarlo."
@@ -1224,9 +1218,6 @@ msgstr " Archivos que los mods habían creado, también en la papelera: {}."
 msgid " Not installed by the app, so still there: {}."
 msgstr " No los instaló la app, así que siguen ahí: {}."
 
-msgid "no Nexus API key: add it in the window's Settings"
-msgstr "no hay clave de la API de Nexus: ponla en los Ajustes de la ventana"
-
 msgid "All {total} mods linked to the Nexus are up to date."
 msgstr "Los {total} mods con enlace a Nexus están al día."
 
@@ -1874,3 +1865,72 @@ msgstr "Atrás"
 
 msgid "Signed out of the Nexus in lin-mods' window."
 msgstr "Cerraste la sesión de Nexus en la ventana de lin-mods."
+
+msgid "Save your Nexus API key here first: without it nothing can be downloaded. Then go back and download again."
+msgstr "Antes, guarda aquí tu clave de Nexus: sin ella no se puede descargar nada. Después vuelve y descarga de nuevo."
+
+msgid "At the bottom of the page, create your personal key and copy it to lin-mods' Settings"
+msgstr "Al final de la página, crea tu clave personal y cópiala en los Ajustes de lin-mods"
+
+msgid "Added"
+msgstr "Añadido"
+
+msgid "Any"
+msgstr "Cualquiera"
+
+msgid "Any time"
+msgstr "Cualquier fecha"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Chosen: click to take it out"
+msgstr "Elegida: haz clic para quitarla"
+
+msgid "Downloads"
+msgstr "Descargas"
+
+msgid "Endorsements"
+msgstr "Recomendaciones"
+
+msgid "File size"
+msgstr "Tamaño del archivo"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Last 24 hours"
+msgstr "Últimas 24 horas"
+
+msgid "Last comment"
+msgstr "Último comentario"
+
+msgid "Last updated"
+msgstr "Última actualización"
+
+msgid "Last year"
+msgstr "Último año"
+
+msgid "Last {n} days"
+msgstr "Últimos {n} días"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Newest"
+msgstr "Más nuevos"
+
+msgid "Random"
+msgstr "Aleatorio"
+
+msgid "Sort by"
+msgstr "Ordenar por"
+
+msgid "Tags"
+msgstr "Etiquetas"
+
+msgid "The Nexus hasn't sent this list yet."
+msgstr "Nexus aún no ha enviado esta lista."
+
+msgid "Unique downloads"
+msgstr "Descargas únicas"

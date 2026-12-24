@@ -191,11 +191,29 @@ pub fn validate(key: &str) -> Result<(String, bool)> {
     Ok((name, premium))
 }
 
-/// Current version and main picture of a mod on the Nexus.
-pub fn mod_info(domain: &str, mod_id: u64, key: &str) -> Result<crate::meta::NexusInfo> {
-    let v = get_json(&format!("/games/{domain}/mods/{mod_id}.json"), key)?;
-    let s = |k: &str| v[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    Ok(crate::meta::NexusInfo { version: s("version"), picture: s("picture_url"), fetched: crate::records::now() })
+/// Version and picture of these mods, by `meta::info_key`. From the site's own queries: many at once, and
+/// without a key. What the site hides is left out.
+pub fn infos(mods: &[(String, u64)]) -> Result<std::collections::HashMap<String, crate::meta::NexusInfo>> {
+    let mut all = std::collections::HashMap::new();
+    for some in mods.chunks(50) {
+        let ids: Vec<_> = some.iter().map(|(d, id)| serde_json::json!({"gameDomain": d, "modId": id})).collect();
+        let body = serde_json::json!({
+            "query": "query($ids: [CompositeDomainWithIdInput!]!, $count: Int) { legacyModsByDomain(ids: $ids, count: $count) { nodes { modId version pictureUrl thumbnailUrl game { domainName } } } }",
+            "variables": {"ids": ids, "count": some.len()},
+        });
+        let r = crate::loaders::agent().post(&graphql()).timeout(std::time::Duration::from_secs(30)).send_json(body);
+        let v: serde_json::Value = r.map_err(|e| anyhow!("{e}")).context(tr!("couldn't reach the Nexus", "falha ao falar com o Nexus"))?.into_json()?;
+        if let Some(e) = v["errors"][0]["message"].as_str() {
+            bail!("Nexus: {e}");
+        }
+        for n in v["data"]["legacyModsByDomain"]["nodes"].as_array().into_iter().flatten() {
+            let s = |k: &str| n[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+            let (Some(id), Some(domain)) = (n["modId"].as_u64(), n["game"]["domainName"].as_str()) else { continue };
+            let info = crate::meta::NexusInfo { version: s("version"), picture: s("thumbnailUrl").or(s("pictureUrl")), fetched: crate::records::now() };
+            all.insert(crate::meta::info_key(&domain.to_lowercase(), id), info);
+        }
+    }
+    Ok(all)
 }
 
 pub fn mod_page(domain: &str, mod_id: u64) -> String {

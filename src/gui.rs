@@ -48,6 +48,10 @@ struct State {
     files_of: String,
     /// Results of the searches marked to be installed together.
     picked: Vec<browse_tab::Result>,
+    /// The game they are for.
+    picked_in: u32,
+    /// What the search on the Nexus is limited to.
+    filter: crate::browse::Filter,
     selection: selection::Selection,
     /// Missing dependencies of the open game's mods (mod id → them), and the mods seen
     /// at the last check (a new one with missing dependencies gets a prompt).
@@ -181,7 +185,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     hunt_prompt::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
-    ui.set_updatable(updatable(ui, state, g, all.clone()).len() as i32);
+    ui.set_updatable(updatable(state, g, all.clone()).len() as i32);
     if ui.get_sort_desc() {
         all.reverse();
     }
@@ -307,12 +311,9 @@ fn update_key(m: &mods::Mod) -> Option<String> {
     }
 }
 
-/// Mods with a new version for "Update all": Thunderstore's, and the Nexus' when there is an
-/// account to get them with.
-fn updatable(ui: &AppWindow, state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
-    let account = ui.get_nexus_ok();
-    let has_update = |m: &mods::Mod| update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)));
-    mods.into_iter().filter(|m| (account || m.ts_key.is_some() || m.source == mods::Source::GameBanana) && has_update(m)).collect()
+/// The mods of the game with a newer version on their site.
+fn updatable(state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
+    mods.into_iter().filter(|m| update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)))).collect()
 }
 
 fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
@@ -322,8 +323,8 @@ fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
 
 /// Icons and versions of the game's mods, once per game per session, off the UI thread:
 /// local icon.png thumbnails first, then Thunderstore versions (the community's package
-/// list, no key needed) and Nexus version and picture (cached for 6 h; without an API
-/// key only the cache is used). Ends by reporting mods with a newer version.
+/// list) and Nexus version and picture (cached for 6 h). None of it needs a key. Ends by
+/// reporting mods with a newer version.
 fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
     if !state.checked.insert(appid) && !force {
         return;
@@ -389,29 +390,25 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
             }
         }
         let total = remotes.len() + packages.len() + bananas.len();
-        let key = nexus::load_key();
         let mut info = crate::meta::load_info();
+        let mut offline = None;
+        let old: Vec<(String, u64)> = remotes
+            .iter()
+            .filter(|(d, id, _)| force || !info.get(&crate::meta::info_key(d, *id)).is_some_and(crate::meta::is_fresh))
+            .map(|(d, id, _)| (d.clone(), *id))
+            .collect();
+        if !old.is_empty() {
+            match nexus::infos(&old) {
+                Ok(new) => info.extend(new),
+                Err(e) => {
+                    log::line(&format!("nexus versions: {e:#}"));
+                    offline = Some(format!("{e:#}"));
+                }
+            }
+        }
         let mut fresh_icons = 0;
         for (domain, id, local) in &remotes {
-            let k = crate::meta::info_key(domain, *id);
-            let cached = info.get(&k).filter(|i| !force && crate::meta::is_fresh(i)).cloned();
-            let i = match (cached, &key) {
-                (Some(i), _) => i,
-                (None, Some(key)) => match nexus::mod_info(domain, *id, key) {
-                    Ok(i) => {
-                        info.insert(k, i.clone());
-                        i
-                    }
-                    Err(e) => {
-                        log::line(&format!("nexus {domain}/{id}: {e:#}"));
-                        continue;
-                    }
-                },
-                (None, None) => match info.get(&k) {
-                    Some(i) => i.clone(),
-                    None => continue,
-                },
-            };
+            let Some(i) = info.get(&crate::meta::info_key(domain, *id)) else { continue };
             let icon = crate::meta::nexus_icon(domain, *id);
             if !icon.is_file()
                 && let Some(url) = &i.picture
@@ -438,7 +435,6 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         let n = found.len();
         ping(&weak, serde_json::Value::Object(found).to_string());
         if force {
-            let no_key = key.is_none() && !remotes.is_empty();
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 ui.set_checking(false);
                 if n > 0 {
@@ -446,12 +442,12 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
                 }
                 let msg = if total == 0 {
                     tr!("None of these mods has a link to a site to check.", "Nenhum destes mods tem link de um site para conferir.")
-                } else if no_key {
-                    tr!("Add your Nexus API key in Settings to check the Nexus mods.", "Coloque a sua chave da API do Nexus em Configurações para conferir os mods do Nexus.")
+                } else if let Some(e) = offline {
+                    return set_msg(&ui, e, true);
                 } else {
                     tr!("All {total} mods with a site link are up to date.", "Os {total} mods com link de site estão atualizados.")
                 };
-                set_msg(&ui, msg, no_key);
+                set_msg(&ui, msg, false);
             });
         }
     });
@@ -652,7 +648,7 @@ fn own_window() -> bool {
     !crate::config::load().use_browser && crate::web::available()
 }
 
-/// Opens a page with a download button: in the app's own window, unless the user prefers the browser.
+/// Opens a page of the Nexus with something to do on it: in the app's own window, unless the user prefers the browser.
 fn open_download(page: &str) {
     if !(own_window() && crate::web::show(page, WAYLAND_DISPLAY.get())) {
         open(page);
@@ -1404,6 +1400,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         pick: None,
         files_of: String::new(),
         picked: Vec::new(),
+        picked_in: 0,
+        filter: Default::default(),
         selection: Default::default(),
         deps: Default::default(),
         deps_seen: None,
@@ -1838,6 +1836,22 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_filter(move |i| {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::ask_filter(&ui, &mut state.borrow_mut(), i as usize);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_filter_clear(move || {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::clear_filter(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_browse_search(move || {
             if let Some(ui) = weak.upgrade() {
                 browse_tab::search(&ui, &mut state.borrow_mut());
@@ -1964,7 +1978,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return };
             let st = state.borrow();
             let Some(g) = st.game().cloned() else { return };
-            let (packages, rest): (Vec<_>, Vec<_>) = updatable(&ui, &st, &g, mods::list(&g)).into_iter().partition(|m| m.ts_key.is_some());
+            let (packages, rest): (Vec<_>, Vec<_>) = updatable(&st, &g, mods::list(&g)).into_iter().partition(|m| m.ts_key.is_some());
             let wants: Vec<_> = rest.iter().filter_map(nexus_want).collect();
             if !wants.is_empty() {
                 nexus_get::many(&ui, g.clone(), wants);
@@ -2038,7 +2052,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             }
         });
     }
-    ui.on_open_key_page(|| open(nexus::API_KEYS_PAGE));
+    ui.on_open_key_page(|| open_download(nexus::API_KEYS_PAGE));
     ui.on_open_url(|u| open(&u));
     ui.set_can_own_window(crate::web::available());
     ui.set_window_mode(crate::config::load().use_browser.into());

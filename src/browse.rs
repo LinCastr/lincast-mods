@@ -46,7 +46,43 @@ fn agent() -> ureq::Agent {
 
 // ---- Nexus -------------------------------------------------------------------
 
-pub fn nexus_search(domain: &str, query: &str, sort: Sort, adult: bool) -> Result<Vec<Listing>> {
+/// What the search on the Nexus is limited to, as on the site.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Filter {
+    /// Index of `NEXUS_SORTS`.
+    pub sort: usize,
+    /// Added in the last days (0: any time).
+    pub days: u64,
+    pub category: Option<String>,
+    pub language: Option<String>,
+    /// All of them.
+    pub tags: Vec<String>,
+}
+
+/// Fields the Nexus sorts by, and in which direction.
+pub const NEXUS_SORTS: [(&str, &str); 9] = [
+    ("downloads", "DESC"),
+    ("endorsements", "DESC"),
+    ("uniqueDownloads", "DESC"),
+    ("createdAt", "DESC"),
+    ("updatedAt", "DESC"),
+    ("lastComment", "DESC"),
+    ("name", "ASC"),
+    ("size", "DESC"),
+    ("random", ""),
+];
+
+/// The categories, languages and tags of a game's mods on the Nexus, with how many mods each has.
+#[derive(Debug, Clone, Default)]
+pub struct Facets {
+    pub categories: Vec<(String, u64)>,
+    pub languages: Vec<(String, u64)>,
+    pub tags: Vec<(String, u64)>,
+}
+
+/// The variables of the query. Category, language and tags go in the filter that comes after the counting, so that
+/// the lists to choose from stay whole.
+fn nexus_query(domain: &str, query: &str, f: &Filter, adult: bool, now: u64) -> serde_json::Value {
     let mut filter = serde_json::json!({
         "gameDomainName": [{"value": domain}],
         "status": [{"value": "published"}],
@@ -58,15 +94,33 @@ pub fn nexus_search(domain: &str, query: &str, sort: Sort, adult: bool) -> Resul
     if !q.is_empty() {
         filter["nameStemmed"] = serde_json::json!([{"value": q}]);
     }
-    let sort = match sort {
-        _ if !q.is_empty() && sort == Sort::Popular => serde_json::json!([{"relevance": {"direction": "DESC"}}, {"downloads": {"direction": "DESC"}}]),
-        Sort::Popular => serde_json::json!([{"downloads": {"direction": "DESC"}}]),
-        Sort::Updated => serde_json::json!([{"updatedAt": {"direction": "DESC"}}]),
-        Sort::Name => serde_json::json!([{"name": {"direction": "ASC"}}]),
+    if f.days > 0 {
+        filter["createdAt"] = serde_json::json!([{"value": now.saturating_sub(f.days * 86400).to_string(), "op": "GTE"}]);
+    }
+    let mut post = serde_json::json!({});
+    if let Some(c) = &f.category {
+        post["categoryName"] = serde_json::json!([{"value": c}]);
+    }
+    if let Some(l) = &f.language {
+        post["languageName"] = serde_json::json!([{"value": l}]);
+    }
+    if !f.tags.is_empty() {
+        post["tag"] = f.tags.iter().map(|t| serde_json::json!({"value": t})).collect();
+    }
+    let (field, dir) = NEXUS_SORTS.get(f.sort).copied().unwrap_or(NEXUS_SORTS[0]);
+    let sort = match field {
+        "random" => serde_json::json!([{field: {"seed": now % 100_000}}]),
+        "downloads" if !q.is_empty() => serde_json::json!([{"relevance": {"direction": "DESC"}}, {"downloads": {"direction": "DESC"}}]),
+        _ => serde_json::json!([{field: {"direction": dir}}]),
     };
+    let facets = serde_json::json!({"categoryName": [], "languageName": [], "tag": []});
+    serde_json::json!({"filter": filter, "post": post, "sort": sort, "facets": facets, "count": PAGE})
+}
+
+pub fn nexus_search(domain: &str, query: &str, f: &Filter, adult: bool) -> Result<(Vec<Listing>, Facets)> {
     let body = serde_json::json!({
-        "query": "query($filter: ModsFilter, $sort: [ModsSort!], $count: Int) { mods(filter: $filter, sort: $sort, count: $count) { nodes { modId name summary version author pictureUrl thumbnailUrl downloads } } }",
-        "variables": {"filter": filter, "sort": sort, "count": PAGE},
+        "query": "query($filter: ModsFilter, $post: ModsFilter, $facets: ModsFacet, $sort: [ModsSort!], $count: Int) { mods(filter: $filter, postFilter: $post, facets: $facets, sort: $sort, count: $count) { facetsData nodes { modId name summary version author pictureUrl thumbnailUrl downloads } } }",
+        "variables": nexus_query(domain, query, f, adult, crate::records::now()),
     });
     let v: serde_json::Value = agent()
         .post(&crate::nexus::graphql())
@@ -78,7 +132,14 @@ pub fn nexus_search(domain: &str, query: &str, sort: Sort, adult: bool) -> Resul
         return Err(anyhow!("Nexus: {err}"));
     }
     let s = |n: &serde_json::Value, k: &str| n[k].as_str().unwrap_or("").trim().to_string();
-    Ok(v["data"]["mods"]["nodes"]
+    let counted = |k: &str| {
+        let all = v["data"]["mods"]["facetsData"][k].as_object();
+        let mut all: Vec<(String, u64)> = all.into_iter().flatten().filter_map(|(k, n)| Some((k.clone(), n.as_u64()?))).filter(|(_, n)| *n > 0).collect();
+        all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        all
+    };
+    let facets = Facets { categories: counted("categoryName"), languages: counted("languageName"), tags: counted("tag") };
+    let list = v["data"]["mods"]["nodes"]
         .as_array()
         .into_iter()
         .flatten()
@@ -97,7 +158,8 @@ pub fn nexus_search(domain: &str, query: &str, sort: Sort, adult: bool) -> Resul
                 ..Default::default()
             })
         })
-        .collect())
+        .collect();
+    Ok((list, facets))
 }
 
 // ---- Thunderstore ----------------------------------------------------------------
@@ -309,6 +371,21 @@ mod tests {
             m.version = Some("3.5.0".into());
         }
         m
+    }
+
+    #[test]
+    fn filters_of_the_nexus() {
+        let all = nexus_query("witcher3", " ", &Filter::default(), false, 1000);
+        assert_eq!(all["post"], serde_json::json!({}));
+        assert!(all["filter"]["nameStemmed"].is_null() && all["filter"]["createdAt"].is_null());
+        assert_eq!(all["filter"]["adultContent"][0]["value"], false);
+        assert_eq!(all["sort"], serde_json::json!([{"downloads": {"direction": "DESC"}}]));
+        let f = Filter { sort: 6, days: 7, category: Some("Armour".into()), language: Some("English".into()), tags: vec!["A".into(), "B".into()] };
+        let some = nexus_query("witcher3", "map", &f, true, 7 * 86400 + 5);
+        assert_eq!(some["filter"]["createdAt"], serde_json::json!([{"value": "5", "op": "GTE"}]));
+        assert_eq!(some["post"], serde_json::json!({"categoryName": [{"value": "Armour"}], "languageName": [{"value": "English"}], "tag": [{"value": "A"}, {"value": "B"}]}));
+        assert_eq!(some["sort"], serde_json::json!([{"name": {"direction": "ASC"}}]));
+        assert!(some["filter"]["adultContent"].is_null());
     }
 
     #[test]
