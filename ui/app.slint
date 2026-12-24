@@ -88,6 +88,9 @@ export struct ModItem {
     // 0 unknown, 1 Nexus, 2 Thunderstore.
     source: int,
     update: string,
+    // Its ID on the Nexus, and whether the update is among the chosen ones.
+    nexus-id: string,
+    queued: bool,
     // Missing dependencies ("Content Patcher, SpaceCore"), empty when none.
     missing: string,
     page: string,
@@ -1007,7 +1010,7 @@ component ModRow inherits Rectangle {
                     clicked => { root.toggled(!root.item.enabled); }
                 }
                 if root.item.update != "": MenuItem {
-                    text: @tr("Update to {}", root.item.update);
+                    text: root.item.queued ? @tr("Unselect the update") : @tr("Update to {}", root.item.update);
                     clicked => { root.update(); }
                 }
                 MenuItem {
@@ -1172,7 +1175,7 @@ component ModRow inherits Rectangle {
             Text {
                 x: 0;
                 height: parent.height;
-                text: item.version + " → " + item.update;
+                text: item.queued ? @tr("Selected") : item.version + " → " + item.update;
                 color: up.has-hover ? Theme.text : Theme.accent;
                 font-size: 12px;
                 overflow: elide;
@@ -1937,6 +1940,7 @@ component SourceButton inherits Rectangle {
 
 component BrowseRow inherits Rectangle {
     in property <BrowseItem> item;
+    // From the Nexus, with an account that can't download without its page.
     in property <bool> nexus;
     callback install();
     callback pick();
@@ -2064,10 +2068,17 @@ component BrowseRow inherits Rectangle {
             if item.state != 1: Button {
                 x: parent.width - self.width;
                 y: (parent.height - self.height) / 2;
-                text: item.state == 2 ? @tr("Update") : root.nexus ? @tr("Download") : @tr("Install");
-                primary: item.state == 2;
+                text: root.nexus && item.picked ? @tr("Selected") : item.state == 2 ? @tr("Update") : root.nexus ? @tr("Download") : @tr("Install");
+                primary: item.state == 2 && !(root.nexus && item.picked);
                 label: self.text + " " + item.name;
-                clicked => { root.install(); }
+                // Each page of the Nexus needs a click: they are opened together, at the end.
+                clicked => {
+                    if root.nexus {
+                        root.pick();
+                    } else {
+                        root.install();
+                    }
+                }
             }
         }
     }
@@ -2693,7 +2704,7 @@ export component AppWindow inherits Window {
             root.props-open = false;
         } else if root.panel-open {
             root.panel-open = false;
-        } else if root.game-tab == 1 && root.browse-picked > 0 {
+        } else if root.game-tab <= 1 && root.browse-picked > 0 {
             root.browse-pick-clear();
         } else if root.selected > 0 {
             root.select-all(false);
@@ -2856,6 +2867,8 @@ export component AppWindow inherits Window {
     // 1 Nexus, 2 Thunderstore.
     in-out property <int> browse-source: 1;
     in property <int> browse-picked;
+    // Some of them need a click on a page of the Nexus.
+    in property <bool> picked-pages;
     callback browse-pick(string);
     callback browse-pick-clear();
     callback browse-pick-get();
@@ -3550,6 +3563,8 @@ export component AppWindow inherits Window {
                     }
                 }
                 flick := Flickable {
+                    // Fills the page with few mods too: the bar of the chosen ones goes at the bottom.
+                    max-height: 30000px;
                     content-height: list.preferred-height;
                     content-width: self.width;
                     list := VerticalLayout {
@@ -3926,37 +3941,39 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                if root.browse-picked > 0: Rectangle {
-                    height: 1px;
-                    background: Theme.line;
+            }
+
+            // Mods chosen in either tab, to get them all together.
+            if root.game-tab <= 1 && root.browse-picked > 0: Rectangle {
+                height: 1px;
+                background: Theme.line;
+            }
+            if root.game-tab <= 1 && root.browse-picked > 0: HorizontalLayout {
+                height: 56px;
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 16px;
+                Text {
+                    text: root.browse-picked == 1 ? @tr("1 mod selected") : @tr("{} mods selected", root.browse-picked);
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
                 }
-                if root.browse-picked > 0: HorizontalLayout {
-                    height: 56px;
-                    padding-left: 28px;
-                    padding-right: 28px;
-                    padding-top: 12px;
-                    padding-bottom: 12px;
-                    spacing: 16px;
-                    Text {
-                        text: root.browse-picked == 1 ? @tr("1 mod selected") : @tr("{} mods selected", root.browse-picked);
-                        color: Theme.text;
-                        font-size: 13px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-                    LinkText {
-                        text: @tr("Clear selection");
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
-                        clicked => { root.browse-pick-clear(); }
-                    }
-                    Button {
-                        text: @tr("Download selected");
-                        primary: true;
-                        enabled: !root.busy;
-                        clicked => { root.browse-pick-get(); }
-                    }
+                LinkText {
+                    text: @tr("Clear selection");
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    clicked => { root.browse-pick-clear(); }
+                }
+                Button {
+                    text: root.picked-pages ? @tr("Finish") : @tr("Download selected");
+                    primary: true;
+                    enabled: !root.busy;
+                    clicked => { root.browse-pick-get(); }
                 }
             }
         }

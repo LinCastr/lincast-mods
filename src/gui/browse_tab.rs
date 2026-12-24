@@ -284,26 +284,58 @@ fn same(a: &Listing, b: &Listing) -> bool {
     a.source == b.source && a.id == b.id
 }
 
+/// Is this mod of the Nexus among the chosen ones?
+pub fn is_picked(state: &State, nexus_id: &str) -> bool {
+    state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus) && p.listing.id == nexus_id)
+}
+
 /// Marks a result to be installed with others, or takes the mark off. The marks stay in the next
 /// searches, on the other sites too.
 pub fn pick(ui: &AppWindow, state: &mut State, id: &str) {
-    let Some((at, r)) = state.browse.iter().enumerate().find(|(_, r)| r.listing.id == id) else { return };
+    let Some(r) = state.browse.iter().find(|r| r.listing.id == id).cloned() else { return };
+    toggle(ui, state, r);
+}
+
+/// The same, for the update of an installed mod.
+pub fn pick_update(ui: &AppWindow, state: &mut State, w: &Want) {
+    let listing = Listing { source: Some(Source::Nexus), id: w.mod_id.to_string(), name: w.name.clone(), ..Default::default() };
+    toggle(ui, state, Result { listing, state: 2, note: String::new() });
+}
+
+fn toggle(ui: &AppWindow, state: &mut State, r: Result) {
     match state.picked.iter().position(|p| same(&p.listing, &r.listing)) {
         Some(i) => drop(state.picked.remove(i)),
-        None => state.picked.push(r.clone()),
+        None => state.picked.push(r),
     }
-    // Only this row: a new list would take the keyboard away from it.
+    show_picked(ui, state);
+}
+
+/// Shows the marks in both tabs. Only the rows that change: a new list would take the keyboard away from it.
+fn show_picked(ui: &AppWindow, state: &State) {
     let items = ui.get_browse_items();
-    if let Some(mut row) = items.row_data(at) {
-        row.picked = !row.picked;
-        items.set_row_data(at, row);
+    for (at, r) in state.browse.iter().enumerate() {
+        let picked = state.picked.iter().any(|p| same(&p.listing, &r.listing));
+        if let Some(mut row) = items.row_data(at).filter(|row| row.picked != picked) {
+            row.picked = picked;
+            items.set_row_data(at, row);
+        }
+    }
+    let mods = ui.get_mods();
+    for at in 0..mods.row_count() {
+        let Some(mut row) = mods.row_data(at) else { continue };
+        let queued = !row.nexus_id.is_empty() && is_picked(state, &row.nexus_id);
+        if row.queued != queued {
+            row.queued = queued;
+            mods.set_row_data(at, row);
+        }
     }
     ui.set_browse_picked(state.picked.len() as i32);
+    ui.set_picked_pages(!ui.get_nexus_premium() && state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus)));
 }
 
 pub fn clear_picked(ui: &AppWindow, state: &mut State) {
     state.picked.clear();
-    refresh_items(ui, state);
+    show_picked(ui, state);
 }
 
 /// "Download" with several marked: asks first when there is something to say about one of them.
@@ -319,7 +351,7 @@ pub fn ask_picked(ui: &AppWindow, state: &mut State) {
 fn get_picked(ui: &AppWindow, state: &mut State) {
     let Some(game) = state.game().cloned() else { return };
     let picked = std::mem::take(&mut state.picked);
-    refresh_items(ui, state);
+    show_picked(ui, state);
     let installed = mods::list(&game);
     let (mut packages, mut wants) = (Vec::new(), Vec::new());
     for r in &picked {

@@ -578,3 +578,12 @@ msgstr "A janela se fecha sozinha depois que você clica no botão de download. 
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Sair do Nexus nesta janela"
+
+msgid "Finish"
+msgstr "Finalizar"
+
+msgid "Selected"
+msgstr "Selecionado"
+
+msgid "Unselect the update"
+msgstr "Tirar a atualização da seleção"

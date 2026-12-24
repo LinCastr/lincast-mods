@@ -578,3 +578,12 @@ msgstr "La ventana se cierra sola después de que haces clic en el botón de des
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Cerrar la sesión de Nexus en esta ventana"
+
+msgid "Finish"
+msgstr "Finalizar"
+
+msgid "Selected"
+msgstr "Seleccionado"
+
+msgid "Unselect the update"
+msgstr "Quitar la actualización de la selección"

@@ -210,6 +210,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 .filter(|p| p.is_file())
                 .or_else(|| m.nexus_key.as_ref().map(|(d, id)| crate::meta::nexus_icon(d, *id)).filter(|p| p.is_file()));
             let icon = icon_path.map(|p| state.icon(&p)).unwrap_or_default();
+            let nexus_id = m.nexus_key.as_ref().filter(|(d, _)| !gamebanana::is(d)).map(|(_, id)| id.to_string());
             ModItem {
                 selected: state.selection.ids.contains(&m.id),
                 has_icon: icon.size().width > 0,
@@ -233,6 +234,8 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 update: update.into(),
                 missing: missing.into(),
                 enabled: m.enabled,
+                queued: nexus_id.as_ref().is_some_and(|id| browse_tab::is_picked(state, id)),
+                nexus_id: nexus_id.unwrap_or_default().into(),
                 ..Default::default()
             }
         })
@@ -1936,8 +1939,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_update_mod(move |id| {
             let Some(ui) = weak.upgrade() else { return };
-            let st = state.borrow();
-            let Some(g) = st.game().cloned() else { return };
+            let Some(g) = state.borrow().game().cloned() else { return };
             let Some(m) = mods::list(&g).into_iter().find(|m| m.id == id.as_str()) else { return };
             match (&m.ts_key, &m.nexus_key) {
                 (Some((ns, n)), _) => {
@@ -1946,6 +1948,10 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 }
                 _ => {
                     if let Some(want) = nexus_want(&m) {
+                        // With a page to click on, it waits for the others.
+                        if want.domain.eq_ignore_ascii_case(&g.nexus_domain()) && !ui.get_nexus_premium() {
+                            return browse_tab::pick_update(&ui, &mut state.borrow_mut(), &want);
+                        }
                         nexus_get::one(&ui, g, want);
                     }
                 }
