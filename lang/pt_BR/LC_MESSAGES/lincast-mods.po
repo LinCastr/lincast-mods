@@ -467,3 +467,27 @@ msgstr "Atualizar a lista de jogos automaticamente"
 
 msgid "Collections…"
 msgstr "Coleções…"
+
+msgid "The file isn't there any more: {}"
+msgstr "O arquivo não está mais lá: {}"
+
+msgid "Take out"
+msgstr "Tirar da lista"
+
+msgid "Options…"
+msgstr "Opções…"
+
+msgid "Run"
+msgstr "Rodar"
+
+msgid "Tools"
+msgstr "Ferramentas"
+
+msgid "Programs like xEdit, DynDOLOD or BodySlide, run in the game's Windows. The ones that come with a mod show up here. What they create becomes a mod."
+msgstr "Programas como xEdit, DynDOLOD ou BodySlide, abertos no Windows do jogo. Os que vêm com um mod aparecem aqui. O que eles criam vira um mod."
+
+msgid "Add a program"
+msgstr "Adicionar programa"
+
+msgid "Running"
+msgstr "Aberto"

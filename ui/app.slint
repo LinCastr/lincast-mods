@@ -2117,6 +2117,66 @@ component PluginRow inherits Rectangle {
     }
 }
 
+export struct ToolItem {
+    name: string,
+    place: string,
+    // A mod brought it: it can't leave the list by itself.
+    found: bool,
+    running: bool,
+    missing: bool,
+}
+
+component ToolRow inherits Rectangle {
+    in property <ToolItem> item;
+    callback run();
+    callback options();
+    callback remove();
+    height: 52px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 18px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.name;
+                color: item.missing ? Theme.dim : Theme.text;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: item.missing ? @tr("The file isn't there any more: {}", item.place) : item.place;
+                color: Theme.dim;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        if !item.found: LinkText {
+            text: @tr("Take out");
+            vertical-alignment: center;
+            clicked => { root.remove(); }
+        }
+        LinkText {
+            text: @tr("Options…");
+            vertical-alignment: center;
+            clicked => { root.options(); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: item.running ? @tr("Running") : @tr("Run");
+                enabled: !item.running && !item.missing;
+                clicked => { root.run(); }
+            }
+        }
+    }
+}
+
 component ConflictRow inherits Rectangle {
     in property <ConflictItem> item;
     property <bool> open;
@@ -2378,6 +2438,14 @@ export component AppWindow inherits Window {
     callback merge-profile();
     in property <bool> has-collections;
     callback show-collections();
+    in property <bool> has-tools;
+    in property <[ToolItem]> tools;
+    callback open-tools();
+    callback run-tool(int);
+    callback add-tool();
+    callback remove-tool(int);
+    callback tool-options(int);
+    callback tools-changed(int);
     in property <string> app-version;
     in-out property <string> new-version;
     in property <bool> can-update;
@@ -2709,6 +2777,14 @@ export component AppWindow inherits Window {
                         root.open-mod-settings();
                     }
                 }
+                if root.has-tools: TabLink {
+                    text: @tr("Tools");
+                    selected: root.game-tab == 5;
+                    clicked => {
+                        root.game-tab = 5;
+                        root.open-tools();
+                    }
+                }
                 Rectangle { }
                 if root.game-tab == 0 && root.vcrun-missing: LinkText {
                     text: @tr("Install Visual C++");
@@ -3013,6 +3089,41 @@ export component AppWindow inherits Window {
                             item: s;
                             change(v) => { root.change-setting(s.index, v); }
                             pick => { root.pick-setting(s.index); }
+                        }
+                    }
+                }
+            }
+
+            if root.game-tab == 5: VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 8px;
+                    spacing: 14px;
+                    Text {
+                        text: @tr("Programs like xEdit, DynDOLOD or BodySlide, run in the game's Windows. The ones that come with a mod show up here. What they create becomes a mod.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: @tr("Add a program");
+                        clicked => { root.add-tool(); }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-bottom: 20px;
+                        for t[i] in root.tools: ToolRow {
+                            item: t;
+                            run => { root.run-tool(i); }
+                            options => { root.tool-options(i); }
+                            remove => { root.remove-tool(i); }
                         }
                     }
                 }

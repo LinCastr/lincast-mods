@@ -39,6 +39,19 @@ impl Kind {
         }
     }
 
+    /// Key of the game under "Bethesda Softworks" in the registry.
+    pub fn registry(self) -> Option<&'static str> {
+        Some(match self {
+            Kind::Oblivion => "Oblivion",
+            Kind::Skyrim => "Skyrim",
+            Kind::SkyrimSe => "Skyrim Special Edition",
+            Kind::Fallout3 => "Fallout3",
+            Kind::FalloutNv => "FalloutNV",
+            Kind::Fallout4 => "Fallout4",
+            Kind::Starfield | Kind::OblivionRemastered => return None,
+        })
+    }
+
     /// Folder in AppData/Local. The GOG and Epic versions of some games have their own.
     fn local_dirs(self) -> &'static [&'static str] {
         match self {

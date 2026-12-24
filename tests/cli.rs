@@ -1677,3 +1677,47 @@ fn a_collection_goes_in_as_its_author_made_it() {
     h.ok(&["restore", "skyrim"]);
     assert!(!game.join("Data/textures").exists());
 }
+
+#[test]
+fn programs_run_in_the_games_windows() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("tools");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let z = h.zip("SSEEdit.zip", &[("Data/Tools/SSEEdit.exe", "a"), ("Data/Tools/SSEEdit64.exe", "b"), ("Data/Tools/readme.dds", "r")]);
+    let alone = h.zip("Alone.zip", &[("SSEEdit/SSEEdit64.exe", "b")]);
+    assert!(h.run(&["install", "skyrim", alone.to_str().unwrap()]).1.contains("Tools tab"));
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    let list = h.ok(&["tools", "skyrim"]);
+    assert!(list.starts_with("SSEEdit  ") && list.contains("SSEEdit64.exe") && list.lines().count() == 1, "{list}");
+    assert!(h.run(&["tools", "skyrim", "run", "SSEEdit"]).1.contains("open Skyrim"), "no prefix yet");
+
+    // A Proton that writes what the program would, and what it was called with.
+    let p = prefix(&h, 489830);
+    fs::write(p.join("system.reg"), "WINE REGISTRY Version 2\n").unwrap();
+    let proton = h.0.join("Proton X");
+    fs::create_dir_all(proton.join("files/share/fonts")).unwrap();
+    let script = format!("#!/bin/sh\necho \"$@\" > '{0}/called'\necho \"$STEAM_COMPAT_DATA_PATH\" >> '{0}/called'\necho new > '{1}/Data/Patch.txt'\necho log > \"$PWD/edit.log\"\n", h.0.display(), game.display());
+    fs::write(proton.join("proton"), script).unwrap();
+    fs::set_permissions(proton.join("proton"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(p.parent().unwrap().join("config_info"), format!("X-1\n{}/files/share/fonts/\n", proton.display())).unwrap();
+
+    let out = h.ok(&["tools", "skyrim", "run", "SSEEdit"]);
+    assert_eq!(out, "  → Data/Patch.txt\n");
+    let called = read(h.0.join("called"));
+    assert!(called.starts_with("runinprefix ") && called.contains("SSEEdit64.exe\n") && called.ends_with("compatdata/489830\n"), "{called}");
+    let reg = read(p.join("system.reg"));
+    assert!(reg.contains(r"[Software\\Wow6432Node\\Bethesda Softworks\\Skyrim Special Edition]") && reg.contains(r#""Installed Path"="Z:\\"#), "{reg}");
+    assert_eq!(record_names(&h.records(489830)), ["SSEEdit", "Output of SSEEdit"]);
+
+    // The same name again, and a program of the user's own.
+    let mine = h.0.join("dyndolodx64.exe");
+    fs::write(&mine, "").unwrap();
+    assert_eq!(h.ok(&["tools", "skyrim", "add", mine.to_str().unwrap()]), "added: DynDOLOD\n");
+    assert!(h.ok(&["tools", "skyrim"]).contains("-sse"));
+    h.ok(&["tools", "skyrim", "run", "dyndolod"]);
+    assert!(read(h.0.join("called")).contains("dyndolodx64.exe -sse"));
+    h.ok(&["tools", "skyrim", "remove", "DynDOLOD"]);
+    assert!(mine.exists() && !h.ok(&["tools", "skyrim"]).contains("DynDOLOD"));
+    h.ok(&["remove", "skyrim", "Output of SSEEdit"]);
+    assert!(!game.join("Data/Patch.txt").exists());
+}

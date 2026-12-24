@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 const START: Duration = Duration::from_secs(5 * 60);
 const EVERY: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(5) };
 
-fn files(g: &Game) -> BTreeSet<String> {
+pub fn files(g: &Game) -> BTreeSet<String> {
     let mut out = Vec::new();
     crate::install::walk(g.dir(), &mut out);
     out.iter().filter_map(|f| Some(f.strip_prefix(g.dir()).ok()?.to_string_lossy().to_string())).collect()

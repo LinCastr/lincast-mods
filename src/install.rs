@@ -655,6 +655,9 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         }
     }
     if plan.files.is_empty() {
+        if let Some(tool) = files.iter().find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy())) {
+            bail!("{}", tr!("{tool} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{tool} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas"));
+        }
         bail!("{}", tr!("nothing in this archive looks like a mod for {}", "nada neste arquivo parece um mod para {}", def.name));
     }
     Ok(plan)

@@ -13,6 +13,8 @@ pub struct Launcher {
     /// Command that starts the game.
     pub run: Vec<String>,
     pub prefix: Option<PathBuf>,
+    /// Start of the command that runs another program in the prefix, when the launcher has one.
+    pub exe: Option<Vec<String>>,
 }
 
 /// Number that stands for the AppID in records and settings: the same every time for a game,
@@ -23,7 +25,7 @@ fn id(launcher: &str, key: &str) -> u32 {
 }
 
 fn game(launcher: &'static str, key: &str, name: String, dir: PathBuf, run: Vec<String>, prefix: Option<PathBuf>) -> SteamGame {
-    SteamGame { appid: id(launcher, key), name, dir, other: Some(Launcher { name: launcher, run, prefix }) }
+    SteamGame { appid: id(launcher, key), name, dir, other: Some(Launcher { name: launcher, run, prefix, exe: None }) }
 }
 
 fn heroic_roots() -> Vec<PathBuf> {
@@ -223,7 +225,11 @@ fn bottles(dir: &Path, cli: &[String], out: &mut Vec<SteamGame>) {
             let Some(dir) = unix_path(&path, &prefix).parent().map(Path::to_path_buf).filter(|d| d.is_dir()) else { continue };
             let args = ["run", "-b", &bottle, "-p", &name].map(String::from);
             let run = cli.iter().cloned().chain(args).collect();
-            out.push(game("Bottles", &format!("{bottle}/{name}"), name, dir, run, Some(prefix.clone())));
+            let mut g = game("Bottles", &format!("{bottle}/{name}"), name, dir, run, Some(prefix.clone()));
+            if let Some(l) = &mut g.other {
+                l.exe = Some(cli.iter().cloned().chain(["run", "-b", &bottle, "-e"].map(String::from)).collect());
+            }
+            out.push(g);
         }
     }
 }

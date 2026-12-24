@@ -322,7 +322,7 @@ mod tests {
         assert_eq!(community_in(&schema, &steam(632360)).as_deref(), Some("ror2"));
         assert_eq!(community_in(&schema, &steam(1)), None);
         // From another launcher: by name.
-        let epic = crate::launchers::Launcher { name: "Heroic", run: Vec::new(), prefix: None };
+        let epic = crate::launchers::Launcher { name: "Heroic", run: Vec::new(), prefix: None, exe: None };
         assert_eq!(community_in(&schema, &SteamGame { other: Some(epic), ..steam(1) }).as_deref(), Some("other"));
     }
 

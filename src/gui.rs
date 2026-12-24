@@ -22,6 +22,7 @@ mod profile_menu;
 mod replace_prompt;
 mod selection;
 mod settings_tab;
+mod tools_tab;
 mod update_check;
 mod versions_prompt;
 
@@ -164,6 +165,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     ui.set_conflicts(ModelRc::new(VecModel::from(contests)));
     plugins_tab::refresh(ui, g);
     settings_tab::refresh(ui, g);
+    tools_tab::refresh(ui, g);
     profile_menu::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
@@ -1874,6 +1876,16 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     files_prompt::connect(&ui, &state);
     order_tab::connect(&ui, &state);
     settings_tab::connect(&ui, &state);
+    tools_tab::connect(&ui, &state);
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_tools_changed(move |appid| {
+            let (Some(ui), st) = (weak.upgrade(), state.borrow()) else { return };
+            if st.game().is_some_and(|g| g.steam.appid == appid as u32) {
+                refresh_mods(&ui, &st);
+            }
+        });
+    }
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);

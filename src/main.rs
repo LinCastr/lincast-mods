@@ -42,6 +42,7 @@ mod sets;
 mod steam;
 mod theme;
 mod thunderstore;
+mod tools;
 mod update;
 mod vdf;
 mod versions;
@@ -89,6 +90,8 @@ Mods
   search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  tools <game> [add <file> [options] | run <name> | remove <name>]
+                                  programs that run in the game's Windows (xEdit, DynDOLOD...)
   collection <game> <address> [install]
                                   list what is missing of a Nexus collection, or install it (Premium)
   share <game> <file.r2z>         save the profile in use to a file for somebody else
@@ -362,6 +365,25 @@ fn run(args: &[String]) -> Result<()> {
         ("generated", [q]) => {
             for f in generated::list(&game(q)?) {
                 println!("{f}");
+            }
+        }
+        ("tools", [q]) => {
+            for t in tools::list(&game(q)?) {
+                println!("{}  {} {}", t.name, t.path.display(), tools::join(&t.args));
+            }
+        }
+        ("tools", [q, "add", file, args @ ..]) => {
+            let args = (!args.is_empty()).then(|| args.iter().map(|a| a.to_string()).collect());
+            println!("{}", tr!("added: {}", "adicionado: {}", tools::add(&game(q)?, Path::new(file), args)?.name));
+        }
+        ("tools", [q, "remove", name]) => {
+            let g = game(q)?;
+            tools::remove(&g, &tools::find(&g, name)?.path)?;
+        }
+        ("tools", [q, "run", name]) => {
+            let g = game(q)?;
+            for f in tools::run(&g, &tools::find(&g, name)?)? {
+                println!("  → {f}");
             }
         }
         ("restore", [q]) => {

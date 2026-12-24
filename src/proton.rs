@@ -10,7 +10,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const SECTION: &str = r"[Software\\Wine\\DllOverrides]";
+const OVERRIDES: &str = r"Software\\Wine\\DllOverrides";
 
 /// The game's Wine prefix (the folder with drive_c), once the game has been opened.
 pub fn prefix(g: &SteamGame) -> Option<PathBuf> {
@@ -29,26 +29,27 @@ pub fn prefix(g: &SteamGame) -> Option<PathBuf> {
 /// Value of a DLL in the prefix's overrides ("native,builtin").
 fn override_of<'a>(reg: &'a str, dll: &str) -> Option<&'a str> {
     let key = format!("\"{dll}\"=");
-    section(reg)?.lines().find_map(|l| {
+    section(reg, OVERRIDES)?.lines().find_map(|l| {
         let (k, v) = l.split_at_checked(key.len())?;
         k.eq_ignore_ascii_case(&key).then(|| v.trim().trim_matches('"'))
     })
 }
 
-/// Text of the overrides section, header included.
-fn section(reg: &str) -> Option<&str> {
-    let start = if reg.starts_with(SECTION) { 0 } else { reg.find(&format!("\n{SECTION}"))? + 1 };
+/// Text of a section, header included.
+fn section<'a>(reg: &'a str, name: &str) -> Option<&'a str> {
+    let head = format!("[{name}]");
+    let start = if reg.starts_with(&head) { 0 } else { reg.find(&format!("\n{head}"))? + 1 };
     let body = &reg[start..];
     Some(&body[..body.find("\n[").map_or(body.len(), |e| e + 1)])
 }
 
-/// The registry with the DLL set to `value`, or without it (`None`).
-fn with_override(reg: &str, dll: &str, value: Option<&str>) -> String {
-    let line = value.map(|v| format!("\"{dll}\"=\"{v}\"\n")).unwrap_or_default();
-    let Some(old) = section(reg) else {
-        return if line.is_empty() { reg.to_string() } else { format!("{}\n\n{SECTION} {}\n{line}", reg.trim_end(), crate::records::now()) };
+/// The registry with the value `name` of a section set to `value`, or without it (`None`).
+fn with_value(reg: &str, head: &str, name: &str, value: Option<&str>) -> String {
+    let line = value.map(|v| format!("\"{name}\"=\"{}\"\n", escaped(v))).unwrap_or_default();
+    let Some(old) = section(reg, head) else {
+        return if line.is_empty() { reg.to_string() } else { format!("{}\n\n[{head}] {}\n{line}", reg.trim_end(), crate::records::now()) };
     };
-    let key = format!("\"{dll}\"=").to_lowercase();
+    let key = format!("\"{name}\"=").to_lowercase();
     let mut new = String::new();
     let mut put = false;
     for l in old.split_inclusive('\n') {
@@ -70,6 +71,16 @@ fn with_override(reg: &str, dll: &str, value: Option<&str>) -> String {
     }
     let start = old.as_ptr() as usize - reg.as_ptr() as usize;
     format!("{}{new}{}", &reg[..start], &reg[start + old.len()..])
+}
+
+/// Text the way Wine writes it in its registry files.
+fn escaped(v: &str) -> String {
+    let mut units = [0; 2];
+    v.chars().flat_map(|c| match c {
+        '\\' | '"' => vec![format!("\\{c}")],
+        ' '..='~' => vec![c.to_string()],
+        c => c.encode_utf16(&mut units).iter().map(|u| format!("\\x{u:04x}")).collect(),
+    }).collect()
 }
 
 /// Will Wine use the loader's DLL because of the prefix's settings?
@@ -110,27 +121,36 @@ pub fn running(g: &SteamGame) -> bool {
 }
 
 fn edit(g: &SteamGame, dll: &str, value: Option<&str>) -> Result<()> {
+    change(g, "user.reg", |reg| with_value(reg, OVERRIDES, dll, value))
+}
+
+/// Sets a value in one of the registry's files (`section` with "\\\\" between the parts).
+pub fn set_value(g: &SteamGame, file: &str, section: &str, name: &str, value: &str) -> Result<()> {
+    change(g, file, |reg| with_value(reg, section, name, Some(value)))
+}
+
+fn change(g: &SteamGame, name: &str, with: impl FnOnce(&str) -> String) -> Result<()> {
     let Some(prefix) = prefix(g) else {
         bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.name));
     };
     if in_use(&prefix) {
         bail!("{}", tr!("close {} first", "feche {} antes", g.name));
     }
-    let file = prefix.join("user.reg");
+    let file = prefix.join(name);
     let reg = fs::read_to_string(&file).with_context(|| tr!("opening {}", "abrindo {}", file.display()))?;
     if !reg.starts_with("WINE REGISTRY") {
         bail!("{}", tr!("{} is not a Wine registry", "{} não é um registro do Wine", file.display()));
     }
-    let new = with_override(&reg, dll, value);
+    let new = with(&reg);
     if new == reg {
         return Ok(());
     }
     // The registry as it was before the app ever touched it.
-    let backup = prefix.join("user.reg.lincast-backup");
+    let backup = prefix.join(format!("{name}.lincast-backup"));
     if !backup.exists() {
         fs::copy(&file, &backup)?;
     }
-    let tmp = prefix.join("user.reg.lincast-tmp");
+    let tmp = prefix.join(format!("{name}.lincast-tmp"));
     fs::write(&tmp, new)?;
     fs::set_permissions(&tmp, fs::metadata(&file)?.permissions())?;
     fs::rename(&tmp, &file).with_context(|| tr!("saving {}", "salvando {}", file.display()))
@@ -171,7 +191,7 @@ pub fn vcrun_missing(g: &SteamGame) -> bool {
     g.other.is_none() && prefix(g).is_some_and(|p| is_wine_dll(&p.join("drive_c/windows/system32/vcruntime140.dll")))
 }
 
-fn have(cmd: &str) -> bool {
+pub fn have(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
 
@@ -222,20 +242,27 @@ mod tests {
     #[test]
     fn override_goes_in_the_right_section() {
         assert_eq!(override_of(REG, "winhttp"), None, "another program's override");
-        let new = with_override(REG, "winhttp", Some("native,builtin"));
+        let new = with_value(REG, OVERRIDES, "winhttp", Some("native,builtin"));
         assert_eq!(override_of(&new, "winhttp"), Some("native,builtin"));
         assert_eq!(override_of(&new, "atiadlxx"), Some("disabled"));
         assert!(new.contains("2\n#time=1dc\n\"winhttp\"=\"native,builtin\"\n\"atiadlxx\""), "{new}");
         assert!(new.ends_with("[Volatile] 3\n\"a\"=\"b\"\n"));
-        assert_eq!(with_override(&new, "winhttp", Some("native,builtin")), new, "twice changes nothing");
-        assert_eq!(with_override(&new, "winhttp", None), REG);
+        assert_eq!(with_value(&new, OVERRIDES, "winhttp", Some("native,builtin")), new, "twice changes nothing");
+        assert_eq!(with_value(&new, OVERRIDES, "winhttp", None), REG);
     }
 
     #[test]
     fn override_section_is_created_when_missing() {
-        let new = with_override("WINE REGISTRY Version 2\n\n[A] 1\n\"x\"=\"y\"\n", "version", Some("native,builtin"));
+        let new = with_value("WINE REGISTRY Version 2\n\n[A] 1\n\"x\"=\"y\"\n", OVERRIDES, "version", Some("native,builtin"));
         assert_eq!(override_of(&new, "VERSION"), Some("native,builtin"));
         assert!(new.contains("\"x\"=\"y\"\n\n[Software"), "{new}");
-        assert_eq!(with_override("WINE REGISTRY Version 2\n", "version", None), "WINE REGISTRY Version 2\n");
+        assert_eq!(with_value("WINE REGISTRY Version 2\n", OVERRIDES, "version", None), "WINE REGISTRY Version 2\n");
+    }
+
+    #[test]
+    fn values_are_written_the_way_wine_does() {
+        let new = with_value("WINE REGISTRY Version 2\n", r"Software\\X", "Installed Path", Some("Z:\\José\\"));
+        assert!(new.contains("[Software\\\\X] ") && new.ends_with("\"Installed Path\"=\"Z:\\\\Jos\\x00e9\\\\\"\n"), "{new}");
+        assert_eq!(with_value(&new, r"Software\\X", "Installed Path", Some("Z:\\José\\")), new);
     }
 }
