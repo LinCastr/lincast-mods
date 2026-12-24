@@ -9,6 +9,7 @@
   which mods didn't load and why.
 - "Find a broken mod" turns half of the mods off at a time until the one behind a problem is left, and then
   puts everything back.
+- Games from Faugus Launcher show up too, next to the ones from Heroic, Lutris and Bottles.
 - SMAPI installs with one click, like the other loaders, and "Restore to vanilla" takes it out.
 - More games: Morrowind (with its plugins), Mount & Blade II: Bannerlord, Blade and Sorcery, 7 Days to Die,
   No Man's Sky, Dragon Age: Origins (.dazip add-ins too), Sekiro, Dark Souls III, Stellar Blade, and Final

@@ -98,7 +98,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/records.rs` | `~/.local/share/lin-mods/<appid>.json`: which files each mod and the loader installed, and the copies kept in `.lin-mods-replaced/`. |
 | `src/nexus.rs` | Nexus API v1, `nxm://` links, API key in the keyring (file fallback, 0600). |
 | `src/thunderstore.rs` | Thunderstore API: package refs, dependency resolution, download, install (CLI `ts install`). |
-| `src/launchers.rs` | Heroic, Lutris and Bottles games as `SteamGame`s: an AppID of the app's own (0x4000_0000 up), how to start them, their prefix. |
+| `src/launchers.rs` | Heroic, Lutris, Bottles and Faugus games as `SteamGame`s: an AppID of the app's own (0x4000_0000 up), how to start them, their prefix. |
 | `src/proton.rs` | DLL overrides in the prefix's `user.reg`, Visual C++ through protontricks. |
 | `src/browse.rs` | Search: Nexus GraphQL (`api.nexusmods.com/v2/graphql`, no key) and Thunderstore lists; "already installed / similar" matching. |
 | `src/deps.rs` | Missing dependencies (SMAPI manifests → smapi.io, Nexus requirements). |

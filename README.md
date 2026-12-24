@@ -4,7 +4,7 @@
 
 # lin-mods
 
-**A native Linux mod manager for Steam, Heroic, Lutris and Bottles games.**<br>
+**A native Linux mod manager for Steam, Heroic, Lutris, Bottles and Faugus games.**<br>
 Installs mods in the right place, keeps a record of every file, and can undo all of it.
 
 ![Linux](https://img.shields.io/badge/platform-Linux-1d2026?style=flat-square&logo=linux&logoColor=white)
@@ -107,7 +107,7 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 ## Supported games
 
 Any game from Steam (native or Flatpak, every library folder), Heroic (Epic, GOG, Amazon,
-sideloaded), Lutris or Bottles that has, or can get, one of:
+sideloaded), Lutris, Bottles or Faugus Launcher that has, or can get, one of:
 
 | Loader | Games | Install from the app |
 | --- | --- | --- |
@@ -233,7 +233,7 @@ r2modman import <game> [profile]
 Games
 games                           list games with a mod loader
 games update                    download the list of games the app knows
-others                          list Heroic, Lutris and Bottles games
+others                          list Heroic, Lutris, Bottles and Faugus games
 unity                           list Unity games without a loader
 add <game>                      add an Unreal Engine game that the app doesn't know
 loader <game> melonloader|bepinex|smapi

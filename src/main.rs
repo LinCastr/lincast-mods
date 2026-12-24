@@ -113,7 +113,7 @@ Mods
 Games
   games                           list games with a mod loader
   games update                    download the list of games the app knows
-  others                          list Heroic, Lutris and Bottles games
+  others                          list Heroic, Lutris, Bottles and Faugus games
   unity                           list Unity games without a loader
   add <game>                      add an Unreal Engine game that the app doesn't know
   loader <game> melonloader|bepinex|smapi
@@ -541,7 +541,7 @@ fn run(args: &[String]) -> Result<()> {
         ("others", []) => {
             let list = launchers::installed_games();
             if list.is_empty() {
-                println!("{}", tr!("No Heroic, Lutris or Bottles games found.", "Nenhum jogo do Heroic, do Lutris ou do Bottles encontrado."));
+                println!("{}", tr!("No Heroic, Lutris, Bottles or Faugus games found.", "Nenhum jogo do Heroic, do Lutris, do Bottles ou do Faugus encontrado."));
             }
             for g in list {
                 let kind = match (games::detect_loader(&g.dir), loaders::unity_kind(&g.dir)) {

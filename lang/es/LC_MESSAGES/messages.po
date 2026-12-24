@@ -1194,8 +1194,8 @@ msgstr "{} mods importados en {} desde el perfil \"{}\"."
 msgid "BepInEx was installed too."
 msgstr "También se instaló BepInEx."
 
-msgid "No Heroic, Lutris or Bottles games found."
-msgstr "No se encontró ningún juego de Heroic, Lutris o Bottles."
+msgid "No Heroic, Lutris, Bottles or Faugus games found."
+msgstr "No se encontró ningún juego de Heroic, Lutris, Bottles o Faugus."
 
 msgid "game not found: {q}"
 msgstr "no se encontró el juego: {q}"
