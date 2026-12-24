@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Collections of the Nexus come whole: the author's options in the installers, which mod wins, patches,
+  their own files and the plugin order. "Collections…" in the profile menu updates or finishes one.
 - The game page fits in a narrow window: "Play" and the profile menu no longer leave the screen.
 - Downloads are checked before they are used (size, SHA-256 when the site gives it, and the zip itself),
   and one that stops halfway continues from where it was.

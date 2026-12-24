@@ -18,6 +18,7 @@ pub fn refresh(ui: &AppWindow, g: &Game) {
     ui.set_own_saves(state(What::Saves));
     let mut names = profiles::names(g);
     ui.set_profile(names[0].clone().into());
+    ui.set_has_collections(!crate::records::load(g.steam.appid).collections.is_empty());
     names.sort_by_key(|n| n.to_lowercase());
     ui.set_profile_names(ModelRc::new(VecModel::from(names.into_iter().map(SharedString::from).collect::<Vec<_>>())));
 }
@@ -63,6 +64,12 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let title = tr!("Turn on in {} the mods of…", "Ligar em {} os mods de…", names.remove(0));
         let items = names.iter().map(|n| PickItem { title: n.into(), ..Default::default() }).collect();
         versions_prompt::show(&ui, &mut st, &title, items, Pick::Merge(names));
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_show_collections(move || {
+        if let Some(ui) = weak.upgrade() {
+            super::import_list::list(&ui, &mut st.borrow_mut());
+        }
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_own_set(move |what, on| {

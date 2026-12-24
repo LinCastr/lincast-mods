@@ -5,6 +5,7 @@ mod bethesda;
 mod browse;
 mod collections;
 mod config;
+mod curated;
 mod defs;
 mod deploy;
 mod deps;
@@ -88,7 +89,8 @@ Mods
   search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
-  collection <game> <address>     list what is missing of a Nexus collection (the window installs)
+  collection <game> <address> [install]
+                                  list what is missing of a Nexus collection, or install it (Premium)
   share <game> <file.r2z>         save the profile in use to a file for somebody else
   profile <game> <code> [--new]   install the mods of a profile code or file (.r2z), here or in a
                                   new profile
@@ -504,7 +506,8 @@ fn run(args: &[String]) -> Result<()> {
                 bail!("{}", tr!("some mods weren't installed", "alguns mods não foram instalados"));
             }
         }
-        ("collection", [q, link]) => {
+        ("collection", [q, link, rest @ ..]) if rest.is_empty() || *rest == ["install"] => {
+            let slug = collections::parse(link).map(|l| l.slug).unwrap_or_default();
             let g = game(q)?;
             let link = collections::parse(link).context(tr!("not the address of a Nexus collection", "não é o endereço de uma coleção do Nexus"))?;
             if !g.matches_nexus(&link.domain) {
@@ -513,8 +516,28 @@ fn run(args: &[String]) -> Result<()> {
             let c = collections::fetch(&link)?;
             let missing = collections::missing(&g, &c);
             println!("{}", tr!("{} (revision {}): {} mods, {} missing", "{} (revisão {}): {} mods, faltam {}", c.name, c.revision, c.items.len(), missing.len()));
-            for i in &missing {
-                println!("  {}  {}", i.name, collections::page(i));
+            if rest.is_empty() {
+                for i in &missing {
+                    println!("  {}  {}", i.name, collections::page(i));
+                }
+                return Ok(());
+            }
+            let key = nexus::load_key().context(tr!("the Nexus API key is missing: see Settings", "falta a chave da API do Nexus: veja em Configurações"))?;
+            let m = curated::fetch(&g, &c, &slug, &key)?;
+            println!("{}", m.describe());
+            let mut missing = missing;
+            m.arrange(&mut missing);
+            let (fresh, gone) = (curated::replaced(&g, &slug, &c, &missing), curated::dropped(&g, &slug, &c));
+            for id in &gone {
+                mods::set_enabled(&g, id, false)?;
+                println!("{}", tr!("not in the collection any more, turned off: {id}", "não está mais na coleção, desligado: {id}"));
+            }
+            curated::begin(&g, curated::Installed::new(&link.domain, &slug, &c, &missing))?;
+            let r = curated::download_all(&g, &missing, Some((&m, &slug)), &fresh, &|t| println!("{t}"), &|| {});
+            r.problems.iter().for_each(|p| println!("{p}"));
+            let failed: Vec<String> = r.failed.into_iter().chain(r.stopped.into_iter().map(|(d, e)| format!("{}: {e:#}", d.mod_name))).collect();
+            if !failed.is_empty() {
+                bail!("{}", failed.join("\n"));
             }
         }
         ("ts" | "thunderstore", ["install", q, pkg]) => {

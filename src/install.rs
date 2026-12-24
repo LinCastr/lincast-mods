@@ -94,7 +94,16 @@ pub fn extract(archive: &Path, dest: &Path) -> Result<()> {
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if ext == "zip" {
+    if archive.is_dir() {
+        let mut files = Vec::new();
+        walk(archive, &mut files);
+        for f in files {
+            let to = dest.join(f.strip_prefix(archive)?);
+            fs::create_dir_all(to.parent().unwrap_or(dest))?;
+            fs::copy(&f, &to)?;
+        }
+        Ok(())
+    } else if ext == "zip" {
         extract_zip(archive, dest)
     } else {
         extract_external(archive, dest)

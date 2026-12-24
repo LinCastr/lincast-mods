@@ -297,9 +297,9 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         ui.set_checking(true);
         set_progress(ui, tr!("Checking for updates…", "Buscando atualizações…"));
     }
-    let Some(g) = state.game() else { return };
+    let Some(g) = state.game().cloned() else { return };
     let steam = g.steam.clone();
-    let list = mods::list(g);
+    let list = mods::list(&g);
     let locals: Vec<PathBuf> = list.iter().filter_map(|m| m.icon_src.clone()).collect();
     let packages: Vec<(String, Option<String>)> = list
         .iter()
@@ -377,6 +377,10 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         }
         if !remotes.is_empty() {
             crate::meta::save_info(&info);
+        }
+        for (c, n) in crate::curated::newer(&g) {
+            let msg = tr!("Revision {n} of {} is out: profile menu › Collections.", "Saiu a revisão {n} de {}: menu do perfil › Coleções.", c.name);
+            let _ = weak.upgrade_in_event_loop(move |ui| set_msg(&ui, msg, false));
         }
         let n = found.len();
         ping(&weak, serde_json::Value::Object(found).to_string());
@@ -727,10 +731,19 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
         let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Installing…", "Instalando…")));
         let fresh = downloads::take_fresh(&dl.source);
         let how = install::How { fresh, ..Default::default() };
-        match install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &how) {
+        // A mod of a collection goes in the way its author chose.
+        let made = crate::curated::waiting(&game, mod_id, dl.source.file_id).and_then(|c| crate::curated::load(&game, &c).ok());
+        let installed = match &made {
+            Some(m) => crate::curated::install(&game, m, &dl.path, &dl.mod_name, &dl.source, fresh),
+            None => install::install_archive(&game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &how),
+        };
+        match installed {
             Ok(rec) => {
                 downloads::installed(&dl.path);
                 changed();
+                if let Some(text) = crate::curated::arrived(&game, &dl.source) {
+                    return finish(&weak, text, false);
+                }
                 // Other games: the Nexus lists the mod's requirements. SMAPI mods are
                 // checked from their manifests when the mods folder changes.
                 if !of_collection {

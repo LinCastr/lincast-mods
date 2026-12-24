@@ -2,13 +2,16 @@
 //! the Nexus (which also arrives as a link from the site).
 
 use super::browse_tab::{self, Pending};
-use super::{AppWindow, INSTALL_LOCK, State, replace_prompt, set_msg, set_progress};
+use super::versions_prompt::{self, Pick};
+use super::{AppWindow, INSTALL_LOCK, PickItem, State, replace_prompt, set_msg, set_progress};
 use crate::collections::{self, Collection, Item, Link};
 use crate::games::Game;
 use crate::profile_code::Profile;
-use crate::{downloads, install, log, mods, nexus, profile_code, profiles};
+use crate::curated::{self, Installed, Manifest};
+use crate::records::NexusSource;
+use crate::{downloads, log, mods, nexus, profile_code, profiles};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -82,10 +85,10 @@ pub fn install_profile(ui: &AppWindow, game: Game, p: Profile) {
             Ok((profile_code::report_text(&p, &r), !r.failed.is_empty()))
         });
         if result.is_ok() && !p.extra.nexus.is_empty() {
-            let list = Collection { name: p.name.clone(), revision: 0, items: p.extra.nexus.clone(), elsewhere: Vec::new() };
+            let list = Collection { name: p.name.clone(), revision: 0, items: p.extra.nexus.clone(), elsewhere: Vec::new(), archive: String::new() };
             let (items, there) = (collections::missing(&game, &list), collections::installed(&game, &list));
             let premium = nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, premium)| premium));
-            return collect(weak, Plan { game, name: p.name, items, there, premium }, false);
+            return collect(weak, Plan { game, name: p.name, items, there, premium, of: None, fresh: BTreeSet::new(), gone: Vec::new() }, false);
         }
         let (msg, err) = result.unwrap_or_else(|e| (tr!("Import failed: {e:#}", "A importação falhou: {e:#}"), true));
         log::line(&msg);
@@ -108,6 +111,12 @@ pub struct Plan {
     /// Ids of the mods of the collection that are already installed.
     there: Vec<String>,
     premium: bool,
+    /// For a collection of the site: what goes in the record, and what its author chose.
+    of: Option<(Installed, Manifest)>,
+    /// Mods whose version from the revision before goes away.
+    fresh: BTreeSet<u64>,
+    /// Ids of mods that the collection doesn't have any more.
+    gone: Vec<String>,
 }
 
 enum Ready {
@@ -140,10 +149,27 @@ pub fn collection(ui: &AppWindow, state: &mut State, link: Link) {
             let c = collections::fetch(&link)?;
             let key = nexus::load_key().ok_or_else(|| anyhow::anyhow!("{}", tr!("the Nexus API key is missing: see Settings", "falta a chave da API do Nexus: veja em Configurações")))?;
             let premium = nexus::validate(&key)?.1;
-            let items = collections::missing(&game, &c);
-            let text = describe(&c, items.len(), premium);
-            let there = collections::installed(&game, &c);
-            Ok(Ready::Collection(Box::new(Plan { game, name: c.name, items, there, premium }), text))
+            let mut items = collections::missing(&game, &c);
+            let mut text = describe(&c, items.len(), premium);
+            let gone = curated::dropped(&game, &link.slug, &c);
+            if !gone.is_empty() {
+                text = tr!("{} mods that this revision doesn't have will be turned off.", "{} mods que esta revisão não tem serão desligados.", gone.len()) + "\n\n" + &text;
+            }
+            let mut of = None;
+            match curated::fetch(&game, &c, &link.slug, &key) {
+                Ok(m) => {
+                    m.arrange(&mut items);
+                    text = format!("{text}\n\n{}", m.describe()).trim_end().to_string();
+                    of = Some((Installed::new(&link.domain, &link.slug, &c, &items), m));
+                }
+                Err(e) => {
+                    log::line(&format!("collection {}: {e:#}", link.slug));
+                    text += "\n\n";
+                    text += &tr!("The author's choices (options, order, patches) couldn't be read, so only the mods would be installed: {e:#}", "Não deu para ler as escolhas do autor (opções, ordem, patches), então só os mods seriam instalados: {e:#}");
+                }
+            }
+            let (there, fresh) = (collections::installed(&game, &c), curated::replaced(&game, &link.slug, &c, &items));
+            Ok(Ready::Collection(Box::new(Plan { game, name: c.name, items, there, premium, of, fresh, gone }), text))
         };
         match read() {
             Ok(r) => {
@@ -239,7 +265,7 @@ fn collect(weak: slint::Weak<AppWindow>, plan: Plan, new: bool) {
         });
         return;
     }
-    if plan.premium && !plan.items.is_empty() {
+    if plan.items.is_empty() && plan.of.is_some() || plan.premium && !plan.items.is_empty() {
         return download_all(weak, plan);
     }
     let appid = plan.game.steam.appid as i32;
@@ -264,7 +290,36 @@ fn turn_on(plan: &Plan, new: bool) -> anyhow::Result<()> {
     for id in off {
         mods::set_enabled(&plan.game, &id, true)?;
     }
+    // In a new profile they are off already.
+    for id in plan.gone.iter().filter(|_| !new) {
+        mods::set_enabled(&plan.game, id, false)?;
+    }
+    if let Some((c, _)) = &plan.of {
+        plan.fresh.iter().for_each(|id| downloads::want_fresh(&nexus_source(plan, *id)));
+        curated::begin(&plan.game, c.clone())?;
+    }
     Ok(())
+}
+
+fn nexus_source(plan: &Plan, mod_id: u64) -> NexusSource {
+    let i = plan.items.iter().find(|i| i.mod_id == mod_id);
+    NexusSource { domain: i.map(|i| i.domain.clone()).unwrap_or_default(), mod_id, file_id: i.map_or(0, |i| i.file_id), version: None }
+}
+
+/// The collections of the game: choosing one looks for its last revision, or goes on with what
+/// is missing.
+pub fn list(ui: &AppWindow, state: &mut State) {
+    let Some(g) = state.game() else { return };
+    let all = crate::records::load(g.steam.appid).collections;
+    let items = all.iter().map(|c| {
+        let mut detail = tr!("revision {}", "revisão {}", c.revision);
+        if c.pending {
+            detail += &tr!(" · not finished", " · não terminada");
+        }
+        PickItem { title: c.name.clone().into(), detail: detail.into(), current: false }
+    });
+    let title = tr!("Update or finish which collection?", "Atualizar ou terminar qual coleção?");
+    versions_prompt::show(ui, state, &title, items.collect(), Pick::Collection(all.iter().map(|c| Link { domain: c.domain.clone(), slug: c.slug.clone(), revision: None }).collect()));
 }
 
 /// A download from the site arrived. When it is of the collection, opens the next page and
@@ -285,43 +340,33 @@ pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
 
 fn download_all(weak: slint::Weak<AppWindow>, plan: Plan) {
     let (total, game) = (plan.items.len(), &plan.game);
-    let (mut done, mut failed, mut stopped) = (0, Vec::new(), Vec::new());
-    for (n, i) in plan.items.iter().enumerate() {
-        let txt = tr!("Installing {} ({}/{total})…", "Instalando {} ({}/{total})…", i.name, n + 1);
+    let step = |txt: String| {
         let _ = weak.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
-        let link = nexus::NxmLink { domain: i.domain.clone(), mod_id: i.mod_id, file_id: i.file_id, key: None, expires: None };
-        let id = downloads::add(game.steam.appid, &game.steam.name, link);
-        let dl = match downloads::run(id, &|| super::downloads_page::changed(&weak, None)) {
-            Ok(d) => d,
-            Err(e) => {
-                log::line(&format!("collection, {}: {e:#}", i.name));
-                failed.push(i.name.clone());
-                continue;
-            }
-        };
-        match install::install_archive(game, &dl.path, Some(dl.mod_name.clone()), Some(dl.source.clone()), &install::How::default()) {
-            Ok(_) => {
-                downloads::installed(&dl.path);
-                done += 1;
-            }
-            Err(e) => match replace_prompt::stop(e) {
-                Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false }, s)),
-                Err(e) => {
-                    log::line(&format!("collection, {}: {e:#}", i.name));
-                    failed.push(i.name.clone());
-                }
-            },
+    };
+    let of = plan.of.as_ref().map(|(c, m)| (m, c.slug.as_str()));
+    let r = curated::download_all(game, &plan.items, of, &plan.fresh, &step, &|| super::downloads_page::changed(&weak, None));
+    let mut failed = r.failed;
+    let mut stopped = Vec::new();
+    for (dl, e) in r.stopped {
+        match replace_prompt::stop(e) {
+            Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false }, s)),
+            Err(e) => failed.push(format!("{}: {e:#}", dl.mod_name)),
         }
     }
-    let mut msg = tr!("{}: {done} of {total} mods installed", "{}: {done} de {total} mods instalados", plan.name);
+    let mut msg = if total == 0 { tr!("{}: every mod is on.", "{}: todos os mods estão ligados.", plan.name) } else { tr!("{}: {} of {total} mods installed", "{}: {} de {total} mods instalados", plan.name, r.done) };
     if !stopped.is_empty() {
         msg += &tr!(", {} waiting for your answer", ", {} esperando sua resposta", stopped.len());
     }
     if !failed.is_empty() {
-        msg += &tr!("; failed: {}", "; falharam: {}", failed.join(", "));
+        msg += "\n";
+        msg += &tr!("Not installed: {}", "Não instalados: {}", failed.join("\n"));
+    }
+    if !r.problems.is_empty() {
+        msg += "\n";
+        msg += &r.problems.join("\n");
     }
     log::line(&msg);
-    let (appid, err) = (game.steam.appid as i32, !failed.is_empty());
+    let (appid, err) = (game.steam.appid as i32, !failed.is_empty() || !r.problems.is_empty());
     let _ = weak.upgrade_in_event_loop(move |ui| {
         ui.set_busy(false);
         ui.invoke_nxm_finished(appid, msg.into(), err);

@@ -127,14 +127,18 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
         let _lock = INSTALL_LOCK.lock();
         for (path, name, nexus, how) in archives {
             let label = name.clone().unwrap_or_else(|| install::clean_stem(&path));
-            let mod_id = nexus.as_ref().map(|n| n.mod_id);
             let (msg, err) = match install::install_archive(&game, &path, name.clone(), nexus.clone(), &how) {
                 Ok(rec) => {
-                    if let Some(id) = mod_id {
+                    let mut all_there = None;
+                    if let Some(n) = &nexus {
                         crate::downloads::installed(&path);
-                        super::ask_nexus_deps(&weak, &game, &rec.name, id);
+                        if crate::curated::waiting(&game, n.mod_id, n.file_id).is_none() {
+                            super::ask_nexus_deps(&weak, &game, &rec.name, n.mod_id);
+                        }
+                        all_there = crate::curated::arrived(&game, n);
                     }
                     match rec.warning {
+                        None if all_there.is_some() => (all_there.unwrap_or_default(), false),
                         Some(w) => (tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                         None => (tr!("Installed: {}", "Instalado: {}", rec.name), false),
                     }

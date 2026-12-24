@@ -142,9 +142,12 @@ pub fn clear_key() {
 // ---- API --------------------------------------------------------------------
 
 fn get_json(path_and_query: &str, key: &str) -> Result<serde_json::Value> {
-    let url = format!("{}{path_and_query}", api());
+    get(&format!("{}{path_and_query}", api()), key)
+}
+
+fn get(url: &str, key: &str) -> Result<serde_json::Value> {
     match crate::fetch::agent()
-        .get(&url)
+        .get(url)
         .set("apikey", key)
         .set("Application-Name", "lincast-mods")
         .set("Application-Version", env!("CARGO_PKG_VERSION"))
@@ -163,7 +166,7 @@ fn get_json(path_and_query: &str, key: &str) -> Result<serde_json::Value> {
 
 /// ureq errors include the URL, and the download URLs carry the one-time key and signed
 /// tokens: drop every query string before the message reaches the screen or the log.
-fn redact(msg: &str) -> String {
+pub fn redact(msg: &str) -> String {
     let mut out = String::with_capacity(msg.len());
     let mut in_query = false;
     for c in msg.chars() {
@@ -260,6 +263,24 @@ pub fn file_info(link: &NxmLink, key: &str) -> Result<FileInfo> {
 /// The files of a mod's page, as the site lists them.
 pub fn files(domain: &str, mod_id: u64, key: &str) -> Result<serde_json::Value> {
     get_json(&format!("/games/{domain}/mods/{mod_id}/files.json"), key)
+}
+
+/// The address of the site's queries, which need no key.
+pub fn graphql() -> String {
+    let own = std::env::var("LINCAST_NEXUS_API").ok().filter(|_| cfg!(debug_assertions));
+    own.map_or("https://api.nexusmods.com/v2/graphql".into(), |s| format!("{s}/graphql"))
+}
+
+/// Where to download a collection's archive from, given the path the site's list has. It has a
+/// key: never log it.
+pub fn collection_address(path: &str, key: &str) -> Result<String> {
+    if !path.starts_with("/v2/collections/") || !path.chars().all(|c| c.is_ascii_alphanumeric() || "/_-".contains(c)) {
+        bail!("{}", tr!("the Nexus returned no download link", "o Nexus não devolveu link de download"));
+    }
+    let base = api();
+    let v = get(&format!("{}{path}", base.strip_suffix("/v1").unwrap_or(&base)), key)?;
+    let first = v["download_links"].as_array().or(v.as_array()).and_then(|a| a.first());
+    first.and_then(|l| l["URI"].as_str()).map(String::from).ok_or_else(|| anyhow!("{}", tr!("the Nexus returned no download link", "o Nexus não devolveu link de download")))
 }
 
 /// Address to download the link's file from. It has a key: never log it.

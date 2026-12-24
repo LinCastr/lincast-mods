@@ -28,6 +28,31 @@ pub fn arrange(g: &Game, recs: &mut Records, tx: &mut Deploy, i: usize) -> Resul
     profiles::restack(g, recs, tx, &stacks)
 }
 
+/// Puts these mods in this order, the one that wins last. The others keep their places.
+pub fn set(g: &Game, ids: &[String]) -> Result<()> {
+    let appid = g.steam.appid;
+    let _lock = records::lock(appid)?;
+    let mut recs = records::load(appid);
+    let at = |r: &records::Record| ids.iter().position(|i| *i == mods::id_of(r));
+    let places: Vec<usize> = (0..recs.mods.len()).filter(|i| at(&recs.mods[*i]).is_some()).collect();
+    let mut moved: Vec<records::Record> = places.iter().map(|i| recs.mods[*i].clone()).collect();
+    moved.sort_by_key(|r| at(r));
+    for (i, r) in places.into_iter().zip(moved) {
+        recs.mods[i] = r;
+    }
+    let mut tx = Deploy::new(g.dir());
+    for i in 0..recs.mods.len() {
+        if recs.mods[i].off.is_none() {
+            arrange(g, &mut recs, &mut tx, i)?;
+        }
+    }
+    records::save(appid, &recs)?;
+    tx.commit();
+    mods::remove_empty(&g.dir().join(KEPT));
+    crate::bethesda::tidy(g);
+    Ok(())
+}
+
 /// Moves a mod to the place `to` (from 0) of the list.
 pub fn move_to(g: &Game, id: &str, to: usize) -> Result<()> {
     if !applies(g) {

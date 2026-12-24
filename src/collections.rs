@@ -32,6 +32,8 @@ pub struct Collection {
     pub items: Vec<Item>,
     /// Names of what isn't on the Nexus.
     pub elsewhere: Vec<String>,
+    /// Where the site says its archive is.
+    pub archive: String,
 }
 
 /// `nxm://<game>/collections/<slug>/revisions/<n>`, or the address of the collection's page.
@@ -62,19 +64,27 @@ pub fn parse(url: &str) -> Option<Link> {
     Some(Link { domain: domain.to_lowercase(), slug: slug.to_string(), revision })
 }
 
+/// Number of the last published revision.
+pub fn latest(domain: &str, slug: &str) -> Result<u64> {
+    let v = ask(serde_json::json!({
+        "query": "query($slug: String, $domain: String) { collectionRevision(slug: $slug, domainName: $domain, viewAdultContent: true) { revisionNumber } }",
+        "variables": {"slug": slug, "domain": domain},
+    }))?;
+    v["data"]["collectionRevision"]["revisionNumber"].as_u64().with_context(|| tr!("collection not found on the Nexus", "coleção não encontrada no Nexus"))
+}
+
+fn ask(body: Value) -> Result<Value> {
+    let r = crate::loaders::agent().post(&crate::nexus::graphql()).timeout(std::time::Duration::from_secs(60)).send_json(body);
+    let r = r.map_err(|e| anyhow::anyhow!(e.to_string())).context(tr!("couldn't reach the Nexus", "falha ao falar com o Nexus"))?;
+    Ok(r.into_json()?)
+}
+
 pub fn fetch(l: &Link) -> Result<Collection> {
     let body = serde_json::json!({
-        "query": "query($slug: String, $rev: Int, $domain: String) { collectionRevision(slug: $slug, revision: $rev, domainName: $domain, viewAdultContent: true) { revisionNumber collection { name } modFiles { fileId optional file { modId mod { name game { domainName } } } } externalResources { name } } }",
+        "query": "query($slug: String, $rev: Int, $domain: String) { collectionRevision(slug: $slug, revision: $rev, domainName: $domain, viewAdultContent: true) { revisionNumber downloadLink collection { name } modFiles { fileId optional file { modId mod { name game { domainName } } } } externalResources { name } } }",
         "variables": {"slug": l.slug, "rev": l.revision, "domain": l.domain},
     });
-    let v: Value = crate::loaders::agent()
-        .post("https://api.nexusmods.com/v2/graphql")
-        .timeout(std::time::Duration::from_secs(60))
-        .send_json(body)
-        .map_err(|e| anyhow::anyhow!(e.to_string()))
-        .context(tr!("couldn't reach the Nexus", "falha ao falar com o Nexus"))?
-        .into_json()?;
-    read(&v, &l.domain)
+    read(&ask(body)?, &l.domain)
 }
 
 fn read(v: &Value, domain: &str) -> Result<Collection> {
@@ -100,13 +110,21 @@ fn read(v: &Value, domain: &str) -> Result<Collection> {
         revision: r["revisionNumber"].as_u64().unwrap_or(0),
         items: items.collect(),
         elsewhere: r["externalResources"].as_array().into_iter().flatten().map(|e| text(&e["name"])).filter(|n| !n.is_empty()).collect(),
+        archive: text(&r["downloadLink"]),
     })
 }
 
 /// The mods of the collection that the game doesn't have, without the optional ones.
 pub fn missing(game: &Game, c: &Collection) -> Vec<Item> {
-    let files: HashSet<(String, u64)> = crate::records::load(game.steam.appid).mods.into_iter().filter_map(|m| m.nexus.map(|n| (n.domain, n.file_id))).collect();
-    let mods: HashSet<(String, u64)> = crate::mods::list(game).into_iter().filter_map(|m| m.nexus_key).collect();
+    let recs = crate::records::load(game.steam.appid);
+    let mut mods: HashSet<(String, u64)> = crate::mods::list(game).into_iter().filter_map(|m| m.nexus_key).collect();
+    let mut files: HashSet<(String, u64)> = recs.mods.into_iter().filter_map(|m| m.nexus.map(|n| (n.domain, n.file_id))).collect();
+    // Of what a collection brought, the exact file is known.
+    let brought: Vec<_> = recs.collections.iter().flat_map(|c| c.files.iter().filter(|f| c.got.contains(&f.2))).filter(|(d, m, _)| mods.contains(&(d.clone(), *m))).collect();
+    files.extend(brought.iter().map(|(d, _, f)| (d.clone(), *f)));
+    brought.iter().for_each(|(d, m, _)| {
+        mods.remove(&(d.clone(), *m));
+    });
     not_in(c, &files, &mods)
 }
 

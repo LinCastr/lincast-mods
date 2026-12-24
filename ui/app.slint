@@ -520,6 +520,8 @@ component ProfilePicker inherits Rectangle {
     callback own(string, bool);
     callback share();
     callback merge();
+    in property <bool> has-collections;
+    callback collections();
     height: 30px;
     width: row.preferred-width;
     border-radius: Theme.radius;
@@ -614,6 +616,10 @@ component ProfilePicker inherits Rectangle {
                     text: @tr("Saves of its own");
                     checked: root.own-saves == 1;
                     clicked => { root.own("saves", root.own-saves == 0); }
+                }
+                if root.has-collections: MenuItem {
+                    text: @tr("Collections…");
+                    clicked => { root.collections(); }
                 }
                 if root.names.length > 1: MenuItem {
                     text: @tr("Add the mods of another…");
@@ -2370,6 +2376,8 @@ export component AppWindow inherits Window {
     callback own-set(string, bool);
     callback share-profile();
     callback merge-profile();
+    in property <bool> has-collections;
+    callback show-collections();
     in property <string> app-version;
     in-out property <string> new-version;
     in property <bool> can-update;
@@ -2622,6 +2630,8 @@ export component AppWindow inherits Window {
                                 own-settings: root.own-settings;
                                 own-saves: root.own-saves;
                                 merge => { root.merge-profile(); }
+                                has-collections: root.has-collections;
+                                collections => { root.show-collections(); }
                                     share => { root.share-profile(); }
                                     own(what, on) => { root.own-set(what, on); }
                                 delete => { root.delete-profile(); }

@@ -870,7 +870,8 @@ fn serve(files: Vec<(String, Vec<u8>)>) -> String {
             let mut lines = BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|l| !l.is_empty());
             let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_string();
             lines.for_each(drop);
-            let body = files.iter().find(|(p, _)| *p == path).map(|(_, b)| String::from_utf8_lossy(b).replace("BASE", &base).into_bytes()).unwrap_or_default();
+            let text = |b: &Vec<u8>| std::str::from_utf8(b).map_or_else(|_| b.clone(), |t| t.replace("BASE", &base).into_bytes());
+            let body = files.iter().find(|(p, _)| *p == path).map(|(_, b)| text(b)).unwrap_or_default();
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
             let _ = s.write_all(&body);
         }
@@ -1585,4 +1586,94 @@ fn the_list_of_games_updates() {
     assert_eq!(get("<html>"), (false, false));
     assert_eq!(get("[[game]]\nname = \"New Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\n"), (true, true));
     assert_eq!(get(""), (false, true));
+}
+
+/// Runs the app against a fake Nexus with these files on its CDN: (mod, file, name, bytes).
+fn with_nexus(h: &Home, revision: u64, files: &[(u64, u64, &str, Vec<u8>)], list: Vec<u8>, args: &[&str]) -> String {
+    let d = "skyrimspecialedition";
+    let mods: Vec<String> = files.iter().map(|(m, f, n, _)| format!(r#"{{"fileId":{f},"optional":false,"file":{{"modId":{m},"mod":{{"name":"{n}","game":{{"domainName":"{d}"}}}}}}}}"#)).collect();
+    let rev = format!(r#"{{"data":{{"collectionRevision":{{"revisionNumber":{revision},"downloadLink":"/v2/collections/1/revisions/{revision}/download_link","collection":{{"name":"Friends"}},"modFiles":[{}],"externalResources":[]}}}}}}"#, mods.join(","));
+    let mut at = vec![
+        ("/graphql".to_string(), rev.into_bytes()),
+        (format!("/v2/collections/1/revisions/{revision}/download_link"), br#"{"download_links":[{"URI":"BASE/list.zip?key=secret"}]}"#.to_vec()),
+        ("/list.zip?key=secret".into(), list),
+    ];
+    for (m, f, n, b) in files {
+        at.push((format!("/games/{d}/mods/{m}.json"), format!(r#"{{"name":"{n}"}}"#).into_bytes()));
+        at.push((format!("/games/{d}/mods/{m}/files/{f}.json"), format!(r#"{{"file_name":"{n}-{f}.zip","version":"1"}}"#).into_bytes()));
+        at.push((format!("/games/{d}/mods/{m}/files/{f}/download_link.json"), format!(r#"[{{"URI":"BASE/cdn/{f}"}}]"#).into_bytes()));
+        at.push((format!("/cdn/{f}"), b.clone()));
+    }
+    let key = h.0.join(".config/lincast-mods/nexus-key");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(key, "key").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods"))
+        .args(args)
+        .env_clear()
+        .env("HOME", &h.0)
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("LANG", "C")
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .env("LINCAST_NEXUS_API", serve(at))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{text}");
+    text
+}
+
+#[test]
+fn a_collection_goes_in_as_its_author_made_it() {
+    let h = Home::new("collection");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let xml = r#"<config><moduleName>Sky</moduleName><installSteps><installStep name="S"><optionalFileGroups><group name="Size" type="SelectExactlyOne"><plugins order="Explicit">
+        <plugin name="Small"><files><folder source="small" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        <plugin name="Big"><files><folder source="big" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+      </plugins></group></optionalFileGroups></installStep></installSteps></config>"#;
+    let bytes = |name: &str, e: &[(&str, &str)]| fs::read(h.zip(name, e)).unwrap();
+    let sky = bytes("a.zip", &[("fomod/ModuleConfig.xml", xml), ("small/sky.dds", "small"), ("big/sky.dds", "big"), ("big/old.dds", "o")]);
+    let over = bytes("b.zip", &[("textures/sky.dds", "over"), ("textures/over.dds", "x")]);
+
+    // "big" becomes "BIG!".
+    let mut crc = flate2::Crc::new();
+    crc.update(b"big");
+    let int = |n: i64| n.to_le_bytes();
+    let mut z = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+    z.write_all(&[int(3), int(1), int(0)].concat()).unwrap();
+    z.write_all(&[224, 224, 224, b'!']).unwrap();
+    let patch = [b"ENDSLEY/BSDIFF43".as_slice(), &int(4), &z.finish().unwrap()].concat();
+    let manifest = format!(r#"{{"info":{{"domainName":"skyrimspecialedition"}},"mods":[
+        {{"name":"Sky","source":{{"type":"nexus","modId":1,"fileId":10,"tag":"s"}},"patches":{{"Textures\\sky.dds":"{:08X}"}},
+          "choices":{{"type":"fomod","options":[{{"name":"S","groups":[{{"name":"Size","choices":[{{"name":"Big","idx":1}}]}}]}}]}}}},
+        {{"name":"Over","source":{{"type":"nexus","modId":2,"fileId":20,"tag":"o"}}}},
+        {{"name":"Mine","source":{{"type":"bundle","fileExpression":"Mine files"}}}}],
+        "modRules":[{{"type":"after","source":{{"tag":"s"}},"reference":{{"tag":"o"}}}}]}}"#, crc.sum());
+    let list = |m: &str| {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, b) in [("collection.json", m.as_bytes()), ("patches/Sky/Textures/sky.dds.diff", &patch), ("bundled/Mine files/textures/mine.dds", b"mine")] {
+            z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    };
+    let args = ["collection", "skyrim", "https://next.nexusmods.com/skyrimspecialedition/collections/abc", "install"];
+    let text = with_nexus(&h, 1, &[(1, 10, "Sky", sky.clone()), (2, 20, "Over", over.clone())], list(&manifest), &args);
+    assert!(!text.contains("secret"), "{text}");
+    let data = |f: &str| read(game.join("Data").join(f));
+    // The options, the patch, the order of the rules and the author's own files.
+    assert_eq!((data("textures/sky.dds"), data("textures/over.dds"), data("textures/mine.dds")), ("BIG!".into(), "x".into(), "mine".into()), "{text}");
+    let c = h.records(489830)["collections"][0].clone();
+    assert_eq!((c["revision"].as_u64(), c["pending"].as_bool()), (Some(1), Some(false)));
+
+    // The next revision has another file of Sky and no Over.
+    let sky2 = bytes("c.zip", &[("fomod/ModuleConfig.xml", xml), ("small/sky.dds", "small"), ("big/sky.dds", "big")]);
+    let m2 = manifest.replace(":10,", ":11,").replace("\"modId\":2,\"fileId\":20", "\"modId\":3,\"fileId\":30");
+    let new = bytes("d.zip", &[("textures/new.dds", "new")]);
+    let text = with_nexus(&h, 2, &[(1, 11, "Sky", sky2), (3, 30, "New", new)], list(&m2), &args);
+    assert_eq!((data("textures/sky.dds"), data("textures/new.dds")), ("BIG!".into(), "new".into()), "{text}");
+    assert!(!game.join("Data/textures/over.dds").exists() && !game.join("Data/textures/old.dds").exists(), "{text}");
+    assert_eq!(h.records(489830)["collections"].as_array().unwrap().len(), 1);
+    // Everything goes away again.
+    h.ok(&["restore", "skyrim"]);
+    assert!(!game.join("Data/textures").exists());
 }

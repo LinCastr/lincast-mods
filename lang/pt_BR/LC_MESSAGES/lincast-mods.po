@@ -464,3 +464,6 @@ msgstr "Jogos de Unity precisam de um loader: a página de cada mod diz se ele u
 
 msgid "Update the list of games automatically"
 msgstr "Atualizar a lista de jogos automaticamente"
+
+msgid "Collections…"
+msgstr "Coleções…"

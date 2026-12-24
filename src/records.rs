@@ -74,6 +74,9 @@ pub struct Records {
     /// Modules the app put in the game's list of mods (Baldur's Gate 3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listed: Vec<String>,
+    /// Nexus collections installed in the game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<crate::curated::Installed>,
     /// Profile in use; empty until it is named.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub profile: String,
