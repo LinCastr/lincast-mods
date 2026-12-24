@@ -12,7 +12,7 @@ pub struct Config {
     /// AppID of the last game opened.
     #[serde(default)]
     pub last_game: Option<u32>,
-    /// Interface language: "auto" (empty), "en" or "pt".
+    /// Interface language: "auto" (empty), or a code of `i18n::LANGS`.
     #[serde(default)]
     pub lang: String,
     /// How big the interface is, in percent (0: the app chooses).

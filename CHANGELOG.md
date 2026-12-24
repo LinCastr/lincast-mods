@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Spanish. Adding a language is now a matter of two files: see `docs/translating.md`.
 - On a Steam Deck: full screen in the game mode, bigger text, and holding a finger on a mod opens its
   menu. "Size" in Settings makes everything bigger on any screen.
 - Everything works without a mouse: Tab and the arrows walk, Enter or Space presses, Shift+F10 opens a

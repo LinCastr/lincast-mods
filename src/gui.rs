@@ -1070,6 +1070,14 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     });
 }
 
+/// The languages in Settings, and the chosen one.
+fn show_languages(ui: &AppWindow, chosen: &str) {
+    let langs = &crate::i18n::LANGS;
+    let names: Vec<slint::SharedString> = std::iter::once(tr!("Automatic", "Automático").into()).chain(langs.iter().map(|l| l.2.into())).collect();
+    ui.set_languages(ModelRc::new(VecModel::from(names)));
+    ui.set_lang_mode(langs.iter().position(|l| l.0 == chosen).map_or(0, |i| i as i32 + 1));
+}
+
 /// The choices of size in Settings, in percent.
 const SIZES: [u32; 6] = [0, 100, 125, 150, 175, 200];
 
@@ -1277,11 +1285,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     {
         let lang = config::load().lang;
         crate::i18n::apply(&lang);
-        ui.set_lang_mode(match lang.as_str() {
-            "en" => 1,
-            "pt" => 2,
-            _ => 0,
-        });
+        show_languages(&ui, &lang);
     }
     let size = config::load().size;
     ui.set_size_mode(SIZES.iter().position(|s| *s == size).unwrap_or(0) as i32);
@@ -2029,12 +2033,13 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_lang_changed(move |i| {
             let mut cfg = config::load();
-            cfg.lang = ["", "en", "pt"][i.clamp(0, 2) as usize].into();
+            cfg.lang = usize::try_from(i - 1).ok().and_then(|i| crate::i18n::LANGS.get(i)).map_or("", |l| l.0).into();
             config::save(&cfg);
             crate::i18n::apply(&cfg.lang);
             // Texts built in Rust (status line, counts, game list) follow on the next
             // refresh; do it now.
             let Some(ui) = weak.upgrade() else { return };
+            show_languages(&ui, &cfg.lang);
             let mut st = state.borrow_mut();
             ui.set_games(ModelRc::new(VecModel::from(game_items(&st.games))));
             if let Some(i) = st.current {

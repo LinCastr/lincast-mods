@@ -3163,6 +3163,7 @@ dependencies = [
  "libc",
  "libloadorder",
  "libloot",
+ "lincast-tr",
  "lz4_flex",
  "notify-rust",
  "png 0.17.16",
@@ -3182,6 +3183,10 @@ dependencies = [
  "ureq",
  "zip",
 ]
+
+[[package]]
+name = "lincast-tr"
+version = "0.1.0"
 
 [[package]]
 name = "linebender_resource_handle"

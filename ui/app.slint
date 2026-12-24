@@ -1216,6 +1216,7 @@ component SettingsPage inherits VerticalLayout {
     in property <string> wallust-path;
     in-out property <int> theme-mode;
     in-out property <int> lang-mode;
+    in property <[string]> languages;
     in-out property <int> size-mode;
     callback size-changed(int);
     callback save-key(string);
@@ -1359,7 +1360,7 @@ component SettingsPage inherits VerticalLayout {
         alignment: start;
         Segmented {
             label: @tr("LANGUAGE");
-            options: [@tr("Automatic"), "English", "Português"];
+            options: root.languages;
             current <=> root.lang-mode;
             changed(i) => { root.lang-changed(i); }
         }
@@ -2735,6 +2736,7 @@ export component AppWindow inherits Window {
     in property <bool> wallust-available;
     in property <string> wallust-path;
     in-out property <int> theme-mode;
+    in property <[string]> languages;
     in-out property <int> lang-mode;
     in-out property <int> size-mode;
     callback size-changed(int);
@@ -2986,6 +2988,7 @@ export component AppWindow inherits Window {
                     wallust-path: root.wallust-path;
                     theme-mode <=> root.theme-mode;
                     lang-mode <=> root.lang-mode;
+                    languages: root.languages;
                     size-mode <=> root.size-mode;
                     size-changed(i) => { root.size-changed(i); }
                     lang-changed(i) => { root.lang-changed(i); }

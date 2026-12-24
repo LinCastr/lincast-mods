@@ -96,7 +96,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 **Looks**
 - Dark and minimal, with the game art from your Steam library.
 - Optional colors from your wallpaper (wallust or pywal palette), updated live.
-- English and Brazilian Portuguese, following the system language.
+- English, Brazilian Portuguese and Spanish, following the system language
+  ([add yours](docs/translating.md)).
 
 <div align="center">
 <img src="docs/screenshots/wallust.png" alt="lincast-mods with wallpaper colors" width="720">

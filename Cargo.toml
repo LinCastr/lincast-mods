@@ -14,6 +14,7 @@ roxmltree = "0.21"
 flate2 = "1"
 bzip2 = "0.6"
 libc = "0.2"
+lincast-tr = { path = "tr" }
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "frame"] }
 twox-hash = { version = "2", default-features = false, features = ["std", "xxhash64"] }
 ruzstd = "0.8"
