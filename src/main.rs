@@ -36,6 +36,7 @@ mod nexus_login;
 mod order;
 mod patches;
 mod plugins;
+mod problems;
 mod profile_code;
 mod profiles;
 mod proton;
@@ -116,6 +117,7 @@ Games
   add <game>                      add an Unreal Engine game that the app doesn't know
   loader <game> melonloader|bepinex|smapi
                                   install a mod loader
+  problems <game>                 mods that did not load in the last run, and why
   diagnose [game]                 text about the system and a game, for bug reports
   fix <game>                      make Proton load the game's mod loader
   vcrun <game>                    install the Visual C++ runtime in the game's prefix
@@ -431,6 +433,18 @@ fn run(args: &[String]) -> Result<()> {
                 && let Err(e) = proton::fix(&g)
             {
                 println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lin-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lin-mods fix`."));
+            }
+        }
+        ("problems", [q]) => {
+            let g = game(q)?;
+            let Some((_, found)) = problems::last_run(&g) else {
+                bail!("{}", tr!("{} wrote no log yet: play once with the mods", "o {} ainda não escreveu um log: jogue uma vez com os mods", g.loader.label()));
+            };
+            for p in &found {
+                println!("{}: {}", p.name, p.text());
+            }
+            if found.is_empty() {
+                println!("{}", tr!("No mod had problems in the last run.", "Nenhum mod teve problemas na última vez que o jogo abriu."));
             }
         }
         ("updates", [q]) => updates(&game(q)?)?,

@@ -231,6 +231,7 @@ unity                           list Unity games without a loader
 add <game>                      add an Unreal Engine game that the app doesn't know
 loader <game> melonloader|bepinex|smapi
                                 install a mod loader
+problems <game>                 mods that did not load in the last run, and why
 diagnose [game]                 text about the system and a game, for bug reports
 fix <game>                      make Proton load the game's mod loader
 vcrun <game>                    install the Visual C++ runtime in the game's prefix

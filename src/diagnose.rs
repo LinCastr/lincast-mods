@@ -68,6 +68,12 @@ pub fn report(game: Option<&Game>) -> String {
             let _ = writeln!(t, "  [{}] {} {}{from}", if m.enabled { "x" } else { " " }, m.name, m.version.as_deref().unwrap_or("-"));
         }
     }
+    if let Some((_, found)) = game.and_then(crate::problems::last_run) {
+        let _ = writeln!(t, "\nProblems in the last run: {}", found.len());
+        for p in &found {
+            let _ = writeln!(t, "  {}: {}", p.name, p.text());
+        }
+    }
     let _ = writeln!(t, "\nLog:");
     let text = fs::read_to_string(log::path()).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();

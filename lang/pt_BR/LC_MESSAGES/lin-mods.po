@@ -521,3 +521,18 @@ msgstr "Ordenar por"
 
 msgid "Get it"
 msgstr "Baixar"
+
+msgid "Mods with problems"
+msgstr "Mods com problemas"
+
+msgid "Open page"
+msgstr "Abrir página"
+
+msgid "Turn off"
+msgstr "Desligar"
+
+msgid "off"
+msgstr "desligado"
+
+msgid "Open log"
+msgstr "Abrir log"

@@ -19,6 +19,7 @@ mod keys;
 mod labels_menu;
 mod order_tab;
 mod plugins_tab;
+mod problems_prompt;
 mod profile_menu;
 mod replace_prompt;
 mod selection;
@@ -279,6 +280,10 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
     browse_tab::on_select(ui, state);
     state.deps.clear();
     check_deps(ui, state);
+    ui.set_problems_link(SharedString::new());
+    if let Some(g) = state.game() {
+        problems_prompt::check(&ui.as_weak(), g.clone(), None);
+    }
     let mut cfg = config::load();
     if cfg.last_game != Some(appid) {
         cfg.last_game = Some(appid);
@@ -1047,6 +1052,9 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     if let Ok(f) = std::env::var("LINMODS_DROP") {
         install_files(ui, &state.borrow(), vec![f.into()]);
     }
+    if std::env::var("LINMODS_PROBLEMS").as_deref() == Ok("1") {
+        ui.set_problems_open(true);
+    }
     if std::env::var("LINMODS_RESTORE").as_deref() == Ok("1") {
         ui.invoke_restore_game();
     }
@@ -1528,14 +1536,16 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         });
     }
     {
-        let state = state.clone();
+        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_play(move || {
             let Some(g) = state.borrow().game().cloned() else { return };
+            let weak = weak.clone();
             std::thread::spawn(move || {
                 if let Err(e) = crate::bethesda::prepare(&g) {
                     log::line(&format!("settings of {}: {e:#}", g.steam.name));
                 }
                 let watch = crate::generated::Watch::new(&g);
+                let started = std::time::SystemTime::now();
                 let cmd = g.steam.run_command();
                 match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
                     Err(e) => log::line(&format!("{}: {e}", cmd.join(" "))),
@@ -1544,6 +1554,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                         if let Err(e) = watch.record() {
                             log::line(&format!("files created in {}: {e:#}", g.steam.name));
                         }
+                        problems_prompt::check(&weak, g, Some(started));
                     }
                 }
             });
@@ -1917,6 +1928,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     selection::connect(&ui, &state);
     labels_menu::connect(&ui, &state);
     files_prompt::connect(&ui, &state);
+    problems_prompt::connect(&ui, &state);
     order_tab::connect(&ui, &state);
     settings_tab::connect(&ui, &state);
     tools_tab::connect(&ui, &state);

@@ -1631,3 +1631,48 @@ msgstr "el instalador de SMAPI no es como se esperaba: usa el de smapi.io"
 
 msgid "{label} installed. Mods load the next time the game starts."
 msgstr "{label} instalado. Los mods se cargan la próxima vez que se abra el juego."
+
+msgid "Didn't load. It needs: {names}"
+msgstr "No se cargó. Necesita: {names}"
+
+msgid "Didn't load, because a mod it needs didn't load either"
+msgstr "No se cargó, porque un mod que necesita tampoco se cargó"
+
+msgid "Didn't load. It doesn't work together with: {with}"
+msgstr "No se cargó. No funciona junto con: {with}"
+
+msgid "Didn't load: {why}"
+msgstr "No se cargó: {why}"
+
+msgid "1 error: {first}"
+msgstr "1 error: {first}"
+
+msgid "{n} errors. The first: {first}"
+msgstr "{n} errores. El primero: {first}"
+
+msgid "{} wrote no log yet: play once with the mods"
+msgstr "{} aún no escribió un registro: juega una vez con los mods"
+
+msgid "No mod had problems in the last run."
+msgstr "Ningún mod tuvo problemas la última vez que se abrió el juego."
+
+msgid "its folder is empty"
+msgstr "su carpeta está vacía"
+
+msgid "it has no manifest.json, so it isn't a SMAPI mod or was unpacked in the wrong place"
+msgstr "no tiene manifest.json: no es un mod de SMAPI o se extrajo en el lugar equivocado"
+
+msgid "1 mod had errors"
+msgstr "1 mod tuvo errores"
+
+msgid "{n} mods had errors"
+msgstr "{n} mods tuvieron errores"
+
+msgid "1 mod didn't load"
+msgstr "1 mod no se cargó"
+
+msgid "{n} mods didn't load"
+msgstr "{n} mods no se cargaron"
+
+msgid "Last run: {}. What you change now shows here after the game runs again."
+msgstr "Última vez que se abrió el juego: {}. Lo que cambies ahora aparece aquí cuando el juego se abra de nuevo."
