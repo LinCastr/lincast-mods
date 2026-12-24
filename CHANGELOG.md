@@ -16,6 +16,7 @@
   without an account.
 - Wabbajack's gallery: "Import a list" shows the lists that exist for the game, with their size, and
   downloads the one you choose.
+- The Tools tab downloads xEdit and Pandora.
 - Games from Faugus Launcher show up too, next to the ones from Heroic, Lutris and Bottles.
 - SMAPI installs with one click, like the other loaders, and "Restore to vanilla" takes it out.
 - More games: Morrowind (with its plugins), Mount & Blade II: Bannerlord, Blade and Sorcery, 7 Days to Die,

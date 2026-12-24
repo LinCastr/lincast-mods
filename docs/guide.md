@@ -96,7 +96,8 @@ have settings and saves of its own.
 
 - a profile code from r2modman or the Thunderstore app;
 - the address of a Nexus collection;
-- for Skyrim and Fallout, a `.wabbajack` file, dropped on the window. The app says what it can't
+- for Skyrim and Fallout, one of Wabbajack's lists: **Browse the lists of Wabbajack** shows them all, or
+  drop a `.wabbajack` file on the window. The app says what it can't
   make before it starts.
 
 **Share…**, in the profile menu, makes a code or a file of yours.
@@ -104,7 +105,10 @@ have settings and saves of its own.
 ## Tools like xEdit and BodySlide
 
 The **Tools** tab runs Windows programs inside the game's prefix, so they find the game. Those that come
-with a mod are already there. What they create becomes a mod, which you can turn off.
+with a mod are already there, and xEdit and Pandora have a **Download** button. What they create becomes a mod, which you can turn off.
+
+The "4 GB patch" for Fallout 3, New Vegas and Oblivion isn't needed: Proton already lets every 32-bit game use
+that much memory.
 
 ## Steam Deck, controller and keyboard
 

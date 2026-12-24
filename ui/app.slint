@@ -2473,6 +2473,8 @@ export struct ToolItem {
     found: bool,
     running: bool,
     missing: bool,
+    // Not here yet: the app can download it.
+    offer: bool,
 }
 
 component ToolRow inherits Rectangle {
@@ -2505,12 +2507,12 @@ component ToolRow inherits Rectangle {
                 overflow: elide;
             }
         }
-        if !item.found: LinkText {
+        if !item.found && !item.offer: LinkText {
             text: @tr("Take out");
             vertical-alignment: center;
             clicked => { root.remove(); }
         }
-        LinkText {
+        if !item.offer: LinkText {
             text: @tr("Options…");
             vertical-alignment: center;
             clicked => { root.options(); }
@@ -2519,7 +2521,7 @@ component ToolRow inherits Rectangle {
             alignment: center;
             Button {
                 label: self.text + " " + item.name;
-                text: item.running ? @tr("Running") : @tr("Run");
+                text: item.offer ? @tr("Download") : item.running ? @tr("Running") : @tr("Run");
                 enabled: !item.running && !item.missing;
                 clicked => { root.run(); }
             }
@@ -2906,6 +2908,7 @@ export component AppWindow inherits Window {
     in property <bool> has-tools;
     in property <[ToolItem]> tools;
     callback open-tools();
+    callback get-tool(string);
     callback run-tool(int);
     callback add-tool();
     callback remove-tool(int);
@@ -3601,7 +3604,7 @@ export component AppWindow inherits Window {
                         padding-bottom: 20px;
                         for t[i] in root.tools: ToolRow {
                             item: t;
-                            run => { root.run-tool(i); }
+                            run => { if t.offer { root.get-tool(t.name); } else { root.run-tool(i); } }
                             options => { root.tool-options(i); }
                             remove => { root.remove-tool(i); }
                         }

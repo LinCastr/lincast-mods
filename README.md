@@ -67,7 +67,7 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 - **Nexus collections** the way their author made them: options, order, patches and plugins. Premium
   accounts install everything at once; free ones get the pages one at a time, because the Nexus asks
   for a click.
-- **Wabbajack** lists for Skyrim and Fallout, without Mod Organizer. Merged patches are the exception,
+- **Wabbajack** lists for Skyrim and Fallout, chosen from its gallery, without Mod Organizer. Merged patches are the exception,
   and the app says so before downloading.
 - **Import an r2modman profile** into the game folder, so the game runs modded straight from Steam.
 
@@ -76,7 +76,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   and sorted by LOOT's own library and lists.
 - **Script extenders** (SKSE, F4SE, NVSE and the others) start with the game, from Steam too, and loose
   textures work with no .ini to edit.
-- **Tools** tab: xEdit, DynDOLOD, BodySlide and others run in the game's prefix. What they create
+- **Tools** tab: xEdit, DynDOLOD, BodySlide and others run in the game's prefix. The app downloads xEdit
+  and Pandora for you. What they create
   becomes a mod.
 
 **Knowing what you have**
@@ -220,10 +221,11 @@ search <game> <site> [words]    search mods on a site: nexus, ts (Thunderstore) 
 gb install <game> <mod> [file]  install a mod from GameBanana (its address or number)
 ts install <game> <package>     install a Thunderstore package and its dependencies
                                 (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
-tools <game> [add <file> [options] | run <name> | remove <name>]
+tools <game> [get <name> | add <file> [options] | run <name> | remove <name>]
                                 programs that run in the game's Windows (xEdit, DynDOLOD...)
 collection <game> <address> [install]
                                 list what is missing of a Nexus collection, or install it (Premium)
+lists <game> [<name> get]       lists of Wabbajack's gallery for this game, or download one
 wabbajack <game> <file.wabbajack> [install]
                                 say what a list of Wabbajack has, or install it in a new profile
 share <game> <file.r2z>         save the profile in use to a file for somebody else

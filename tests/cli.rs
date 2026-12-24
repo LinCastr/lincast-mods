@@ -1976,7 +1976,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK"].map(|k| (k, at_all.clone())))
+        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB"].map(|k| (k, at_all.clone())))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -2049,7 +2049,7 @@ fn programs_run_in_the_games_windows() {
     assert!(h.run(&["install", "skyrim", alone.to_str().unwrap()]).1.contains("Tools tab"));
     h.ok(&["install", "skyrim", z.to_str().unwrap()]);
     let list = h.ok(&["tools", "skyrim"]);
-    assert!(list.starts_with("SSEEdit  ") && list.contains("SSEEdit64.exe") && list.lines().count() == 1, "{list}");
+    assert!(list.starts_with("SSEEdit  ") && list.contains("SSEEdit64.exe") && list.matches("SSEEdit  ").count() == 1, "{list}");
     assert!(h.run(&["tools", "skyrim", "run", "SSEEdit"]).1.contains("open Skyrim"), "no prefix yet");
 
     // A Proton that writes what the program would, and what it was called with.
@@ -2222,6 +2222,28 @@ fn gamebanana_installs_checks_and_updates() {
     third.push("3");
     assert!(online(&h, page("1.1", &[(2, false, ""), (3, false, "")]), &third).0);
     assert_eq!(hat(), "three");
+}
+
+#[test]
+fn gets_the_programs_it_knows() {
+    let h = Home::new("get-tool");
+    h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let list = r#"{"assets":[
+        {"name":"Pandora_Behaviour_Engine_v5_win-x64_net.zip","browser_download_url":"BASE/wrong"},
+        {"name":"Pandora_Behaviour_Engine_v5.zip","browser_download_url":"BASE/right"}]}"#;
+    let at = |inside: &str| {
+        let zip = fs::read(h.zip("p.zip", &[(inside, "x"), ("readme.txt", "x")])).unwrap();
+        vec![("/repos/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/latest".to_string(), list.as_bytes().to_vec()), ("/right".to_string(), zip)]
+    };
+    let (ok, text) = online(&h, at("other.exe"), &["tools", "skyrim", "get", "pandora"]);
+    assert!(!ok && text.contains("isn't in the file"), "{text}");
+    let dir = h.0.join(".local/share/lin-mods/tools");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0, "nothing is left behind");
+    let (ok, text) = online(&h, at("Pandora Behaviour Engine+.exe"), &["tools", "skyrim", "get", "pandora"]);
+    assert!(ok, "{text}");
+    assert!(dir.join("Pandora/Pandora Behaviour Engine+.exe").is_file());
+    let (_, text) = online(&h, vec![], &["tools", "skyrim"]);
+    assert!(text.contains("Pandora  /") && !text.contains("get Pandora") && text.contains("get xEdit"), "{text}");
 }
 
 #[test]

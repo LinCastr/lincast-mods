@@ -114,17 +114,20 @@ pub fn unknown_unreal_games() -> Vec<SteamGame> {
 pub use crate::fetch::agent;
 
 /// A file to download: its name, address and, on GitHub, its SHA-256.
-struct Asset {
-    name: String,
-    url: String,
-    sha256: Option<String>,
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+    pub sha256: Option<String>,
 }
 
 /// Asset of a GitHub repository's latest release whose name satisfies `pick`.
-fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<Asset> {
+pub fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<Asset> {
+    // Tests answer in the site's place.
+    let test = if cfg!(debug_assertions) { std::env::var("LINMODS_GITHUB").ok() } else { None };
+    let api = test.unwrap_or_else(|| "https://api.github.com".into());
     let url = match tag {
-        Some(t) => format!("https://api.github.com/repos/{repo}/releases/tags/{t}"),
-        None => format!("https://api.github.com/repos/{repo}/releases/latest"),
+        Some(t) => format!("{api}/repos/{repo}/releases/tags/{t}"),
+        None => format!("{api}/repos/{repo}/releases/latest"),
     };
     let v: serde_json::Value = agent().get(&url).call().context(tr!("couldn't reach GitHub", "falha ao consultar o GitHub"))?.into_json()?;
     v["assets"]

@@ -124,6 +124,78 @@ pub fn find(g: &Game, name: &str) -> Result<Tool> {
     list(g).into_iter().find(|t| t.name.eq_ignore_ascii_case(name)).with_context(|| tr!("program not found: {name}", "programa não encontrado: {name}"))
 }
 
+/// A program that the app can get from its author's page on GitHub.
+pub struct Offer {
+    pub name: &'static str,
+    /// What it is for, in the window.
+    pub what: String,
+    repo: &'static str,
+    /// Start and end of the file's name.
+    file: (&'static str, &'static str),
+    /// Start of the program's name (lower case).
+    program: &'static str,
+}
+
+/// The programs to offer for this game: the ones it has a use for and that aren't in the list.
+pub fn offers(g: &Game) -> Vec<Offer> {
+    let mut all = Vec::new();
+    let kind = plugins::kind(g);
+    if !args_for(g, "xedit64.exe").is_empty() {
+        let what = tr!("Looks inside plugins, finds conflicts and cleans them", "Olha dentro dos plugins, acha conflitos e os limpa");
+        all.push(Offer { name: "xEdit", what, repo: "TES5Edit/TES5Edit", file: ("xEdit", ".7z"), program: "xedit" });
+    }
+    if matches!(kind, Some(Kind::Skyrim | Kind::SkyrimSe)) {
+        let what = tr!("Makes the animations that mods add work, in the place of Nemesis and FNIS", "Faz funcionar as animações que os mods adicionam, no lugar do Nemesis e do FNIS");
+        // The file without a system in its name brings everything it needs.
+        all.push(Offer { name: "Pandora", what, repo: "Monitor221hz/Pandora-Behaviour-Engine-Plus", file: ("Pandora_Behaviour_Engine_v", ".zip"), program: "pandora behaviour engine" });
+    }
+    let have = list(g);
+    let same = |o: &Offer, t: &Tool| t.name == o.name || o.name == "xEdit" && t.name.ends_with("Edit");
+    all.retain(|o| !have.iter().any(|t| same(o, t)));
+    all
+}
+
+fn home_of(name: &str) -> PathBuf {
+    records::data_dir().join("tools").join(name)
+}
+
+/// Downloads a program, puts it in a folder of the app's own and adds it to the game's list.
+pub fn get(g: &Game, o: &Offer, progress: &mut dyn FnMut(u64, u64)) -> Result<Tool> {
+    let dir = home_of(o.name);
+    // Another game may have it already.
+    if program_in(&dir, o.program).is_none() {
+        let (start, end) = o.file;
+        let one_of_a_system = |n: &str| ["win-", "linux", "osx"].iter().any(|s| n.contains(s));
+        let a = crate::loaders::github_asset(o.repo, None, |n| n.starts_with(start) && n.ends_with(end) && !one_of_a_system(n))?;
+        if !crate::install::is_plain_name(&a.name) {
+            bail!("GitHub: {:?}", a.name);
+        }
+        let parent = dir.parent().context("tools")?;
+        fs::create_dir_all(parent)?;
+        let work = crate::install::TempDir::within(parent)?;
+        let file = work.0.join(&a.name);
+        let want = crate::fetch::Expected { sha256: a.sha256, ..Default::default() };
+        crate::fetch::file(&a.url, &file, &want, &|| true, progress).with_context(|| tr!("couldn't download {}", "falha ao baixar {}", a.name))?;
+        let out = work.0.join("out");
+        fs::create_dir(&out)?;
+        crate::install::extract(&file, &out)?;
+        program_in(&out, o.program).with_context(|| tr!("{} isn't in the file its author published", "o {} não está no arquivo que o autor publicou", o.name))?;
+        fs::rename(&out, &dir)?;
+    }
+    let program = program_in(&dir, o.program).with_context(|| o.name.to_string())?;
+    add(g, &program, None)
+}
+
+/// The program with this name in a folder; of several, the 64-bit one.
+fn program_in(dir: &Path, start: &str) -> Option<PathBuf> {
+    let mut files = Vec::new();
+    crate::install::walk(dir, &mut files);
+    let name = |p: &PathBuf| p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    files.retain(|p| name(p).starts_with(start) && known(&name(p)).is_some());
+    files.sort_by_key(|p| (!name(p).contains("64"), name(p).len()));
+    files.into_iter().next()
+}
+
 /// Adds a program, or changes the options of one.
 pub fn add(g: &Game, path: &Path, args: Option<Vec<String>>) -> Result<Tool> {
     let path = std::path::absolute(path)?;

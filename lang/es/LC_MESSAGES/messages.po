@@ -1817,3 +1817,27 @@ msgstr "Descargando la lista {}…"
 
 msgid "Downloading the list {}… {percent}%"
 msgstr "Descargando la lista {}… {percent}%"
+
+msgid "Looks inside plugins, finds conflicts and cleans them"
+msgstr "Mira dentro de los plugins, encuentra conflictos y los limpia"
+
+msgid "Makes the animations that mods add work, in the place of Nemesis and FNIS"
+msgstr "Hace funcionar las animaciones que añaden los mods, en lugar de Nemesis y FNIS"
+
+msgid "couldn't download {}"
+msgstr "no se pudo descargar {}"
+
+msgid "{} isn't in the file its author published"
+msgstr "{} no está en el archivo que publicó su autor"
+
+msgid "Downloading {}… {percent}%"
+msgstr "Descargando {}… {percent}%"
+
+msgid "{} is ready to run."
+msgstr "{} está listo para abrir."
+
+msgid "{}  (not here yet: tools <game> get {})"
+msgstr "{}  (aún no está aquí: tools <juego> get {})"
+
+msgid "the app can't get this program for this game: {name}"
+msgstr "la app no sabe descargar este programa para este juego: {name}"

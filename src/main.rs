@@ -100,10 +100,11 @@ Mods
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
   gb install <game> <mod> [file]  install a mod from GameBanana (its address or number)
-  tools <game> [add <file> [options] | run <name> | remove <name>]
+  tools <game> [get <name> | add <file> [options] | run <name> | remove <name>]
                                   programs that run in the game's Windows (xEdit, DynDOLOD...)
   collection <game> <address> [install]
                                   list what is missing of a Nexus collection, or install it (Premium)
+  lists <game> [<name> get]       lists of Wabbajack's gallery for this game, or download one
   wabbajack <game> <file.wabbajack> [install]
                                   say what a list of Wabbajack has, or install it in a new profile
   share <game> <file.r2z>         save the profile in use to a file for somebody else
@@ -385,9 +386,19 @@ fn run(args: &[String]) -> Result<()> {
             }
         }
         ("tools", [q]) => {
-            for t in tools::list(&game(q)?) {
+            let g = game(q)?;
+            for t in tools::list(&g) {
                 println!("{}  {} {}", t.name, t.path.display(), tools::join(&t.args));
             }
+            for o in tools::offers(&g) {
+                println!("{}", tr!("{}  (not here yet: tools <game> get {})", "{}  (ainda não está aqui: tools <jogo> get {})", o.name, o.name));
+            }
+        }
+        ("tools", [q, "get", name]) => {
+            let g = game(q)?;
+            let o = tools::offers(&g).into_iter().find(|o| o.name.eq_ignore_ascii_case(name));
+            let o = o.with_context(|| tr!("the app can't get this program for this game: {name}", "o app não sabe baixar este programa para este jogo: {name}"))?;
+            println!("{}", tools::get(&g, &o, &mut |_, _| ())?.path.display());
         }
         ("tools", [q, "add", file, args @ ..]) => {
             let args = (!args.is_empty()).then(|| args.iter().map(|a| a.to_string()).collect());

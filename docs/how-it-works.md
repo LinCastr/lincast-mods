@@ -70,6 +70,8 @@ keeps a record of every file it puts there, and this page says what that record 
 
 ## Tools
 
+- xEdit and Pandora, downloaded from the Tools tab, go to `~/.local/share/lin-mods/tools/`, one copy for every
+  game.
 - A tool runs in the game's prefix with the game's Proton. In Skyrim, Fallout and Oblivion the app writes in
   the prefix's registry where the game is, because the tools look there. The files it creates in the game folder
   become a mod called "Output of …".
@@ -97,9 +99,10 @@ the game would only be modded when started by the app, and not from Steam.
 
 ## What it asks the internet for
 
-The Nexus and Thunderstore, for what you search, install and check; smapi.io, for SMAPI mods; GitHub, for
-the app, the mod loaders, LOOT's lists and the list of games (once a day, with the same switch as
-updates). There is no telemetry.
+The Nexus, Thunderstore and GameBanana, for what you search, install and check (GameBanana is asked once per
+game, by its name, if it has mods for it); smapi.io, for SMAPI mods; GitHub, for the app, the mod loaders, the
+tools and Wabbajack lists you choose to download, LOOT's lists and the list of games (once a day, with the
+same switch as updates). There is no telemetry.
 
 ## Updates of the app
 
