@@ -536,3 +536,24 @@ msgstr "desactivado"
 
 msgid "Open log"
 msgstr "Abrir registro"
+
+msgid "Looking for a broken mod"
+msgstr "Buscando un mod con fallos"
+
+msgid "Find a broken mod"
+msgstr "Encontrar un mod con fallos"
+
+msgid "Stop"
+msgstr "Parar"
+
+msgid "Still there"
+msgstr "Sigue"
+
+msgid "It's gone"
+msgstr "Desapareció"
+
+msgid "Start"
+msgstr "Empezar"
+
+msgid "Turn it off"
+msgstr "Desactivarlo"

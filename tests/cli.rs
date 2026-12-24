@@ -1148,6 +1148,73 @@ fn profiles_come_back_as_they_were() {
     assert_eq!(tree(&game), vanilla);
 }
 
+/// The search turns mods off and on, and leaves the folder as it was.
+#[test]
+fn the_mod_that_breaks_the_game_is_found() {
+    let h = Home::new("hunt");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm", "Data/textures/shared.dds"]);
+    let names = ["A", "B", "C", "D", "E", "F"];
+    for m in names {
+        let z = h.zip(&format!("{m}.zip"), &[("textures/shared.dds", m), (&format!("textures/{m}.dds"), m)]);
+        h.ok(&["install", "--replace", "skyrim", z.to_str().unwrap()]);
+    }
+    h.ok(&["prefer", "skyrim", "B", "F"]);
+    h.ok(&["disable", "skyrim", "E"]);
+    let before = in_use(&game);
+    let on = |m: &str| game.join(format!("Data/textures/{m}.dds")).exists();
+    for bad in names.iter().filter(|m| **m != "E") {
+        let mut text = h.ok(&["hunt", "skyrim"]);
+        for _ in 0..6 {
+            if !text.contains("Suspects") {
+                break;
+            }
+            assert!(!on("E"), "one that was off stays off");
+            text = h.ok(&["hunt", "skyrim", if on(bad) { "yes" } else { "no" }]);
+        }
+        assert!(text.contains(&format!("goes away without {bad}.")), "{bad}: {text}");
+        assert_eq!(in_use(&game), before);
+    }
+    // Stopping halfway, with a mod installed and another removed meanwhile.
+    h.ok(&["hunt", "skyrim"]);
+    assert!(!h.run(&["hunt", "skyrim", "maybe"]).0);
+    let z = h.zip("New.zip", &[("textures/New.dds", "New")]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    h.ok(&["remove", "skyrim", "C"]);
+    h.ok(&["hunt", "skyrim", "stop"]);
+    assert!(on("New") && on("A") && on("B") && on("D") && on("F") && !on("C") && !on("E"));
+    assert!(!h.run(&["hunt", "skyrim", "yes"]).0, "nothing to answer");
+
+    // In another profile the list of the first one still goes back.
+    h.ok(&["hunt", "skyrim"]);
+    h.ok(&["profiles", "skyrim", "new", "--empty", "Clean"]);
+    assert!(!h.run(&["hunt", "skyrim", "yes"]).0);
+    h.ok(&["hunt", "skyrim", "stop"]);
+    assert!(!on("A"));
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert!(on("New") && on("A") && on("B") && on("D") && on("F"));
+}
+
+/// A library goes off only with the mods that need it.
+#[test]
+fn the_search_knows_what_mods_need() {
+    let h = Home::new("huntsmapi");
+    let game = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "StardewValley"]);
+    for (n, deps) in [("Lib", ""), ("Uses", r#"{"UniqueID":"x.Lib"}"#), ("Other", ""), ("More", "")] {
+        fs::create_dir_all(game.join("Mods").join(n)).unwrap();
+        fs::write(game.join("Mods").join(n).join("manifest.json"), format!(r#"{{"Name":"{n}","UniqueID":"x.{n}","Version":"1.0.0","Dependencies":[{deps}]}}"#)).unwrap();
+    }
+    let on = |m: &str| game.join("Mods").join(m).exists();
+    for bad in ["Lib", "Uses", "Other", "More"] {
+        let mut text = h.ok(&["hunt", "stardew"]);
+        while text.contains("Suspects") {
+            assert!(on("Lib") || !on("Uses"), "{text}");
+            text = h.ok(&["hunt", "stardew", if on(bad) { "yes" } else { "no" }]);
+        }
+        assert!(text.contains(&format!("goes away without {bad}.")), "{bad}: {text}");
+        assert!(["Lib", "Uses", "Other", "More"].iter().all(|m| on(m)));
+    }
+}
+
 #[test]
 fn a_profile_change_that_fails_changes_nothing() {
     let h = Home::new("profiles-undo");

@@ -19,6 +19,9 @@ keeps a record of every file it puts there, and this page says what that record 
   game's launcher. The launcher is kept, and comes back when the extender is turned off or removed. To
   change the graphics settings in it, turn the extender off for a moment.
 
+- SMAPI takes the place of the script that starts Stardew Valley on Linux, as its own installer does. The
+  game's script is kept, and "Restore to vanilla" brings it back.
+
 ## Turning off and removing
 
 - A mod that is off is out of the folders that the game reads (`.lin-mods-disabled/`), with its files
@@ -30,6 +33,15 @@ keeps a record of every file it puts there, and this page says what that record 
   back. It never takes mods you copied by hand, and it names them.
 - Saves are never touched. A mod can still write things into a save that the game doesn't like without
   the mod: back them up before removing mods from a game in progress.
+
+## Finding a broken mod
+
+- The mods are turned off and on as in a change of profile, and the list as it was is saved before
+  the first one goes off. Closing the app halfway loses nothing: the game's page has a link to go on or
+  to stop, and stopping puts everything back.
+- A mod only goes off together with the ones that need it, when the app knows about them (SMAPI,
+  Thunderstore and plugins).
+- What a mod wrote in a save isn't undone by turning it off. Use a new game, or a copy of the save.
 
 ## Profiles
 

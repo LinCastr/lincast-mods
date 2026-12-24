@@ -86,6 +86,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
 | `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |
 | `src/tools.rs` | Programs run in the game's prefix. |
+| `src/problems.rs`, `hunt.rs` | What the loader's log says about the last run; finding the mod behind a problem by halves (state in `Records::hunt`). |
 | `src/diagnose.rs`, `nexus_login.rs` | Report for bugs, without personal data; browser sign-in, off until `LINMODS_NEXUS_APP`. |
 | `src/fomod.rs` | FOMOD installers: reads ModuleConfig.xml, keeps the rules of the groups, stages the chosen files; the normal install does the rest. |
 | `src/generated.rs` | Files that mods create while the game runs: folder compared before and after "Play". |
@@ -113,7 +114,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/gui/plugins_tab.rs` | The Plugins tab. |
 | `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
 | `src/gui/keys.rs` | Keyboard, controller (evdev, no udev), size of the interface, game mode. |
-| `src/gui/{downloads_page,versions_prompt,selection,labels_menu,files_prompt,order_tab,settings_tab,tools_tab}.rs` | One part of the window each. |
+| `src/gui/{downloads_page,versions_prompt,selection,labels_menu,files_prompt,order_tab,settings_tab,tools_tab,problems_prompt,hunt_prompt}.rs` | One part of the window each. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
@@ -166,7 +167,7 @@ Env vars read by `gui.rs` for headless screenshots (needs a display):
 `LINMODS_SNAPSHOT=out.png` (save window and quit), `LINMODS_GAME=<appid>`,
 `LINMODS_PAGE=1|2|3` (settings / add game / downloads), `LINMODS_MESSAGE="a|b|c"`, `LINMODS_PANEL=1`,
 `LINMODS_PROPS=<mod id>`, `LINMODS_DROP=<archive>` (as if dropped on the window),
-`LINMODS_IMPORT=<code>` (import dialog), `LINMODS_TAB=<n>` (tab of the game page), `LINMODS_RESTORE=1`, `LINMODS_ACCEPT=1` (answers the dialog), `LINMODS_SORT_DESC=1`, `LINMODS_SNAPSHOT_DELAY=<ms>`, `LINMODS_APP_ID`.
+`LINMODS_IMPORT=<code>` (import dialog), `LINMODS_TAB=<n>` (tab of the game page), `LINMODS_RESTORE=1`, `LINMODS_PROBLEMS=1`, `LINMODS_HUNT=1`, `LINMODS_ACCEPT=1` (answers the dialog), `LINMODS_SORT_DESC=1`, `LINMODS_SNAPSHOT_DELAY=<ms>`, `LINMODS_APP_ID`.
 Debug builds also read `LINMODS_NEXUS_API`, `LINMODS_NEXUS_SSO`, `LINMODS_THUNDERSTORE` and
 `LINMODS_UPDATE_SERVER` (servers of the test's own) and `LINMODS_CONTROLLER` (a pipe with evdev events).
 A fake Steam library (fake `HOME` with `.local/share/Steam/steamapps/...`) works for

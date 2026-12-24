@@ -1676,3 +1676,60 @@ msgstr "{n} mods no se cargaron"
 
 msgid "Last run: {}. What you change now shows here after the game runs again."
 msgstr "Última vez que se abrió el juego: {}. Lo que cambies ahora aparece aquí cuando el juego se abra de nuevo."
+
+msgid "already looking for a mod: answer or stop first"
+msgstr "ya se está buscando un mod: responde o para antes"
+
+msgid "this needs at least two mods that are on"
+msgstr "se necesitan al menos dos mods activados"
+
+msgid "go back to the profile where this started, or stop"
+msgstr "vuelve al perfil en el que empezó esto, o para"
+
+msgid "not looking for a mod now"
+msgstr "no hay ninguna búsqueda en curso"
+
+msgid "The mods are as they were."
+msgstr "Los mods están como antes."
+
+msgid "Off now: {}"
+msgstr "Desactivados ahora: {}"
+
+msgid "Suspects: {left}. Open the game. Is the problem still there? `lin-mods hunt <game> yes`, `no` or `stop`"
+msgstr "Sospechosos: {left}. Abre el juego. ¿El problema sigue? `lin-mods hunt <juego> yes` (sí), `no` o `stop` (parar)"
+
+msgid "The problem goes away without {name}. The mods are as they were."
+msgstr "El problema desaparece sin {name}. Los mods están como antes."
+
+msgid "No mod alone causes it: it may be two together, or the game itself. The mods are as they were."
+msgstr "Ningún mod lo causa por sí solo: pueden ser dos juntos, o el propio juego. Los mods están como antes."
+
+msgid "This may be the last try."
+msgstr "Este puede ser el último intento."
+
+msgid "Up to {n} more tries."
+msgstr "Como máximo {n} intentos más."
+
+msgid "Open the game, look, and close it. Is the problem still there?"
+msgstr "Abre el juego, comprueba y ciérralo. ¿El problema sigue?"
+
+msgid "{} mods are off now"
+msgstr "{} mods están desactivados ahora"
+
+msgid "The problem goes away without {name}"
+msgstr "El problema desaparece sin {name}"
+
+msgid "Every mod is back as it was, this one too. If other mods need it, the cause may be one of them."
+msgstr "Todos los mods están como antes, este también. Si otros mods lo necesitan, la causa puede ser uno de ellos."
+
+msgid "No mod alone causes it"
+msgstr "Ningún mod lo causa por sí solo"
+
+msgid "It may be two mods together, or the game itself. Every mod is back as it was."
+msgstr "Pueden ser dos mods juntos, o el propio juego. Todos los mods están como antes."
+
+msgid "The app turns off half of the mods, you open the game and say whether the problem is still there. With {n} mods it takes up to {} tries. At the end every mod goes back as it was."
+msgstr "La app desactiva la mitad de los mods, abres el juego y dices si el problema sigue. Con {n} mods son como máximo {} intentos. Al final todos los mods vuelven a estar como antes."
+
+msgid "Find the mod behind a problem"
+msgstr "Encontrar el mod que causa un problema"

@@ -73,6 +73,23 @@ fn smapi_mod_dirs(game: &Game) -> Vec<(String, PathBuf)> {
     out
 }
 
+/// SMAPI: a mod folder and one it needs.
+pub fn smapi_links(game: &Game) -> Vec<(String, String)> {
+    let mut owner: HashMap<String, String> = HashMap::new();
+    let mut wants = Vec::new();
+    for (id, dir) in smapi_mod_dirs(game) {
+        let mut mans = Vec::new();
+        manifests(&dir, 3, &mut mans);
+        for m in &mans {
+            if let Some(uid) = field(m, "UniqueID").and_then(|v| v.as_str()) {
+                owner.insert(uid.trim().to_lowercase(), id.clone());
+            }
+            wants.extend(needs(m).into_iter().map(|n| (id.clone(), n.to_lowercase())));
+        }
+    }
+    wants.into_iter().filter_map(|(id, n)| Some((id, owner.get(&n)?.clone()))).collect()
+}
+
 /// SMAPI: mod folder → UniqueIDs it needs that no installed mod provides. A disabled
 /// dependency counts as installed (turning it on is the fix, not downloading it).
 pub fn smapi_missing_ids(game: &Game) -> HashMap<String, Vec<String>> {

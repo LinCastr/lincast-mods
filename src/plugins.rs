@@ -158,6 +158,34 @@ pub fn list(g: &Game) -> Result<Vec<Plugin>> {
         .collect())
 }
 
+/// A mod and one whose plugin its own plugins need. Empty when the game has no plugins.
+pub fn links(g: &Game) -> Vec<(String, String)> {
+    let run = || -> Result<Vec<(String, String)>> {
+        let Some(k) = kind(g) else { return Ok(Vec::new()) };
+        let recs = crate::records::load(g.steam.appid);
+        let owner: std::collections::HashMap<String, String> = recs
+            .mods
+            .iter()
+            .filter(|r| r.off.is_none())
+            .flat_map(|r| r.files.iter().filter_map(|f| Some((Path::new(f).file_name()?.to_string_lossy().to_lowercase(), crate::mods::id_of(r)))))
+            .collect();
+        let order = open(g)?;
+        let names = order.plugin_names();
+        let mut game = libloot::Game::with_local_path(k.ids().1, g.dir(), &local_dir(g, k)?)?;
+        game.load_plugin_headers(&names.iter().map(Path::new).collect::<Vec<_>>())?;
+        let mut out = Vec::new();
+        for n in names {
+            let Some(id) = owner.get(&n.to_lowercase()) else { continue };
+            for m in game.plugin(n).and_then(|p| p.masters().ok()).unwrap_or_default() {
+                out.extend(owner.get(&m.to_lowercase()).map(|needs| (id.clone(), needs.clone())));
+            }
+        }
+        Ok(out)
+    };
+    // Before the first run there is no list of plugins yet: they are taken as independent.
+    run().unwrap_or_default()
+}
+
 pub fn set_active(g: &Game, name: &str, on: bool) -> Result<()> {
     let mut order = open(g)?;
     let real = order.plugin_names().into_iter().find(|n| n.eq_ignore_ascii_case(name)).map(String::from);

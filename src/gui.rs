@@ -14,6 +14,7 @@ mod browse_tab;
 mod downloads_page;
 mod files_prompt;
 mod fomod_prompt;
+mod hunt_prompt;
 mod import_list;
 mod keys;
 mod labels_menu;
@@ -174,6 +175,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     settings_tab::refresh(ui, g);
     tools_tab::refresh(ui, g);
     profile_menu::refresh(ui, g);
+    hunt_prompt::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
     let ts_updates = all
@@ -187,6 +189,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     let total = all.len();
     ui.set_selected(all.iter().filter(|m| state.selection.ids.contains(&m.id)).count() as i32);
     let on = all.iter().filter(|m| m.enabled).count();
+    ui.set_mods_on(on as i32);
     ui.set_show_author(all.iter().any(|m| m.author.is_some()));
     let q = ui.get_filter().to_lowercase();
     let mode = ui.get_filter_mode();
@@ -1051,6 +1054,9 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     // Real flows without a mouse: drop a file, ask to restore, and answer the dialog.
     if let Ok(f) = std::env::var("LINMODS_DROP") {
         install_files(ui, &state.borrow(), vec![f.into()]);
+    }
+    if std::env::var("LINMODS_HUNT").as_deref() == Ok("1") {
+        ui.invoke_find_broken();
     }
     if std::env::var("LINMODS_PROBLEMS").as_deref() == Ok("1") {
         ui.set_problems_open(true);
@@ -1929,6 +1935,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     labels_menu::connect(&ui, &state);
     files_prompt::connect(&ui, &state);
     problems_prompt::connect(&ui, &state);
+    hunt_prompt::connect(&ui, &state);
     order_tab::connect(&ui, &state);
     settings_tab::connect(&ui, &state);
     tools_tab::connect(&ui, &state);

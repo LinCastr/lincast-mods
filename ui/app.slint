@@ -2589,7 +2589,7 @@ export component AppWindow inherits Window {
     // (Set on resize: a binding on the width would go in circles through the layout.)
     property <bool> narrow;
     property <length> order-top;
-    property <bool> dialog: root.props-open || root.fomod-open || root.files-open || root.problems-open || root.pick-open || root.confirm-open;
+    property <bool> dialog: root.props-open || root.fomod-open || root.files-open || root.problems-open || root.hunt-open || root.pick-open || root.confirm-open;
     changed dialog => {
         Keys.over-key = "";
         Keys.modal = root.dialog;
@@ -2604,6 +2604,8 @@ export component AppWindow inherits Window {
             root.pick-open = false;
         } else if root.files-open {
             root.files-open = false;
+        } else if root.hunt-open {
+            root.hunt-open = false;
         } else if root.problems-open {
             root.problems-open = false;
         } else if root.fomod-open {
@@ -2824,6 +2826,21 @@ export component AppWindow inherits Window {
     in property <string> problems-note;
     in property <[ProblemItem]> problems;
     callback open-log();
+    // Looking for the mod behind a problem: 0 what it does, 1 asking, 2 found, 3 none.
+    in-out property <bool> hunt-open;
+    in property <int> hunt-stage;
+    in property <bool> hunt-busy;
+    in property <string> hunt-title;
+    in property <string> hunt-text;
+    in property <string> hunt-names;
+    in-out property <string> hunt-found;
+    in property <bool> hunting;
+    in property <int> mods-on;
+    callback find-broken();
+    callback hunt-start();
+    callback hunt-answer(bool);
+    callback hunt-stop();
+    callback hunt-off();
     callback problem-off(string);
     in-out property <bool> files-open;
     in property <string> files-title;
@@ -3132,6 +3149,13 @@ export component AppWindow inherits Window {
                                 vertical-alignment: center;
                                 horizontal-stretch: 0;
                                 clicked => { root.problems-open = true; }
+                            }
+                            // With something missing, that comes first.
+                            if root.hunting || (!root.game-warning && root.mods-on > 1): LinkText {
+                                text: root.hunting ? @tr("Looking for a broken mod") : @tr("Find a broken mod");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.find-broken(); }
                             }
                             Rectangle { horizontal-stretch: 1; }
                         }
@@ -4188,6 +4212,97 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.hunt-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.hunt-open = false; }
+        }
+        Rectangle {
+            width: min(560px, parent.width - 80px);
+            height: hunt-lay.preferred-height;
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            hunt-lay := VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text {
+                    text: root.hunt-title;
+                    color: Theme.text;
+                    font-size: 17px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.hunt-text;
+                    color: Theme.dim;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if root.hunt-names != "": Text {
+                    text: root.hunt-names;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 110px;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    padding-top: 6px;
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("Stop");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-stop(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("Play");
+                        icon: @image-url("icons/play.svg");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.play(); }
+                    }
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("Still there");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-answer(true); }
+                    }
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("It's gone");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-answer(false); }
+                    }
+                    if root.hunt-stage != 1: Button {
+                        over: true;
+                        text: root.hunt-stage == 0 ? @tr("Cancel") : @tr("Close");
+                        clicked => { root.hunt-open = false; }
+                    }
+                    if root.hunt-stage == 0: Button {
+                        over: true;
+                        text: @tr("Start");
+                        primary: true;
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-start(); }
+                    }
+                    if root.hunt-stage == 2: Button {
+                        over: true;
+                        text: @tr("Turn it off");
+                        primary: true;
+                        clicked => { root.hunt-off(); }
                     }
                 }
             }

@@ -92,6 +92,9 @@ pub struct Records {
     /// Groups and notes of the list.
     #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
     pub labels: crate::labels::Labels,
+    /// Looking for the mod behind a problem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunt: Option<crate::hunt::Hunt>,
     /// Numbers the kept copies: the highest one is the last to be replaced.
     #[serde(default)]
     pub kept: u64,

@@ -766,6 +766,7 @@ pub fn restore(game: &Game) -> Result<Restored> {
     let mut recs = records::load(appid);
     let dir = game.dir();
     crate::sets::restore(game, &mut recs)?;
+    recs.hunt = None;
     let mods = recs.mods.len();
     recs.generated.retain(|f| is_safe(f) && dir.join(f).is_file());
     let result = (|| {

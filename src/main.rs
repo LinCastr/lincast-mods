@@ -20,6 +20,7 @@ mod fomod;
 mod games;
 mod generated;
 mod gui;
+mod hunt;
 mod install;
 mod ipc;
 mod labels;
@@ -118,6 +119,7 @@ Games
   loader <game> melonloader|bepinex|smapi
                                   install a mod loader
   problems <game>                 mods that did not load in the last run, and why
+  hunt <game> [yes|no|stop]       find the mod that breaks the game, half of them at a time
   diagnose [game]                 text about the system and a game, for bug reports
   fix <game>                      make Proton load the game's mod loader
   vcrun <game>                    install the Visual C++ runtime in the game's prefix
@@ -445,6 +447,31 @@ fn run(args: &[String]) -> Result<()> {
             }
             if found.is_empty() {
                 println!("{}", tr!("No mod had problems in the last run.", "Nenhum mod teve problemas na última vez que o jogo abriu."));
+            }
+        }
+        ("hunt", [q, rest @ ..]) => {
+            let g = game(q)?;
+            let step = match rest {
+                [] => match hunt::status(&g) {
+                    Some(s) => s,
+                    None => hunt::start(&g)?,
+                },
+                ["yes"] => hunt::answer(&g, true)?,
+                ["no"] => hunt::answer(&g, false)?,
+                ["stop"] => {
+                    hunt::stop(&g)?;
+                    println!("{}", tr!("The mods are as they were.", "Os mods estão como antes."));
+                    return Ok(());
+                }
+                _ => bail!("hunt <game> [yes|no|stop]"),
+            };
+            match step {
+                hunt::Step::Try { off, left } => {
+                    println!("{}", tr!("Off now: {}", "Desligados agora: {}", off.join(", ")));
+                    println!("{}", tr!("Suspects: {left}. Open the game. Is the problem still there? `lin-mods hunt <game> yes`, `no` or `stop`", "Suspeitos: {left}. Abra o jogo. O problema continua? `lin-mods hunt <jogo> yes` (sim), `no` (não) ou `stop` (parar)"));
+                }
+                hunt::Step::Found(_, name) => println!("{}", tr!("The problem goes away without {name}. The mods are as they were.", "O problema some sem {name}. Os mods estão como antes.")),
+                hunt::Step::NotOne => println!("{}", tr!("No mod alone causes it: it may be two together, or the game itself. The mods are as they were.", "Nenhum mod sozinho causa isso: podem ser dois juntos, ou o próprio jogo. Os mods estão como antes.")),
             }
         }
         ("updates", [q]) => updates(&game(q)?)?,

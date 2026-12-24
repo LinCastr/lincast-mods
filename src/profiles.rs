@@ -27,6 +27,21 @@ pub struct Profile {
     pub own: sets::Own,
 }
 
+impl Profile {
+    /// The same, with these mods (ids) off.
+    pub fn without(&self, g: &Game, recs: &Records, ids: &[String]) -> Profile {
+        let off: BTreeSet<String> = units(g, recs).into_iter().filter(|u| ids.contains(&u.id)).map(|u| u.key).collect();
+        Profile { on: self.on.difference(&off).cloned().collect(), ..self.clone() }
+    }
+
+    /// The same, with the mods of `now` that are on and weren't there then (`known`, ids).
+    pub fn with_new_of(&self, now: &Profile, g: &Game, recs: &Records, known: &[String]) -> Profile {
+        let mut out = self.clone();
+        out.on.extend(units(g, recs).into_iter().filter(|u| !known.contains(&u.id) && now.on.contains(&u.key)).map(|u| u.key));
+        out
+    }
+}
+
 /// A mod, as the switch in the list sees it.
 struct Unit {
     /// What the profiles call it: the name in the mods folder or, in a game without a loader,
@@ -66,7 +81,7 @@ fn stack(recs: &Records, rel: &str) -> Option<Vec<usize>> {
 }
 
 /// The game folder as a profile.
-fn current(g: &Game, recs: &mut Records) -> Profile {
+pub fn current(g: &Game, recs: &mut Records) -> Profile {
     number(recs);
     let files: BTreeSet<&String> = recs.mods.iter().flat_map(|r| r.replaced.keys()).collect();
     let stacks = files.into_iter().filter_map(|f| Some((f.clone(), stack(recs, f)?.into_iter().map(|i| recs.mods[i].uid).collect()))).collect();
@@ -149,6 +164,16 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     crate::plugins::tidy(g);
     let plugins = crate::plugins::turn_on_new(g, &before).and_then(|()| target.plugins.map_or(Ok(()), |p| crate::plugins::set_order(g, &p)));
     Ok(plugins.err().map(|e| tr!("the mods changed, but the plugins aren't as this profile had them: {e:#}", "os mods mudaram, mas os plugins não ficaram como neste perfil: {e:#}")))
+}
+
+/// Changes the profile in use to `to`. The lock is held by who calls.
+pub fn become_(g: &Game, mut recs: Records, to: Profile) -> Result<()> {
+    let name = recs.profile.clone();
+    recs.profiles.insert(name.clone(), Profile { own: recs.own, ..to });
+    match enter(g, recs, name, false)? {
+        Some(warning) => bail!(warning),
+        None => Ok(()),
+    }
 }
 
 /// The first profile has no name until the user gives it one.

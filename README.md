@@ -50,6 +50,10 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   write notes.
 - **Mod settings** tab: change the settings of BepInEx, MelonLoader and SMAPI mods, and other `.ini`
   files, without opening them.
+- After the game closes, the app says **which mods didn't load and why**, from the log of SMAPI, BepInEx or
+  MelonLoader.
+- **Find a broken mod**: half of the mods go off at a time, you say whether the problem is still there,
+  and the app narrows it down to one. Then everything goes back as it was.
 - **Restore to vanilla** sends every mod the app installed, and the loader if the app installed it, to
   the trash, with the files that the mods created while you played. Mods you installed by hand stay.
 
@@ -124,6 +128,9 @@ Games without a loader work too when the app knows where their mods go:
   Wukong**, **TEKKEN 8**, **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
 - **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
 - **RimWorld**, **The Sims 4**
+
+Bannerlord mods also have to be ticked in the game's own launcher. Mods for Red Dead Redemption 2 are for the
+story: take them out before going into Red Dead Online, where they can get you banned.
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the
 wrong place, [say so](https://github.com/LinCastr/lin-mods/issues). You can
@@ -232,6 +239,7 @@ add <game>                      add an Unreal Engine game that the app doesn't k
 loader <game> melonloader|bepinex|smapi
                                 install a mod loader
 problems <game>                 mods that did not load in the last run, and why
+hunt <game> [yes|no|stop]       find the mod that breaks the game, half of them at a time
 diagnose [game]                 text about the system and a game, for bug reports
 fix <game>                      make Proton load the game's mod loader
 vcrun <game>                    install the Visual C++ runtime in the game's prefix
