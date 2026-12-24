@@ -63,6 +63,7 @@ pub fn report(game: Option<&Game>) -> String {
             let from = match m.source {
                 mods::Source::Nexus => ", Nexus",
                 mods::Source::Thunderstore => ", Thunderstore",
+                mods::Source::GameBanana => ", GameBanana",
                 mods::Source::Unknown => "",
             };
             let _ = writeln!(t, "  [{}] {} {}{from}", if m.enabled { "x" } else { " " }, m.name, m.version.as_deref().unwrap_or("-"));

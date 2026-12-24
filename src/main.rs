@@ -17,6 +17,7 @@ mod dragonage;
 mod fetch;
 mod files;
 mod fomod;
+mod gamebanana;
 mod games;
 mod generated;
 mod gui;
@@ -93,10 +94,11 @@ Mods
   generated <game>                list the files that mods created while you played
   restore <game>                  send everything the app installed to the trash
   deps <game>                     list missing dependencies (SMAPI)
-  updates <game>                  check the game's Nexus mods for new versions
-  search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
+  updates <game>                  check the game's mods for new versions
+  search <game> <site> [words]    search mods on a site: nexus, ts (Thunderstore) or gb (GameBanana)
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
+  gb install <game> <mod> [file]  install a mod from GameBanana (its address or number)
   tools <game> [add <file> [options] | run <name> | remove <name>]
                                   programs that run in the game's Windows (xEdit, DynDOLOD...)
   collection <game> <address> [install]
@@ -485,7 +487,8 @@ fn run(args: &[String]) -> Result<()> {
                     let c = thunderstore::community_for(&g.steam).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
                     browse::ts_search(&c, &query, browse::Sort::Popular, false)?
                 }
-                _ => bail!("search: nexus or ts"),
+                "gb" | "gamebanana" => gamebanana::search(&g, &query, browse::Sort::Popular, false)?,
+                _ => bail!("search: nexus, ts or gb"),
             };
             for l in list.iter().take(15) {
                 let state = match browse::match_installed(l, &installed) {
@@ -496,6 +499,25 @@ fn run(args: &[String]) -> Result<()> {
                 };
                 println!("{:>9}  {} {} — {}{state}", l.downloads, l.name, l.version, l.author);
             }
+        }
+        ("gb", ["install", q, link, file @ ..]) if file.len() < 2 => {
+            let g = game(q)?;
+            let id = gamebanana::parse_id(link).context(tr!("not the address of a mod on GameBanana", "não é o endereço de um mod no GameBanana"))?;
+            let mut files: Vec<_> = gamebanana::versions(id, None)?;
+            let of = |v: &versions::Version| if let versions::From::Nexus { source, .. } = &v.from { source.file_id } else { 0 };
+            match file.first() {
+                Some(f) => files.retain(|v| of(v).to_string() == *f),
+                None => files = gamebanana::to_get(id, None)?,
+            }
+            let [v] = files.as_slice() else {
+                files.iter().for_each(|v| println!("{:>9}  {} {}", of(v), v.number, v.name));
+                bail!("{}", tr!("choose the file by its number", "escolha o arquivo pelo número"));
+            };
+            let link = nexus::NxmLink { domain: gamebanana::DOMAIN.into(), mod_id: id, file_id: of(v), key: None, expires: None };
+            let d = downloads::run(downloads::add(g.steam.appid, &g.steam.name, link), &|| ())?;
+            let rec = install::install_archive(&g, &d.path, Some(d.mod_name), Some(d.source), &Default::default())?;
+            downloads::installed(&d.path);
+            println!("{}", tr!("Installed: {}", "Instalado: {}", rec.name));
         }
         ("deps", [q]) => {
             let g = game(q)?;
@@ -674,12 +696,27 @@ pub fn restored_text(r: &mods::Restored) -> String {
 /// Nexus versions of the game's mods (cached for 6 h, like the window) against the
 /// installed ones.
 fn updates(g: &games::Game) -> Result<()> {
-    let key = nexus::load_key().context(tr!("no Nexus API key: add it in the window's Settings", "sem chave da API do Nexus: coloque em Configurações, na janela"))?;
-    let list: Vec<_> = mods::list(g).into_iter().filter(|m| m.nexus_key.is_some()).collect();
-    if list.is_empty() {
-        println!("{}", tr!("None of these mods has a Nexus link to check.", "Nenhum destes mods tem link do Nexus para conferir."));
+    let (bananas, list): (Vec<_>, Vec<_>) = mods::list(g).into_iter().filter(|m| m.nexus_key.is_some()).partition(|m| m.source == mods::Source::GameBanana);
+    if list.is_empty() && bananas.is_empty() {
+        println!("{}", tr!("None of these mods has a link to a site to check.", "Nenhum destes mods tem link de um site para conferir."));
         return Ok(());
     }
+    let ids: Vec<u64> = bananas.iter().filter_map(|m| m.nexus_key.as_ref()).map(|k| k.1).collect();
+    let pages = gamebanana::pages(&ids)?;
+    let old: Vec<_> = bananas.iter().filter_map(|m| {
+        let p = pages.iter().find(|p| m.nexus_key.as_ref().is_some_and(|k| k.1 == p.id))?;
+        Some((m, p.newer(m.version.as_deref(), m.nexus.as_ref().map(|n| n.file_id))?))
+    }).collect();
+    for (m, v) in &old {
+        println!("{}  {} → {v}", m.name, m.version.as_deref().unwrap_or("?"));
+    }
+    if list.is_empty() {
+        if old.is_empty() {
+            println!("{}", tr!("All {} mods with a site link are up to date.", "Os {} mods com link de site estão atualizados.", bananas.len()));
+        }
+        return Ok(());
+    }
+    let key = nexus::load_key().context(tr!("no Nexus API key: add it in the window's Settings", "sem chave da API do Nexus: coloque em Configurações, na janela"))?;
     let mut info = meta::load_info();
     let mut newer = 0;
     for m in &list {

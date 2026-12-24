@@ -40,13 +40,13 @@ In **Settings**:
 2. Turn on **Website links**. The site's **Mod Manager Download** button now opens lin-mods. If the
    browser asks which program to use, pick lin-mods.
 
-Thunderstore needs no account.
+Thunderstore and GameBanana need no account.
 
 ## Install a mod
 
 Any of these:
 
-- The **Browse** tab: search the Nexus or Thunderstore, and install. With a free Nexus account the
+- The **Browse** tab: search the Nexus, Thunderstore or GameBanana, and install. With a free Nexus account the
   app opens the page of the file, and you click **Mod Manager Download** there. That is the site's
   rule; Premium accounts download at once, without the site.
 - The download button on the site.

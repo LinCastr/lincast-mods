@@ -279,9 +279,10 @@ pub enum Match {
 pub fn match_installed(l: &Listing, installed: &[Mod]) -> Match {
     let newer = |m: &Mod| m.version.as_deref().is_some_and(|v| !l.version.is_empty() && crate::nexus::is_newer(&l.version, v));
     let same = installed.iter().find(|m| match l.source {
-        Some(Source::Nexus) => m.nexus_key.as_ref().is_some_and(|(_, id)| id.to_string() == l.id),
+        Some(Source::Nexus) => m.nexus_key.as_ref().is_some_and(|(d, id)| !crate::gamebanana::is(d) && id.to_string() == l.id),
+        Some(Source::GameBanana) => m.nexus_key.as_ref().is_some_and(|(d, id)| crate::gamebanana::is(d) && id.to_string() == l.id),
         Some(Source::Thunderstore) => m.ts_key.as_ref().is_some_and(|(ns, n)| format!("{ns}-{n}").eq_ignore_ascii_case(&l.id)),
-        _ => false,
+        Some(Source::Unknown) | None => false,
     });
     if let Some(m) = same {
         return Match::Installed { newer: newer(m) };

@@ -1,8 +1,9 @@
-//! "Browse" tab of a game: search the Nexus or Thunderstore and install from the results.
+//! "Browse" tab of a game: search the Nexus, Thunderstore or GameBanana and install from the results.
 
 use super::nexus_get::{self, Want};
 use super::{AppWindow, BrowseItem, State, install_package};
 use crate::browse::{self, Listing, Match, Sort};
+use crate::gamebanana;
 use crate::mods::{self, Source};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -57,6 +58,7 @@ pub enum Pending {
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
     match l.source {
         Some(Source::Nexus) => crate::meta::nexus_icon(domain, l.id.parse().unwrap_or(0)),
+        Some(Source::GameBanana) => crate::meta::nexus_icon(gamebanana::DOMAIN, l.id.parse().unwrap_or(0)),
         _ => crate::meta::icons_dir().join(format!("ts-{}.png", l.id)),
     }
 }
@@ -66,13 +68,16 @@ fn similar_note(name: &str, from: Source) -> String {
     match from {
         Source::Nexus => tr!("Similar to \"{name}\", installed from the Nexus", "Parecido com \"{name}\", instalado pelo Nexus"),
         Source::Thunderstore => tr!("Similar to \"{name}\", installed from Thunderstore", "Parecido com \"{name}\", instalado pela Thunderstore"),
+        Source::GameBanana => tr!("Similar to \"{name}\", installed from GameBanana", "Parecido com \"{name}\", instalado pelo GameBanana"),
         Source::Unknown => tr!("Similar to \"{name}\", already installed", "Parecido com \"{name}\", já instalado"),
     }
 }
 
 fn downloads(n: u64) -> String {
     match n {
-        0..1_000 => n.to_string(),
+        // GameBanana's search doesn't say.
+        0 => String::new(),
+        1..1_000 => n.to_string(),
         1_000..1_000_000 => format!("{:.1}k", n as f64 / 1e3).replace(".0k", "k"),
         _ => format!("{:.1}M", n as f64 / 1e6).replace(".0M", "M"),
     }
@@ -128,6 +133,7 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     let ts = crate::thunderstore::community_cached(&g.steam).is_some();
     ui.set_has_nexus(true);
     ui.set_has_thunderstore(ts);
+    find_on_gamebanana(ui, g);
     // BepInEx games live on Thunderstore more than on the Nexus.
     ui.set_browse_source(if ts && g.loader == crate::games::Loader::BepInEx { 2 } else { 1 });
     ui.set_browse_query(SharedString::new());
@@ -137,6 +143,16 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     if ui.get_game_tab() == 1 {
         ui.invoke_browse_search();
     }
+}
+
+/// Shows GameBanana when the game has mods there. The site is asked once per game.
+fn find_on_gamebanana(ui: &AppWindow, g: &crate::games::Game) {
+    ui.set_has_gamebanana(gamebanana::there(g));
+    let (weak, g) = (ui.as_weak(), g.clone());
+    std::thread::spawn(move || {
+        let there = gamebanana::game_id(&g).is_ok_and(|id| id.is_some());
+        let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_gamebanana_found(g.steam.appid as i32, there));
+    });
 }
 
 pub fn search(ui: &AppWindow, state: &mut State) {
@@ -161,6 +177,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
                 Some(c) => browse::ts_search(&c, &query, sort, hidden),
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },
+            3 => gamebanana::search(&game, &query, sort, hidden),
             _ => browse::nexus_search(&domain, &query, sort, hidden),
         };
         let installed = mods::list(&game);
@@ -257,10 +274,11 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let l = &r.listing;
     let similar = (r.state == 3).then(|| r.note.clone());
     match l.source {
-        Some(Source::Nexus) => {
+        Some(site @ (Source::Nexus | Source::GameBanana)) => {
             let Ok(mod_id) = l.id.parse() else { return };
-            let have = mods::list(&game).into_iter().filter_map(|m| m.nexus).find(|n| n.mod_id == mod_id).map(|n| n.file_id);
-            let want = Want { domain: game.nexus_domain(), mod_id, name: l.name.clone(), have };
+            let domain = if site == Source::Nexus { game.nexus_domain() } else { gamebanana::DOMAIN.into() };
+            let have = mods::list(&game).into_iter().filter_map(|m| m.nexus).find(|n| n.mod_id == mod_id && n.domain.eq_ignore_ascii_case(&domain)).map(|n| n.file_id);
+            let want = Want { domain, mod_id, name: l.name.clone(), have };
             match similar {
                 Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Download", "Baixar"), Pending::Get(want)),
                 None => nexus_get::one(ui, game, want),

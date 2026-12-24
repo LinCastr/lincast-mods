@@ -62,6 +62,9 @@ pub struct GameDef {
     /// The game's "domain" on the Nexus.
     #[serde(default)]
     pub nexus: Option<String>,
+    /// The game's number on GameBanana, for names that don't match.
+    #[serde(default)]
+    pub gamebanana: Option<u64>,
 
     // The rest is for `loader = "files"`: mods are files copied into the game folder.
     /// Where mods go, relative to the game folder ("" is the game folder itself).

@@ -1975,7 +1975,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .env("LINMODS_NEXUS_API", serve(at))
+        .envs([("LINMODS_NEXUS_API", serve(at.clone())), ("LINMODS_GAMEBANANA", serve(at))])
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -2183,4 +2183,42 @@ fn a_wabbajack_list_becomes_a_profile() {
     fs::write(game.join("Data/Update.esm"), "newer").unwrap();
     let (ok, text) = online(&h, vec![], &args);
     assert!(!ok && text.contains("Update.esm") && !game.join("Data/deep.txt").exists(), "{text}");
+}
+
+#[test]
+fn gamebanana_installs_checks_and_updates() {
+    let h = Home::new("gamebanana");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let zip = |text: &str| fs::read(h.zip(text, &[("textures/hat.dds", text)])).unwrap();
+    let all = "_csvProperties=_idRow%2C_sName%2C_sVersion%2C_aFiles%2C_bIsTrashed%2C_bIsWithheld%2C_aPreviewMedia";
+    // The files on the page: number, archived, its MD5 (none: not said).
+    let page = |version: &str, files: &[(u64, bool, &str)]| {
+        let files: Vec<String> = files.iter().map(|(id, old, md5)| format!(r#"{{"_idRow":{id},"_sFile":"hat-{id}.zip","_bIsArchived":{old},"_tsDateAdded":{id},"_sMd5Checksum":"{md5}","_sDownloadUrl":"BASE/dl/{id}","_sAvState":"done","_sAvResult":"clean"}}"#)).collect();
+        let body = format!(r#"[{{"_idRow":7,"_sName":"Hat","_sVersion":"{version}","_aFiles":[{}]}}]"#, files.join(","));
+        vec![(format!("/Mod/Multi?_csvRowIds=7&{all}"), body.into_bytes()), ("/dl/1".to_string(), zip("one")), ("/dl/2".to_string(), zip("two")), ("/dl/3".to_string(), zip("three"))]
+    };
+    let hat = || fs::read_to_string(game.join("Data/textures/hat.dds")).unwrap_or_default();
+    let install = ["gb", "install", "skyrim", "https://gamebanana.com/mods/7"];
+
+    let (ok, text) = online(&h, page("1.0", &[(1, false, &"0".repeat(32))]), &install);
+    assert!(!ok && text.contains("MD5"), "{text}");
+    assert_eq!(hat(), "");
+    let (ok, text) = online(&h, page("1.0", &[(1, false, "")]), &install);
+    assert!(ok, "{text}");
+    assert_eq!(hat(), "one");
+    let updates = |v: &str, f: &[(u64, bool, &str)]| online(&h, page(v, f), &["updates", "skyrim"]).1;
+    assert!(updates("1.0", &[(1, false, "")]).contains("up to date"));
+    let two = [(1, true, ""), (2, false, "")];
+    assert!(updates("1.1", &two).contains("1.0 → 1.1"));
+    let (ok, text) = online(&h, page("1.1", &two), &install);
+    assert!(ok, "{text}");
+    assert_eq!(hat(), "two", "the archived file is not the one to get");
+    assert!(updates("1.1", &two).contains("up to date"));
+
+    let (ok, text) = online(&h, page("1.1", &[(2, false, ""), (3, false, "")]), &install);
+    assert!(!ok && text.contains("choose the file"), "{text}");
+    let mut third = install.to_vec();
+    third.push("3");
+    assert!(online(&h, page("1.1", &[(2, false, ""), (3, false, "")]), &third).0);
+    assert_eq!(hat(), "three");
 }

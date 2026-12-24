@@ -1,12 +1,12 @@
-//! Getting a mod from the Nexus by its ID, from the search, the update links and the missing
-//! dependencies: finds which file it is and, for Premium accounts, downloads and installs it. The
-//! others get the page of that file, where the site wants its own button clicked.
+//! Getting a mod from the Nexus or GameBanana by its ID, from the search, the update links and the
+//! missing dependencies: finds which file it is, downloads and installs it. The Nexus only gives
+//! files to the app for Premium accounts: the others get the page of that file, where the site wants its own button clicked.
 
 use super::{AppWindow, INSTALL_LOCK, import_list, set_msg, set_progress, versions_prompt};
 use crate::collections::Item;
 use crate::games::Game;
 use crate::versions::{self, From, Version};
-use crate::{log, nexus};
+use crate::{gamebanana, log, nexus};
 use slint::ComponentHandle;
 
 /// A mod to get. `have`: the file of it that is installed.
@@ -35,6 +35,20 @@ fn is_premium() -> bool {
     nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, premium)| premium))
 }
 
+/// Does this site give its files to the app, without a click on the page?
+pub fn direct(domain: &str) -> bool {
+    gamebanana::is(domain) || is_premium()
+}
+
+/// The files to choose from. Nothing: only the page can tell.
+fn find(want: &Want, key: Option<&str>) -> anyhow::Result<Vec<Version>> {
+    match key {
+        _ if gamebanana::is(&want.domain) => gamebanana::to_get(want.mod_id, want.have),
+        Some(key) => Ok(versions::to_get(&nexus::files(&want.domain, want.mod_id, key)?, &want.domain, want.mod_id, want.have)),
+        None => Ok(Vec::new()),
+    }
+}
+
 fn open_page(weak: &slint::Weak<AppWindow>, page: &str) {
     super::open(page);
     let _ = weak.upgrade_in_event_loop(|ui| {
@@ -46,14 +60,18 @@ pub fn one(ui: &AppWindow, game: Game, want: Want) {
     set_progress(ui, tr!("Looking for the files of {}…", "Procurando os arquivos de {}…", want.name));
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let domain = &want.domain;
-        let page = nexus::mod_page(domain, want.mod_id);
-        // The list of files needs a key. Without it, the page of the mod is as far as it goes.
-        let Some(key) = nexus::load_key() else { return open_page(&weak, &page) };
-        let found = match nexus::files(domain, want.mod_id, &key) {
-            Ok(v) => versions::to_get(&v, domain, want.mod_id, want.have),
+        let page = nexus::mod_page(&want.domain, want.mod_id);
+        // The Nexus' list of files needs a key. Without it, the page of the mod is as far as it goes.
+        let found = match find(&want, nexus::load_key().as_deref()) {
+            Ok(v) => v,
+            Err(e) if gamebanana::is(&want.domain) => {
+                let msg = format!("{}: {e:#}", want.name);
+                log::line(&msg);
+                let _ = weak.upgrade_in_event_loop(move |ui| set_msg(&ui, msg, true));
+                return;
+            }
             Err(e) => {
-                log::line(&format!("files of {domain}/{}: {e:#}", want.mod_id));
+                log::line(&format!("files of {page}: {e:#}"));
                 Vec::new()
             }
         };
@@ -76,32 +94,41 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
     ui.set_busy(true);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Some(key) = nexus::load_key() else {
-            for w in &wants {
-                super::open(&nexus::mod_page(&w.domain, w.mod_id));
+        let key = nexus::load_key();
+        let all_direct = is_premium();
+        let (mut now, mut pages, mut unclear) = (Vec::new(), Vec::new(), Vec::new());
+        for w in wants {
+            let file_id = match find(&w, key.as_deref()) {
+                Ok(list) => match list.as_slice() {
+                    [Version { from: From::Nexus { source, .. }, .. }] => source.file_id,
+                    [] if key.is_none() => 0,
+                    _ => {
+                        unclear.push(tr!("{}: its page has several files; get it by itself to choose", "{}: a página dele tem vários arquivos; baixe ele sozinho para escolher", w.name));
+                        continue;
+                    }
+                },
+                Err(e) => {
+                    unclear.push(format!("{}: {e:#}", w.name));
+                    continue;
+                }
+            };
+            let to = if all_direct || gamebanana::is(&w.domain) { &mut now } else { &mut pages };
+            to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
+        }
+        if key.is_none() && !pages.is_empty() {
+            for i in &pages {
+                super::open(&nexus::mod_page(&i.domain, i.mod_id));
             }
             let _ = weak.upgrade_in_event_loop(|ui| {
                 ui.set_busy(false);
                 set_msg(&ui, tr!("On each page, click \"Mod Manager Download\": they come back here and install.", "Em cada página, clique em \"Mod Manager Download\": eles voltam para cá e instalam."), false);
             });
-            return;
-        };
-        let (mut items, mut unclear) = (Vec::new(), Vec::new());
-        for w in wants {
-            match nexus::files(&w.domain, w.mod_id, &key).map(|v| versions::to_get(&v, &w.domain, w.mod_id, w.have)) {
-                Ok(list) => match list.as_slice() {
-                    [Version { from: From::Nexus { source, .. }, .. }] => {
-                        items.push(Item { domain: w.domain, mod_id: w.mod_id, file_id: source.file_id, name: w.name, optional: false });
-                    }
-                    _ => unclear.push(tr!("{}: its page has several files; get it by itself to choose", "{}: a página dele tem vários arquivos; baixe ele sozinho para escolher", w.name)),
-                },
-                Err(e) => unclear.push(format!("{}: {e:#}", w.name)),
-            }
+        } else if !pages.is_empty() {
+            import_list::open_pages(&weak, pages, std::mem::take(&mut unclear));
         }
-        if is_premium() {
+        if !now.is_empty() || !unclear.is_empty() {
             let _lock = INSTALL_LOCK.lock();
-            return import_list::get_items(weak, game, items, unclear);
+            import_list::get_items(weak, game, now, unclear);
         }
-        import_list::open_pages(&weak, items, unclear);
     });
 }

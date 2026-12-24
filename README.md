@@ -29,9 +29,9 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 ## Features
 
 **Finding mods**
-- **Browse** tab in every game: search the **Nexus** or **Thunderstore** without leaving the
-  app. Results show what you already have, what has a newer version, and the same mod installed
-  from the other site.
+- **Browse** tab in every game: search the **Nexus**, **Thunderstore** or **GameBanana** without
+  leaving the app. Results show what you already have, what has a newer version, and the same mod installed
+  from another site.
 - The website buttons, Nexus **"Mod Manager Download"** and Thunderstore **"Install with Mod
   Manager"**, open straight in lin-mods.
 - **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium
@@ -215,8 +215,9 @@ plugins <game> sort             put them in the order LOOT suggests
 generated <game>                list the files that mods created while you played
 restore <game>                  send everything the app installed to the trash
 deps <game>                     list missing dependencies (SMAPI)
-updates <game>                  check the game's Nexus mods for new versions
-search <game> nexus|ts [words]  search mods on the Nexus or Thunderstore
+updates <game>                  check the game's mods for new versions
+search <game> <site> [words]    search mods on a site: nexus, ts (Thunderstore) or gb (GameBanana)
+gb install <game> <mod> [file]  install a mod from GameBanana (its address or number)
 ts install <game> <package>     install a Thunderstore package and its dependencies
                                 (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
 tools <game> [add <file> [options] | run <name> | remove <name>]

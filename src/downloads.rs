@@ -291,23 +291,48 @@ fn download(id: u64, changed: &dyn Fn()) -> Result<Downloaded> {
         change(id, |i| i.state = State::Done);
         return Ok(result(&item));
     }
+    if crate::gamebanana::is(&item.source.domain) {
+        let s = &item.source;
+        let d = crate::gamebanana::download(s.mod_id, s.file_id)?;
+        let source = NexusSource { version: d.version, ..s.clone() };
+        // Both sites number their files from 1.
+        let path = dir().join(format!("gamebanana-{}", s.file_id)).join(&d.file_name);
+        let want = Expected { size: d.size, md5: d.md5, ..Default::default() };
+        return bring(id, Found { name: d.mod_name, path, source, want, url: &|| Ok(d.url.clone()) }, changed);
+    }
     let key = nexus::load_key().ok_or_else(|| anyhow!("{}", tr!("the Nexus API key is missing: see Settings", "falta a chave da API do Nexus: veja em Configurações")))?;
     let s = &item.source;
     let link = with(|l| l.links.get(&id).cloned()).filter(|l| !l.expired());
     let link = link.unwrap_or(NxmLink { domain: s.domain.clone(), mod_id: s.mod_id, file_id: s.file_id, key: None, expires: None });
     let info = nexus::file_info(&link, &key)?;
     let path = dir().join(link.file_id.to_string()).join(&info.file_name);
-    if item.path != path && !item.path.as_os_str().is_empty() {
+    let want = Expected { size: info.size, ..Default::default() };
+    bring(id, Found { name: info.mod_name, path, source: info.source, want, url: &|| nexus::address(&link, &key) }, changed)
+}
+
+/// What the site says about an item of the queue.
+struct Found<'a> {
+    name: String,
+    path: PathBuf,
+    source: NexusSource,
+    want: Expected,
+    /// Asked at the last moment: the Nexus' addresses don't last.
+    url: &'a dyn Fn() -> Result<String>,
+}
+
+fn bring(id: u64, f: Found, changed: &dyn Fn()) -> Result<Downloaded> {
+    let item = get(id).ok_or(Stopped)?;
+    if item.path != f.path && !item.path.as_os_str().is_empty() {
         delete_file(&item.path);
     }
     change(id, |i| {
-        i.name = info.mod_name.clone();
-        i.path = path.clone();
-        i.size = info.size.unwrap_or(0);
-        i.source = info.source.clone();
+        i.name = f.name.clone();
+        i.path = f.path.clone();
+        i.size = f.want.size.unwrap_or(0);
+        i.source = f.source.clone();
     });
     changed();
-    let url = nexus::address(&link, &key)?;
+    let url = (f.url)()?;
     let mut last = u64::MAX;
     let mut progress = |done: u64, total: u64| {
         let step = (done * 100).checked_div(total).unwrap_or(done >> 20);
@@ -321,13 +346,12 @@ fn download(id: u64, changed: &dyn Fn()) -> Result<Downloaded> {
             changed();
         }
     };
-    let want = Expected { size: info.size, sha256: None };
-    fetch::file(&url, &path, &want, &|| state(id) == Some(State::Running), &mut progress)?;
+    fetch::file(&url, &f.path, &f.want, &|| state(id) == Some(State::Running), &mut progress)?;
     change(id, |i| {
         i.state = State::Done;
         i.done = i.size;
     });
-    get(id).map(|i| result(&i)).context("download")
+    get(id).map(|i| Downloaded { path: i.path, mod_name: i.name, source: i.source }).context("download")
 }
 
 /// Changes the folder of the next downloads. The files that are there stay where they are.

@@ -13,6 +13,7 @@ name = "Slime Rancher 2"
 steam = [1657630]
 loader = "melonloader"     # or "smapi", "bepinex", "files"
 nexus = "slimerancher2"    # the game's name in Nexus addresses
+# gamebanana = 1234        # its number on GameBanana, when the name there is another one
 ```
 
 `steam` lists the AppIDs. Without it, and for games from other launchers, the name has to match

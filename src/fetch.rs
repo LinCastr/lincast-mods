@@ -33,6 +33,8 @@ impl std::error::Error for Stopped {}
 pub struct Expected {
     pub size: Option<u64>,
     pub sha256: Option<String>,
+    /// For sites that say nothing better.
+    pub md5: Option<String>,
 }
 
 pub fn part(to: &Path) -> PathBuf {
@@ -116,6 +118,11 @@ fn check(part: &Path, name: &Path, want: &Expected) -> Result<()> {
     {
         bail!("{} (SHA-256)", damaged());
     }
+    if let Some(sum) = &want.md5
+        && digest::<md5::Md5>(part)? != sum.to_lowercase()
+    {
+        bail!("{} (MD5)", damaged());
+    }
     // The list of files is at the end of a zip: a cut file has none.
     let is_zip = name.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     if is_zip && zip::ZipArchive::new(fs::File::open(part)?).is_err() {
@@ -125,7 +132,11 @@ fn check(part: &Path, name: &Path, want: &Expected) -> Result<()> {
 }
 
 pub fn sha256(p: &Path) -> Result<String> {
-    let mut hash = Sha256::new();
+    digest::<Sha256>(p)
+}
+
+fn digest<D: Digest>(p: &Path) -> Result<String> {
+    let mut hash = D::new();
     let mut f = fs::File::open(p)?;
     let mut buf = vec![0u8; 256 * 1024];
     loop {
@@ -188,7 +199,7 @@ mod tests {
         let d = dir("resume");
         let to = d.join("f.bin");
         let (url, t) = serve(vec![8, 20]);
-        let want = Expected { size: Some(20), sha256: None };
+        let want = Expected { size: Some(20), ..Default::default() };
         assert!(file(&url, &to, &want, &|| true, &mut |_, _| {}).is_err());
         assert!(!to.exists() && part(&to).exists());
         let mut seen = Vec::new();
@@ -204,8 +215,9 @@ mod tests {
     fn a_wrong_file_is_not_kept() {
         let d = dir("bad");
         for (name, want) in [
-            ("size.bin", Expected { size: Some(21), sha256: None }),
-            ("hash.bin", Expected { size: None, sha256: Some("00".repeat(32)) }),
+            ("size.bin", Expected { size: Some(21), ..Default::default() }),
+            ("hash.bin", Expected { sha256: Some("00".repeat(32)), ..Default::default() }),
+            ("sum.bin", Expected { md5: Some("00".repeat(16)), ..Default::default() }),
             ("not.zip", Expected::default()),
         ] {
             let (url, t) = serve(vec![20]);

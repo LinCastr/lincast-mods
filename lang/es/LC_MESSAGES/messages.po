@@ -210,9 +210,6 @@ msgstr "Buscando actualizaciones…"
 msgid "Revision {n} of {} is out: profile menu › Collections."
 msgstr "Salió la revisión {n} de {}: menú del perfil › Colecciones."
 
-msgid "None of these mods has a Nexus or Thunderstore link to check."
-msgstr "Ninguno de estos mods tiene un enlace de Nexus o Thunderstore para comprobar."
-
 msgid "Add your Nexus API key in Settings to check the Nexus mods."
 msgstr "Pon tu clave de la API de Nexus en Ajustes para comprobar los mods de Nexus."
 
@@ -275,9 +272,6 @@ msgstr "Enlace de Nexus: {e:#}"
 
 msgid "The link is for \"{}\", which is not among the detected games with a mod loader."
 msgstr "El enlace es para \"{}\", que no está entre los juegos con cargador de mods detectados."
-
-msgid "Downloading from the Nexus…"
-msgstr "Descargando de Nexus…"
 
 msgid "Mod not installed"
 msgstr "Mod no instalado"
@@ -1233,9 +1227,6 @@ msgstr " No los instaló la app, así que siguen ahí: {}."
 msgid "no Nexus API key: add it in the window's Settings"
 msgstr "no hay clave de la API de Nexus: ponla en los Ajustes de la ventana"
 
-msgid "None of these mods has a Nexus link to check."
-msgstr "Ninguno de estos mods tiene un enlace de Nexus para comprobar."
-
 msgid "All {total} mods linked to the Nexus are up to date."
 msgstr "Los {total} mods con enlace a Nexus están al día."
 
@@ -1754,3 +1745,48 @@ msgstr "\nQuedaron fuera: {}"
 
 msgid "Download"
 msgstr "Descargar"
+
+msgid "this page is no longer on GameBanana"
+msgstr "esta página ya no está en GameBanana"
+
+msgid "couldn't reach GameBanana"
+msgstr "no se pudo conectar con GameBanana"
+
+msgid "this game is not on GameBanana"
+msgstr "este juego no está en GameBanana"
+
+msgid "new file"
+msgstr "archivo nuevo"
+
+msgid "its page has no file to install"
+msgstr "su página no tiene ningún archivo para instalar"
+
+msgid "this file is no longer on GameBanana"
+msgstr "este archivo ya no está en GameBanana"
+
+msgid "GameBanana's antivirus found a problem in this file"
+msgstr "el antivirus de GameBanana encontró un problema en este archivo"
+
+msgid "Similar to \"{name}\", installed from GameBanana"
+msgstr "Parecido a \"{name}\", instalado desde GameBanana"
+
+msgid "\"{name}\" from GameBanana is also installed: keep only one"
+msgstr "\"{name}\" de GameBanana también está instalado: deja solo uno"
+
+msgid "Downloading…"
+msgstr "Descargando…"
+
+msgid "None of these mods has a link to a site to check."
+msgstr "Ninguno de estos mods tiene un enlace de un sitio que comprobar."
+
+msgid "All {} mods with a site link are up to date."
+msgstr "Los {} mods con enlace a un sitio están actualizados."
+
+msgid "not the address of a mod on GameBanana"
+msgstr "no es la dirección de un mod en GameBanana"
+
+msgid "choose the file by its number"
+msgstr "elige el archivo por su número"
+
+msgid "Mods"
+msgstr "Mods"

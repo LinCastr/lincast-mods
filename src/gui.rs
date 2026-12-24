@@ -1,7 +1,7 @@
 //! Main window.
 
 use crate::games::{self, Game};
-use crate::{config, desktop, downloads, install, ipc, loaders, log, mods, nexus, steam, theme};
+use crate::{config, desktop, downloads, gamebanana, install, ipc, loaders, log, mods, nexus, steam, theme};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -226,6 +226,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                     mods::Source::Unknown => 0,
                     mods::Source::Nexus => 1,
                     mods::Source::Thunderstore => 2,
+                    mods::Source::GameBanana => 3,
                 },
                 update: update.into(),
                 missing: missing.into(),
@@ -295,6 +296,7 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
 fn update_key(m: &mods::Mod) -> Option<String> {
     match (&m.ts_key, &m.nexus_key) {
         (Some((ns, n)), _) => Some(format!("ts:{}-{}", ns, n).to_lowercase()),
+        (_, Some((d, id))) if gamebanana::is(d) => Some(format!("gb:{id}")),
         (_, Some((_, id))) => Some(format!("nexus:{id}")),
         _ => None,
     }
@@ -305,7 +307,7 @@ fn update_key(m: &mods::Mod) -> Option<String> {
 fn updatable(ui: &AppWindow, state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
     let account = ui.get_nexus_ok();
     let has_update = |m: &mods::Mod| update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)));
-    mods.into_iter().filter(|m| (account || m.ts_key.is_some()) && has_update(m)).collect()
+    mods.into_iter().filter(|m| (account || m.ts_key.is_some() || m.source == mods::Source::GameBanana) && has_update(m)).collect()
 }
 
 fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
@@ -334,9 +336,14 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         .iter()
         .filter_map(|m| m.ts_key.as_ref().map(|(ns, n)| (format!("{ns}-{n}").to_lowercase(), m.version.clone())))
         .collect();
+    let bananas: Vec<(u64, Option<String>, Option<u64>)> = list
+        .iter()
+        .filter(|m| m.source == mods::Source::GameBanana)
+        .filter_map(|m| Some((m.nexus_key.as_ref()?.1, m.version.clone(), m.nexus.as_ref().map(|n| n.file_id))))
+        .collect();
     let remotes: Vec<(String, u64, Option<String>)> = list
         .iter()
-        .filter(|m| m.ts_key.is_none())
+        .filter(|m| m.source == mods::Source::Nexus)
         .filter_map(|m| m.nexus_key.clone().map(|(d, id)| (d, id, m.version.clone())))
         .collect();
     let weak = ui.as_weak();
@@ -364,7 +371,19 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
                 Err(e) => log::line(&format!("thunderstore {c}: {e:#}")),
             }
         }
-        let total = remotes.len() + packages.len();
+        if !bananas.is_empty() {
+            let pages = gamebanana::pages(&bananas.iter().map(|b| b.0).collect::<Vec<_>>());
+            for p in pages.inspect_err(|e| log::line(&format!("gamebanana: {e:#}"))).unwrap_or_default() {
+                let icon = crate::meta::nexus_icon(gamebanana::DOMAIN, p.id);
+                if let Some(url) = p.picture.as_ref().filter(|_| !icon.is_file()) {
+                    let _ = crate::meta::fetch_nexus_icon(url, &icon);
+                }
+                if let Some(v) = bananas.iter().find(|b| b.0 == p.id).and_then(|(_, version, file)| p.newer(version.as_deref(), *file)) {
+                    found.insert(format!("gb:{}", p.id), v.into());
+                }
+            }
+        }
+        let total = remotes.len() + packages.len() + bananas.len();
         let key = nexus::load_key();
         let mut info = crate::meta::load_info();
         let mut fresh_icons = 0;
@@ -421,7 +440,7 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
                     return;
                 }
                 let msg = if total == 0 {
-                    tr!("None of these mods has a Nexus or Thunderstore link to check.", "Nenhum destes mods tem link do Nexus ou da Thunderstore para conferir.")
+                    tr!("None of these mods has a link to a site to check.", "Nenhum destes mods tem link de um site para conferir.")
                 } else if no_key {
                     tr!("Add your Nexus API key in Settings to check the Nexus mods.", "Coloque a sua chave da API do Nexus em Configurações para conferir os mods do Nexus.")
                 } else {
@@ -502,7 +521,7 @@ fn properties(g: &Game, id: &str) -> Option<(String, Vec<PropRow>)> {
         }
     }
     if let Some((d, nid)) = &m.nexus_key {
-        add("Nexus".into(), nexus::mod_page(d, *nid).replace("?tab=files", ""));
+        add(if gamebanana::is(d) { "GameBanana" } else { "Nexus" }.into(), nexus::mod_page(d, *nid).replace("?tab=files", ""));
     }
     Some((m.name, rows))
 }
@@ -742,7 +761,7 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
 
 /// Downloads an item of the queue and installs it, off the UI thread.
 fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_collection: bool) {
-    let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Downloading from the Nexus…", "Baixando do Nexus…")));
+    let _ = weak.upgrade_in_event_loop(|ui| set_progress(&ui, tr!("Downloading…", "Baixando…")));
     std::thread::spawn(move || {
         let appid = game.steam.appid as i32;
         let game_name = game.steam.name.clone();
@@ -784,9 +803,9 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
                 // Other games: the Nexus lists the mod's requirements. SMAPI mods are
                 // checked from their manifests when the mods folder changes.
                 if !of_collection {
-                    ask_nexus_deps(&weak, &game, &rec.name, mod_id);
+                    ask_nexus_deps(&weak, &game, &rec.name, &dl.source);
                 }
-                match rec.warning.or_else(|| twin_warning(&game, &rec.name, mods::Source::Nexus)) {
+                match rec.warning.or_else(|| twin_warning(&game, &rec.name, mods::Source::of(&dl.source.domain))) {
                     Some(w) => finish(&weak, tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                     None => finish(&weak, tr!("Installed: {}", "Instalado: {}", rec.name), false),
                 }
@@ -813,9 +832,10 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
 
 /// Offers the download pages of what the mod's Nexus page says it needs. SMAPI mods are
 /// checked from their manifests instead.
-fn ask_nexus_deps(weak: &slint::Weak<AppWindow>, game: &Game, mod_name: &str, mod_id: u64) {
-    if game.loader != games::Loader::Smapi
-        && let Ok(missing) = crate::deps::nexus_missing(game, mod_id)
+fn ask_nexus_deps(weak: &slint::Weak<AppWindow>, game: &Game, mod_name: &str, source: &crate::records::NexusSource) {
+    if !gamebanana::is(&source.domain)
+        && game.loader != games::Loader::Smapi
+        && let Ok(missing) = crate::deps::nexus_missing(game, source.mod_id)
         && !missing.is_empty()
     {
         let (appid, name) = (game.steam.appid as i32, mod_name.to_string());
@@ -978,6 +998,7 @@ fn twin_warning(game: &Game, installed_name: &str, from: mods::Source) -> Option
     Some(match twin.source {
         mods::Source::Nexus => tr!("\"{name}\" from the Nexus is also installed: keep only one", "o \"{name}\" do Nexus também está instalado: deixe só um"),
         mods::Source::Thunderstore => tr!("\"{name}\" from Thunderstore is also installed: keep only one", "o \"{name}\" da Thunderstore também está instalado: deixe só um"),
+        mods::Source::GameBanana => tr!("\"{name}\" from GameBanana is also installed: keep only one", "o \"{name}\" do GameBanana também está instalado: deixe só um"),
         mods::Source::Unknown => tr!("\"{name}\" is also installed: keep only one", "o \"{name}\" também está instalado: deixe só um"),
     })
 }
@@ -1953,6 +1974,16 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         ui.on_nexus_account_changed(move || {
             if let Some(ui) = weak.upgrade() {
                 refresh_mods(&ui, &state.borrow());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_gamebanana_found(move |appid, there| {
+            if let Some(ui) = weak.upgrade()
+                && state.borrow().game().is_some_and(|g| g.steam.appid == appid as u32)
+            {
+                ui.set_has_gamebanana(there);
             }
         });
     }

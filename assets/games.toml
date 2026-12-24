@@ -294,6 +294,7 @@ name = "Resident Evil 2"
 steam = [883710]
 loader = "files"
 nexus = "residentevil22019"
+gamebanana = 6903
 patches = true
 loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
@@ -309,6 +310,7 @@ name = "Resident Evil 3"
 steam = [952060]
 loader = "files"
 nexus = "residentevil32020"
+gamebanana = 11476
 patches = true
 loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
@@ -324,6 +326,7 @@ name = "Resident Evil 4"
 steam = [2050650]
 loader = "files"
 nexus = "residentevil42023"
+gamebanana = 18219
 patches = true
 loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]

@@ -14,6 +14,14 @@ pub enum Source {
     Unknown,
     Nexus,
     Thunderstore,
+    GameBanana,
+}
+
+impl Source {
+    /// Of a page: GameBanana's are in the same place as the Nexus'.
+    pub fn of(domain: &str) -> Source {
+        if crate::gamebanana::is(domain) { Source::GameBanana } else { Source::Nexus }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -318,7 +326,7 @@ fn list_records(game: &Game) -> Vec<Mod> {
             nexus_key: r.nexus.as_ref().map(|n| (n.domain.clone(), n.mod_id)),
             smapi_nexus_id: None,
             icon_src: None,
-            source: if r.nexus.is_some() { Source::Nexus } else { Source::Unknown },
+            source: r.nexus.as_ref().map_or(Source::Unknown, |n| Source::of(&n.domain)),
             ts_key: None,
             nexus: r.nexus,
             name: r.name,
@@ -362,8 +370,8 @@ pub fn list(game: &Game) -> Vec<Mod> {
         }
         m.source = if m.ts_key.is_some() {
             Source::Thunderstore
-        } else if m.nexus_key.is_some() {
-            Source::Nexus
+        } else if let Some((domain, _)) = &m.nexus_key {
+            Source::of(domain)
         } else {
             Source::Unknown
         };

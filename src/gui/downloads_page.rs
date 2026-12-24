@@ -2,7 +2,7 @@
 
 use super::{AppWindow, DownloadItem, State, download_and_install, human_size, open, replace_prompt, set_msg};
 use crate::downloads::{self, Item, State as Step};
-use crate::{collections, nexus};
+use crate::collections;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -84,8 +84,7 @@ fn start(ui: &AppWindow, state: &State, id: u64) {
     }
     // The link's one-time key is gone: only a premium account goes on without another click.
     std::thread::spawn(move || {
-        let premium = nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, p)| p));
-        if premium {
+        if super::nexus_get::direct(&item.source.domain) {
             downloads::resume(id);
             return download_and_install(weak, game, id, false);
         }

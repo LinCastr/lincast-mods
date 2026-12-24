@@ -146,6 +146,9 @@ fn not_in(c: &Collection, files: &HashSet<(String, u64)>, mods: &HashSet<(String
 
 /// Page with the download button of a file, for free accounts. It gives back an nxm:// link.
 pub fn page(i: &Item) -> String {
+    if crate::gamebanana::is(&i.domain) {
+        return crate::gamebanana::page(i.mod_id);
+    }
     format!("https://www.nexusmods.com/{}/mods/{}?tab=files&file_id={}&nmm=1", i.domain, i.mod_id, i.file_id)
 }
 

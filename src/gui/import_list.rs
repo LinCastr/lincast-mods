@@ -312,7 +312,7 @@ pub fn run_collection(ui: &AppWindow, plan: Plan) {
 }
 
 /// Turns on what is there and gets the rest. In a thread that holds the install lock.
-fn collect(weak: slint::Weak<AppWindow>, plan: Plan, new: bool) {
+fn collect(weak: slint::Weak<AppWindow>, mut plan: Plan, new: bool) {
     if let Err(e) = turn_on(&plan, new) {
         let msg = format!("{}: {e:#}", plan.name);
         log::line(&msg);
@@ -324,6 +324,15 @@ fn collect(weak: slint::Weak<AppWindow>, plan: Plan, new: bool) {
     }
     if plan.items.is_empty() && plan.of.is_some() || plan.premium && !plan.items.is_empty() {
         return download_all(weak, plan);
+    }
+    // GameBanana's need no click on a page.
+    let (now, rest) = std::mem::take(&mut plan.items).into_iter().partition::<Vec<_>, _>(|i| crate::gamebanana::is(&i.domain));
+    plan.items = rest;
+    if !now.is_empty() {
+        get_items(weak.clone(), plan.game.clone(), now, Vec::new());
+        if plan.items.is_empty() {
+            return;
+        }
     }
     let appid = plan.game.steam.appid as i32;
     let first = plan.items.first().map(collections::page);
@@ -395,10 +404,10 @@ pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
     true
 }
 
-/// Downloads and installs files of the Nexus. `failed`: what is known to be left out, for the
+/// Downloads and installs files that need no click on a page. `failed`: what is known to be left out, for the
 /// message at the end. In a thread that holds the install lock.
 pub fn get_items(weak: slint::Weak<AppWindow>, game: Game, items: Vec<Item>, failed: Vec<String>) {
-    let plan = Plan { game, name: "Nexus".into(), items, there: Vec::new(), premium: true, of: None, fresh: BTreeSet::new(), gone: Vec::new() };
+    let plan = Plan { game, name: tr!("Mods", "Mods"), items, there: Vec::new(), premium: true, of: None, fresh: BTreeSet::new(), gone: Vec::new() };
     download_rest(weak, plan, failed);
 }
 

@@ -71,7 +71,7 @@ fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {
         From::Nexus { source, whole } => (source, whole),
     };
     if let Some(path) = v.kept {
-        let name = mods::list(&game).into_iter().find(|m| m.nexus_key.as_ref().is_some_and(|k| k.1 == source.mod_id)).map(|m| m.name);
+        let name = mods::list(&game).into_iter().find(|m| m.nexus_key.as_ref().is_some_and(|k| k.1 == source.mod_id && k.0 == source.domain)).map(|m| m.name);
         let job = replace_prompt::Job::Archive { path, name, nexus: Some(source), choices: None, fresh: whole };
         return replace_prompt::run(ui, state, appid, vec![job], false);
     }
@@ -79,14 +79,14 @@ fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {
         downloads::want_fresh(&source);
     }
     let weak = ui.as_weak();
-    set_progress(ui, tr!("Downloading from the Nexus…", "Baixando do Nexus…"));
+    set_progress(ui, tr!("Downloading…", "Baixando…"));
     std::thread::spawn(move || get(weak, game, source));
 }
 
-/// Downloads and installs a file of the Nexus, or opens its page when the account isn't Premium.
+/// Downloads and installs a file, or opens its page on the Nexus when the account isn't Premium.
 /// Not for the window's thread.
 pub fn get(weak: slint::Weak<AppWindow>, game: Game, source: NexusSource) {
-    if nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, premium)| premium)) {
+    if super::nexus_get::direct(&source.domain) {
         let link = nexus::NxmLink { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, key: None, expires: None };
         let id = downloads::add(game.steam.appid, &game.steam.name, link);
         return download_and_install(weak, game, id, false);

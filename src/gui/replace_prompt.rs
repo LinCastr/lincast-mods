@@ -133,7 +133,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
                     if let Some(n) = &nexus {
                         crate::downloads::installed(&path);
                         if crate::curated::waiting(&game, n.mod_id, n.file_id).is_none() {
-                            super::ask_nexus_deps(&weak, &game, &rec.name, n.mod_id);
+                            super::ask_nexus_deps(&weak, &game, &rec.name, n);
                         }
                         all_there = crate::curated::arrived(&game, n);
                     }

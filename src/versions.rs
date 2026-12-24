@@ -6,7 +6,7 @@ use crate::games::Game;
 use crate::mods::Mod;
 use crate::records::NexusSource;
 use crate::thunderstore::PackageRef;
-use crate::{browse, nexus, thunderstore};
+use crate::{browse, gamebanana, nexus, thunderstore};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -54,6 +54,7 @@ pub fn list(game: &Game, m: &Mod) -> Result<Vec<Version>> {
     };
     let now = m.nexus.as_ref().map(|n| n.file_id);
     let mut all = match nexus::load_key() {
+        _ if gamebanana::is(domain) => gamebanana::versions(*id, now)?,
         Some(key) => from_page(&nexus::files(domain, *id, &key)?, domain, *id),
         None => Vec::new(),
     };

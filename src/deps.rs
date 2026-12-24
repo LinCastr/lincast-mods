@@ -214,7 +214,7 @@ pub fn nexus_missing(game: &Game, mod_id: u64) -> Result<Vec<Missing>> {
         .map_err(|e| anyhow!(e.to_string()))
         .context("Nexus")?
         .into_json()?;
-    let installed: HashSet<u64> = mods::list(game).into_iter().filter_map(|m| m.nexus_key.map(|(_, id)| id)).collect();
+    let installed: HashSet<u64> = mods::list(game).into_iter().filter_map(|m| m.nexus_key.filter(|(d, _)| !crate::gamebanana::is(d)).map(|(_, id)| id)).collect();
     let nodes = &v["data"]["legacyModsByDomain"]["nodes"][0]["modRequirements"]["nexusRequirements"]["nodes"];
     Ok(nodes
         .as_array()

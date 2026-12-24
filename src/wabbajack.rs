@@ -455,7 +455,7 @@ fn cdn(url: &str, to: &Path, size: u64, step: &dyn Fn(u64)) -> Result<()> {
 
 fn download(a: &Archive, key: Option<&str>, step: &dyn Fn(u64)) -> Result<PathBuf> {
     let at = store().join(&a.name);
-    let want = Expected { size: Some(a.size), sha256: None };
+    let want = Expected { size: Some(a.size), ..Default::default() };
     match &a.from {
         From::Nexus { domain, mod_id, file_id } => {
             let link = nexus::NxmLink { domain: domain.clone(), mod_id: *mod_id, file_id: *file_id, key: None, expires: None };

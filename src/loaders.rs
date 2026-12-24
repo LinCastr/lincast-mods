@@ -199,7 +199,7 @@ pub fn install(game: &SteamGame, loader: Loader, mut progress: impl FnMut(u64, u
     let dest_dir = cache_dir();
     let file = dest_dir.join(&name);
     if !file.is_file() {
-        let want = crate::fetch::Expected { size: None, sha256 };
+        let want = crate::fetch::Expected { sha256, ..Default::default() };
         crate::fetch::file(&url, &file, &want, &|| true, &mut progress).with_context(|| tr!("couldn't download {name}", "falha ao baixar {name}"))?;
     }
     let mut tmp = crate::install::TempDir::new()?;

@@ -199,6 +199,9 @@ pub fn mod_info(domain: &str, mod_id: u64, key: &str) -> Result<crate::meta::Nex
 }
 
 pub fn mod_page(domain: &str, mod_id: u64) -> String {
+    if crate::gamebanana::is(domain) {
+        return crate::gamebanana::page(mod_id);
+    }
     format!("https://www.nexusmods.com/{domain}/mods/{mod_id}?tab=files")
 }
 

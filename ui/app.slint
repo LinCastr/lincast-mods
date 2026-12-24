@@ -15,9 +15,10 @@ export global Theme {
     in-out property <color> on-accent: #ffffff;
     in-out property <color> warn: #e0b04a;
     in-out property <color> error: #e5534b;
-    // Brand marks of the two mod sites (their own colors, not the theme's).
+    // Brand marks of the mod sites (their own colors, not the theme's).
     out property <color> nexus: #da8e35;
     out property <color> thunderstore: #23ffb0;
+    out property <color> gamebanana: #f2d13c;
     out property <length> radius: 6px;
 }
 
@@ -1112,10 +1113,10 @@ component ModRow inherits Rectangle {
                 max-width: self.preferred-width;
             }
             Image {
-                source: item.source == 1 ? @image-url("icons/nexus.svg") : item.source == 2 ? @image-url("icons/thunderstore.svg") : @image-url("icons/unknown.svg");
+                source: item.source == 1 ? @image-url("icons/nexus.svg") : item.source == 2 ? @image-url("icons/thunderstore.svg") : item.source == 3 ? @image-url("icons/gamebanana.svg") : @image-url("icons/unknown.svg");
                 width: 13px;
                 y: (parent.height - self.height) / 2;
-                colorize: item.source == 1 ? Theme.nexus : item.source == 2 ? Theme.thunderstore : Theme.faint;
+                colorize: item.source == 1 ? Theme.nexus : item.source == 2 ? Theme.thunderstore : item.source == 3 ? Theme.gamebanana : Theme.faint;
                 opacity: item.enabled ? (item.source == 0 ? 0.7 : 0.85) : 0.4;
             }
             if item.missing != "": Text {
@@ -2764,6 +2765,8 @@ export component AppWindow inherits Window {
     in-out property <int> game-tab;
     in property <bool> has-nexus;
     in property <bool> has-thunderstore;
+    in property <bool> has-gamebanana;
+    callback gamebanana-found(int, bool);
     // 1 Nexus, 2 Thunderstore.
     in-out property <int> browse-source: 1;
     in-out property <string> browse-query;
@@ -3751,6 +3754,35 @@ export component AppWindow inherits Window {
                             root.browse-search();
                         }
                     }
+                    if root.has-gamebanana: SourceButton {
+                        text: "GameBanana";
+                        icon: @image-url("icons/gamebanana.svg");
+                        mark: Theme.gamebanana;
+                        selected: root.browse-source == 3;
+                        clicked => {
+                            root.browse-source = 3;
+                            root.browse-search();
+                        }
+                    }
+                    Rectangle { }
+                    LinkText {
+                        text: root.browse-hidden ? @tr("Hide adult and deprecated") : @tr("Show adult and deprecated");
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        clicked => {
+                            root.browse-hidden = !root.browse-hidden;
+                            root.browse-search();
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 12px;
+                    spacing: 12px;
+                    alignment: start;
                     SearchBox {
                         width: 240px;
                         text <=> root.browse-query;
@@ -3761,16 +3793,6 @@ export component AppWindow inherits Window {
                         options: [@tr("Popular"), @tr("Updated"), @tr("Name")];
                         current <=> root.browse-sort;
                         changed => { root.browse-search(); }
-                    }
-                    Rectangle { }
-                    LinkText {
-                        text: root.browse-hidden ? @tr("Hide adult and deprecated") : @tr("Show adult and deprecated");
-                        font-size: 12px;
-                        vertical-alignment: center;
-                        clicked => {
-                            root.browse-hidden = !root.browse-hidden;
-                            root.browse-search();
-                        }
                     }
                 }
                 HorizontalLayout {
