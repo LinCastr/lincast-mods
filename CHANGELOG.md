@@ -4,6 +4,8 @@
 
 - Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
   instead of taking its place.
+- Fixed: pages of the Nexus didn't open when the browser is a Flatpak and Flatpak's documents folder had
+  stopped working. When no browser opens, the app now says so.
 
 ## 0.2.3
 

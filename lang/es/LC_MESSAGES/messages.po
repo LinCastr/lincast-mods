@@ -1853,3 +1853,6 @@ msgstr "{done} mods instalados."
 
 msgid "{done} installed; failed: {}"
 msgstr "{done} instalados; fallaron: {}"
+
+msgid "The browser didn't open. Check which one is your system's default."
+msgstr "El navegador no se abrió. Mira cuál es el predeterminado de tu sistema."

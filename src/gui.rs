@@ -617,10 +617,47 @@ fn game_items(games: &[Game]) -> Vec<GameItem> {
         .collect()
 }
 
+/// Opens a folder, a file or a page. Says so when the page can't be opened: the user would wait for it.
 fn open(target: &str) {
-    if let Err(e) = Command::new("xdg-open").arg(target).spawn() {
-        eprintln!("xdg-open {target}: {e}");
+    let web = target.starts_with("https://");
+    let target = target.to_string();
+    std::thread::spawn(move || {
+        let browser = if web { stuck_browser() } else { None };
+        let mut cmd = match &browser {
+            Some(id) => {
+                let mut c = Command::new("flatpak");
+                c.args(["run", "--no-documents-portal", id]);
+                c
+            }
+            None => Command::new("xdg-open"),
+        };
+        let start = std::time::Instant::now();
+        let ok = cmd.arg(&target).status().is_ok_and(|s| s.success());
+        // A browser that this started ends when the user closes it, whatever it says then.
+        if !ok && web && start.elapsed().as_secs() < 5 {
+            // Without the address: the pages of a sign-in have a key in it.
+            log::line("the browser didn't open");
+            if let Some(w) = WINDOW.get() {
+                let _ = w.upgrade_in_event_loop(|ui| set_msg(&ui, tr!("The browser didn't open. Check which one is your system's default.", "O navegador não abriu. Veja qual é o padrão do seu sistema."), true));
+            }
+        }
+    });
+}
+
+/// The window, for what has no other way to reach it.
+static WINDOW: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
+
+/// The default browser, when it is a Flatpak that wouldn't start: Flatpak's documents folder can lose its
+/// mount while its service goes on running. Nothing opens then, and xdg-open says that all went well.
+fn stuck_browser() -> Option<String> {
+    let run = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    if !run.join("doc").is_dir() || run.join("doc/by-app").exists() {
+        return None;
     }
+    let out = Command::new("xdg-mime").args(["query", "default", "x-scheme-handler/https"]).output().ok()?;
+    let id = String::from_utf8_lossy(&out.stdout).trim().strip_suffix(".desktop")?.to_string();
+    let there = |d: PathBuf| d.join("flatpak/app").join(&id).is_dir();
+    (there("/var/lib".into()) || there(steam::home().join(".local/share"))).then_some(id)
 }
 
 /// App notices: a stack in the corner (each disappears after 2.5 s) and a history under the bell.
@@ -1366,6 +1403,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     ui.set_size_mode(SIZES.iter().position(|s| *s == size).unwrap_or(0) as i32);
     apply_theme(&ui);
     notes_init(&ui);
+    let _ = WINDOW.set(ui.as_weak());
     {
         let weak = ui.as_weak();
         ui.on_open_panel(move || {
