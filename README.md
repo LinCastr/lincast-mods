@@ -107,7 +107,7 @@ sideloaded), Lutris or Bottles that has, or can get, one of:
 
 | Loader | Games | Install from the app |
 | --- | --- | --- |
-| SMAPI | Stardew Valley | links to smapi.io |
+| SMAPI | Stardew Valley | yes |
 | MelonLoader | Unity games (Mono and IL2CPP) | yes |
 | BepInEx | Unity games (Mono and IL2CPP) | yes |
 
@@ -229,7 +229,7 @@ games update                    download the list of games the app knows
 others                          list Heroic, Lutris and Bottles games
 unity                           list Unity games without a loader
 add <game>                      add an Unreal Engine game that the app doesn't know
-loader <game> melonloader|bepinex
+loader <game> melonloader|bepinex|smapi
                                 install a mod loader
 diagnose [game]                 text about the system and a game, for bug reports
 fix <game>                      make Proton load the game's mod loader

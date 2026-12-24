@@ -644,7 +644,16 @@ fn the_updater_of_0_2_2_takes_this_version() {
     let h = Home::new("oldname");
     let new = h.0.join(".lincast-mods-x86_64.AppImage.new");
     fs::copy(env!("CARGO_BIN_EXE_lin-mods"), &new).unwrap();
-    let says = |p: &std::path::Path| String::from_utf8(Command::new(p).arg("--version").output().unwrap().stdout).unwrap();
+    // A process that another test starts during the copy holds the file open until its own exec.
+    let says = |p: &std::path::Path| {
+        for _ in 0..100 {
+            match Command::new(p).arg("--version").output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(20)),
+                out => return String::from_utf8(out.unwrap().stdout).unwrap(),
+            }
+        }
+        panic!("{} is still busy", p.display());
+    };
     assert_eq!(says(&new).trim(), format!("lincast-mods {}", env!("CARGO_PKG_VERSION")));
     assert_eq!(says(std::path::Path::new(env!("CARGO_BIN_EXE_lin-mods"))).trim(), format!("lin-mods {}", env!("CARGO_PKG_VERSION")));
 }

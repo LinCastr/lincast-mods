@@ -399,9 +399,6 @@ msgstr "{}: no es un archivo .zip, .7z ni .rar."
 msgid "Installing in {}…"
 msgstr "Instalando en {}…"
 
-msgid "SMAPI has its own installer: its page opened in your browser."
-msgstr "SMAPI tiene su propio instalador: su página se abrió en el navegador."
-
 msgid "{} is in the list now."
 msgstr "{} ya está en la lista."
 
@@ -1095,9 +1092,6 @@ msgstr "no se encontró la versión {kind} de BepInEx 6"
 msgid "in games made for Linux the app only installs BepInEx"
 msgstr "en los juegos hechos para Linux, la app solo instala BepInEx"
 
-msgid "SMAPI has its own installer (smapi.io)"
-msgstr "SMAPI tiene su propio instalador (smapi.io)"
-
 msgid "couldn't download {name}"
 msgstr "no se pudo descargar {name}"
 
@@ -1625,3 +1619,15 @@ msgstr "abre {} una vez para que cree su configuración y vuelve a intentarlo"
 
 msgid "AddIns.xml isn't as the game writes it"
 msgstr "AddIns.xml no está como lo escribe el juego"
+
+msgid "this game has no loader to install"
+msgstr "este juego no tiene un loader para instalar"
+
+msgid "SMAPI needs Stardew Valley 1.6 or newer: update the game, or verify its files on Steam"
+msgstr "SMAPI necesita Stardew Valley 1.6 o más nuevo: actualiza el juego o verifica sus archivos en Steam"
+
+msgid "SMAPI's installer isn't as expected: use the one from smapi.io"
+msgstr "el instalador de SMAPI no es como se esperaba: usa el de smapi.io"
+
+msgid "{label} installed. Mods load the next time the game starts."
+msgstr "{label} instalado. Los mods se cargan la próxima vez que se abra el juego."

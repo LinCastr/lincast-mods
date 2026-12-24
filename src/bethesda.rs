@@ -86,7 +86,7 @@ pub fn add_launcher(g: &Game, files: &mut Vec<(PathBuf, PathBuf)>) -> Option<Str
 }
 
 /// Steam's launch option that swaps the game's program for another.
-fn swap(program: &str, with: &str, args: &str) -> String {
+pub fn swap(program: &str, with: &str, args: &str) -> String {
     let args = if args.is_empty() { String::new() } else { format!(" {args}") };
     format!("bash -c 'exec \"${{@/%{program}/{with}}}\"{args}' -- %command%")
 }

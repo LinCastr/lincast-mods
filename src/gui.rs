@@ -1217,10 +1217,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
     let loader = match which.to_lowercase().as_str() {
         "melonloader" => games::Loader::MelonLoader,
         "bepinex" => games::Loader::BepInEx,
-        "smapi" => {
-            open("https://smapi.io");
-            return set_msg(ui, tr!("SMAPI has its own installer: its page opened in your browser.", "O SMAPI tem instalador próprio: a página dele abriu no navegador."), false);
-        }
+        "smapi" => games::Loader::Smapi,
         "unreal" => {
             let Some(g) = games::installed().into_iter().find(|g| g.appid as i32 == appid) else { return };
             let (msg, err) = match crate::defs::add_unreal(&g) {
@@ -1241,9 +1238,6 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         .map(|g| g.steam.clone())
         .or_else(|| games::installed().into_iter().find(|g| g.appid as i32 == appid));
     let Some(game) = game else { return };
-    let Some(unity) = loaders::unity(&game) else {
-        return set_msg(ui, tr!("This doesn't look like a Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity: o loader não serve para ele."), true);
-    };
     ui.set_installing(appid);
     set_progress(ui, tr!("Downloading {}…", "Baixando o {}…", loader.label()));
     let weak = ui.as_weak();
@@ -1251,7 +1245,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         let mut last = u64::MAX;
         let w2 = weak.clone();
         let label = loader.label();
-        let r = loaders::install(&unity, loader, |done, total| {
+        let r = loaders::install(&game, loader, |done, total| {
             let step = (done * 100).checked_div(total).unwrap_or(done / (1024 * 1024));
             if step != last {
                 last = step;
@@ -1262,13 +1256,18 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
         let (msg, err) = match r {
             Ok(file) => {
                 if let Some(g) = games::find(&appid.to_string())
-                    && !unity.native
+                    && loader != games::Loader::Smapi
+                    && loaders::linux_unity(g.dir()).is_none()
                     && let Err(e) = crate::proton::fix(&g)
                 {
                     log::line(&format!("override after the loader install: {e:#}"));
                 }
                 log::line(&format!("loader installed: {file} in {}", game.dir.display()));
-                (tr!("{label} installed. Start the game once so it can finish setting itself up.", "{label} instalado. Abra o jogo uma vez para ele terminar de se configurar."), false)
+                if loader == games::Loader::Smapi {
+                    (tr!("{label} installed. Mods load the next time the game starts.", "{label} instalado. Os mods carregam na próxima vez que o jogo abrir."), false)
+                } else {
+                    (tr!("{label} installed. Start the game once so it can finish setting itself up.", "{label} instalado. Abra o jogo uma vez para ele terminar de se configurar."), false)
+                }
             }
             Err(e) => (tr!("Couldn't install {label}: {e:#}", "Não deu para instalar o {label}: {e:#}"), true),
         };

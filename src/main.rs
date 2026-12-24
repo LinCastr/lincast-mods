@@ -114,7 +114,7 @@ Games
   others                          list Heroic, Lutris and Bottles games
   unity                           list Unity games without a loader
   add <game>                      add an Unreal Engine game that the app doesn't know
-  loader <game> melonloader|bepinex
+  loader <game> melonloader|bepinex|smapi
                                   install a mod loader
   diagnose [game]                 text about the system and a game, for bug reports
   fix <game>                      make Proton load the game's mod loader
@@ -416,17 +416,18 @@ fn run(args: &[String]) -> Result<()> {
                 .into_iter()
                 .find(|g| g.appid.to_string() == q || g.name.to_lowercase().contains(&q))
                 .with_context(|| format!("game not found: {q}"))?;
-            let unity = loaders::unity(&g).context("not a Unity game")?;
             let loader = match which.to_lowercase().as_str() {
                 "melonloader" => games::Loader::MelonLoader,
                 "bepinex" => games::Loader::BepInEx,
-                _ => bail!("loader: melonloader or bepinex"),
+                "smapi" if defs::find(&g).is_some_and(|d| d.loader == games::Loader::Smapi) => games::Loader::Smapi,
+                _ => bail!("loader: melonloader, bepinex or (Stardew Valley) smapi"),
             };
-            let file = loaders::install(&unity, loader, |_, _| {})?;
+            let file = loaders::install(&g, loader, |_, _| {})?;
             println!("{file} installed in {}", g.dir.display());
             // The first run creates the prefix: until then, `fix` has nothing to change.
             if let Some(g) = games::find(&g.appid.to_string())
-                && !unity.native
+                && loader != games::Loader::Smapi
+                && loaders::linux_unity(g.dir()).is_none()
                 && let Err(e) = proton::fix(&g)
             {
                 println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lin-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lin-mods fix`."));

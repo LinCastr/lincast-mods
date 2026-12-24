@@ -5,6 +5,7 @@
 - Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
   Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
   versions the app asks which, and it says when ScriptHookRDR2 or Lenny's Mod Loader is missing.
+- SMAPI installs with one click, like the other loaders, and "Restore to vanilla" takes it out.
 - More games: Morrowind (with its plugins), Mount & Blade II: Bannerlord, Blade and Sorcery, 7 Days to Die,
   No Man's Sky, Dragon Age: Origins (.dazip add-ins too), Sekiro, Dark Souls III, Stellar Blade, and Final
   Fantasy VII Remake and Rebirth.

@@ -38,7 +38,7 @@ impl Drop for TempDir {
     }
 }
 
-fn extract_zip(archive: &Path, dest: &Path) -> Result<()> {
+pub fn extract_zip(archive: &Path, dest: &Path) -> Result<()> {
     let file = fs::File::open(archive).with_context(|| tr!("opening {}", "abrindo {}", archive.display()))?;
     let mut zip = zip::ZipArchive::new(file).context(tr!("the file is not a valid .zip", "o arquivo não é um .zip válido"))?;
     for i in 0..zip.len() {

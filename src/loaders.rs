@@ -1,5 +1,5 @@
 //! Installs the mod loader in Unity games: MelonLoader or BepInEx in the ones that run through
-//! Proton, BepInEx in the ones made for Linux.
+//! Proton, BepInEx in the ones made for Linux. And SMAPI in Stardew Valley.
 
 use crate::deploy::{Deploy, Names, exists};
 use crate::games::{Loader, detect_loader};
@@ -52,6 +52,11 @@ fn script(dir: &Path) -> Option<String> {
 
 /// The launch option a Linux game needs, when it is missing: nothing else loads BepInEx there.
 pub fn missing_option(g: &crate::games::Game) -> Option<(&'static str, String)> {
+    // The Linux version starts SMAPI in the place of its own script.
+    if g.loader == Loader::Smapi && g.steam.other.is_none() && exists(&g.dir().join("StardewModdingAPI.exe")) {
+        let set = steam::launch_options(g.steam.appid).iter().any(|o| o.contains("StardewModdingAPI.exe"));
+        return (!set).then(|| ("SMAPI", crate::bethesda::swap("Stardew Valley.exe", "StardewModdingAPI.exe", "")));
+    }
     if g.loader != Loader::BepInEx || g.steam.other.is_some() || linux_unity(g.dir()).is_none() {
         return None;
     }
@@ -170,7 +175,8 @@ fn pick_download(loader: Loader, il2cpp: bool, native: bool) -> Result<Asset> {
                 n == "BepInEx-Unity.IL2CPP-win-x64-6.0.0-pre.2.zip"
             })
         }),
-        Loader::Smapi | Loader::Files => bail!("{}", tr!("SMAPI has its own installer (smapi.io)", "o SMAPI tem instalador próprio (smapi.io)")),
+        Loader::Smapi => github_asset("Pathoschild/SMAPI", None, |n| n.starts_with("SMAPI-") && n.ends_with("-installer.zip")),
+        Loader::Files => bail!("{}", tr!("this game has no loader to install", "este jogo não tem loader para instalar")),
     }
 }
 
@@ -184,21 +190,62 @@ fn cache_dir() -> PathBuf {
 
 /// Downloads (or reuses from the cache) the loader and puts it in the game folder.
 /// Returns the name of the installed archive (with the version).
-pub fn install(unity: &UnityGame, loader: Loader, mut progress: impl FnMut(u64, u64)) -> Result<String> {
-    let Asset { name, url, sha256 } = pick_download(loader, unity.il2cpp, unity.native)?;
+pub fn install(game: &SteamGame, loader: Loader, mut progress: impl FnMut(u64, u64)) -> Result<String> {
+    let unity = match loader {
+        Loader::Smapi => None,
+        _ => Some(unity(game).with_context(|| tr!("This doesn't look like a Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity: o loader não serve para ele."))?),
+    };
+    let Asset { name, url, sha256 } = pick_download(loader, unity.as_ref().is_some_and(|u| u.il2cpp), unity.as_ref().is_some_and(|u| u.native))?;
     let dest_dir = cache_dir();
     let file = dest_dir.join(&name);
     if !file.is_file() {
         let want = crate::fetch::Expected { size: None, sha256 };
         crate::fetch::file(&url, &file, &want, &|| true, &mut progress).with_context(|| tr!("couldn't download {name}", "falha ao baixar {name}"))?;
     }
-    let tmp = crate::install::TempDir::new()?;
+    let mut tmp = crate::install::TempDir::new()?;
     crate::install::extract(&file, &tmp.0).with_context(|| tr!("extracting {name}", "extraindo {name}"))?;
-    if unity.native {
-        ready_script(&unity.steam.dir, &tmp.0)?;
+    if loader == Loader::Smapi {
+        tmp = smapi_files(&game.dir, &tmp.0)?;
+    } else if unity.is_some_and(|u| u.native) {
+        ready_script(&game.dir, &tmp.0)?;
     }
-    place(&unity.steam, loader, &tmp.0, &name)?;
+    place(game, loader, &tmp.0, &name)?;
     Ok(name)
+}
+
+/// The script that Steam starts in the Linux version of Stardew Valley.
+const STARDEW: &str = "StardewValley";
+
+/// What SMAPI's own installer would copy to the game folder, taken from it (`src`).
+fn smapi_files(game: &Path, src: &Path) -> Result<crate::install::TempDir> {
+    let native = exists(&game.join(STARDEW));
+    let deps = game.join("Stardew Valley.deps.json");
+    if !deps.is_file() || (!native && !exists(&game.join("Stardew Valley.exe"))) {
+        bail!("{}", tr!("SMAPI needs Stardew Valley 1.6 or newer: update the game, or verify its files on Steam", "o SMAPI precisa do Stardew Valley 1.6 ou mais novo: atualize o jogo ou verifique os arquivos dele na Steam"));
+    }
+    let bundle = Path::new("internal").join(if native { "linux" } else { "windows" }).join("install.dat");
+    let mut files = Vec::new();
+    crate::install::walk(src, &mut files);
+    let broken = || tr!("SMAPI's installer isn't as expected: use the one from smapi.io", "o instalador do SMAPI não está como o esperado: use o de smapi.io");
+    let data = files.iter().find(|f| f.ends_with(&bundle)).with_context(broken)?;
+    let out = crate::install::TempDir::new()?;
+    crate::install::extract_zip(data, &out.0)?;
+    // SMAPI finds the game's libraries through a copy of this one.
+    fs::copy(&deps, out.0.join("StardewModdingAPI.deps.json"))?;
+    if native {
+        use std::os::unix::fs::PermissionsExt;
+        fs::rename(out.0.join("unix-launcher.sh"), out.0.join(STARDEW)).with_context(broken)?;
+        for f in [STARDEW, "StardewModdingAPI"] {
+            fs::set_permissions(out.0.join(f), fs::Permissions::from_mode(0o755)).with_context(broken)?;
+        }
+    }
+    // The mods it brings are the user's to keep or not.
+    if detect_loader(game).is_some() {
+        for d in fs::read_dir(out.0.join("Mods")).into_iter().flatten().flatten().filter(|d| !exists(&game.join("Mods").join(d.file_name()))) {
+            fs::remove_dir_all(d.path())?;
+        }
+    }
+    Ok(out)
 }
 
 /// Tells the script which program is the game, and lets it run.
@@ -215,7 +262,7 @@ fn ready_script(game: &Path, src: &Path) -> Result<()> {
 }
 
 /// Folders a loader brings or creates on the first run.
-const LOADER_DIRS: [&str; 6] = ["BepInEx", "MelonLoader", "Mods", "Plugins", "UserLibs", "UserData"];
+const LOADER_DIRS: [&str; 7] = ["smapi-internal", "BepInEx", "MelonLoader", "Mods", "Plugins", "UserLibs", "UserData"];
 
 /// Copies the extracted loader into the game folder and records its files, keeping the game's
 /// own file where one is replaced and the settings of a loader that was already there.
@@ -237,6 +284,13 @@ fn place_in(dir: &Path, recs: &mut Records, loader: Loader, src: &Path, name: &s
     });
     rec.name = name.to_string();
     let mut tx = Deploy::new(dir);
+    // SMAPI's installer kept the game's script under this name.
+    let (kept_by_smapi, script) = (dir.join("StardewValley-original"), STARDEW.to_string());
+    if loader == Loader::Smapi && !first && !recs.originals.contains_key(&script) && exists(&kept_by_smapi) {
+        let kept = recs.keep_path(&script);
+        tx.move_to(&kept_by_smapi, &dir.join(&kept))?;
+        recs.originals.insert(script, kept);
+    }
     let mut names = Names::new(dir);
     let mut files = Vec::new();
     crate::install::walk(src, &mut files);
@@ -297,6 +351,41 @@ mod tests {
         assert_eq!(recs.originals.len(), 1);
         assert_eq!(recs.originals["Winhttp.dll"], kept);
         assert!(recs.loader.unwrap().dirs.contains(&"BepInEx".to_string()));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn smapi_takes_the_place_of_the_games_script() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("lin-mods-smapi-{}", std::process::id()));
+        let (game, src) = (base.join("game"), base.join("src"));
+        let inside = src.join("SMAPI 4.5.2 installer/internal/linux");
+        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(&inside).unwrap();
+        fs::write(game.join(STARDEW), "the game's").unwrap();
+        assert!(smapi_files(&game, &src).is_err());
+        fs::write(game.join("Stardew Valley.deps.json"), "deps").unwrap();
+        let mut z = zip::ZipWriter::new(fs::File::create(inside.join("install.dat")).unwrap());
+        for f in ["unix-launcher.sh", "StardewModdingAPI", "StardewModdingAPI.dll", "smapi-internal/config.json", "Mods/SaveBackup/manifest.json"] {
+            z.start_file(f, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut z, b"smapi").unwrap();
+        }
+        z.finish().unwrap();
+        let read = |f: &str| fs::read_to_string(game.join(f)).unwrap();
+        let mut recs = Records::default();
+        let staged = smapi_files(&game, &src).unwrap();
+        place_in(&game, &mut recs, Loader::Smapi, &staged.0, "SMAPI-4.5.2-installer.zip").unwrap().commit();
+        assert_eq!((read(STARDEW), read("StardewModdingAPI.deps.json"), read(&recs.originals[STARDEW])), ("smapi".into(), "deps".into(), "the game's".into()));
+        assert_eq!(fs::metadata(game.join(STARDEW)).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(detect_loader(&game), Some(Loader::Smapi));
+        // Again, over one that its own installer put there, without a mod the user removed.
+        fs::rename(game.join(&recs.originals[STARDEW]), game.join("StardewValley-original")).unwrap();
+        fs::remove_dir_all(game.join("Mods/SaveBackup")).unwrap();
+        let mut recs = Records::default();
+        let staged = smapi_files(&game, &src).unwrap();
+        place_in(&game, &mut recs, Loader::Smapi, &staged.0, "v2").unwrap().commit();
+        assert_eq!(read(&recs.originals[STARDEW]), "the game's");
+        assert!(!game.join("StardewValley-original").exists() && !game.join("Mods/SaveBackup").exists());
         fs::remove_dir_all(base).unwrap();
     }
 
