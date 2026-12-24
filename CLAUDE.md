@@ -76,6 +76,14 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/steam.rs`, `vdf.rs` | Steam libraries, appmanifests, Proton detection, launch options, library art. |
 | `src/games.rs` | `Loader` enum (SMAPI, MelonLoader, BepInEx), known games, loader detection. |
 | `src/defs.rs`, `assets/games.toml` | Games the app knows, plus the user's own `games/*.toml` (format: `docs/games.md`). |
+| `src/fetch.rs`, `downloads.rs`, `versions.rs` | Checked downloads that resume; the queue and the files kept; changing versions. |
+| `src/order.rs`, `files.rs`, `labels.rs` | Who wins in `Loader::Files` games; single files off; groups and notes. |
+| `src/mod_settings.rs` | Reads and changes .cfg, .ini, .json and .toml settings in place. |
+| `src/sets.rs` | Settings and saves of a profile's own. |
+| `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
+| `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |
+| `src/tools.rs` | Programs run in the game's prefix. |
+| `src/diagnose.rs`, `nexus_login.rs` | Report for bugs, without personal data; browser sign-in, off until `LINMODS_NEXUS_APP`. |
 | `src/fomod.rs` | FOMOD installers: reads ModuleConfig.xml, keeps the rules of the groups, stages the chosen files; the normal install does the rest. |
 | `src/generated.rs` | Files that mods create while the game runs: folder compared before and after "Play". |
 | `src/plugins.rs` | Plugins (.esp/.esm/.esl): libloadorder reads and writes the order in the prefix, libloot sorts it with LOOT's masterlists. |
@@ -101,13 +109,15 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/gui/profile_menu.rs` | The profile menu and its dialogs. |
 | `src/gui/plugins_tab.rs` | The Plugins tab. |
 | `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
+| `src/gui/keys.rs` | Keyboard, controller (evdev, no udev), size of the interface, game mode. |
+| `src/gui/{downloads_page,versions_prompt,selection,labels_menu,files_prompt,order_tab,settings_tab,tools_tab}.rs` | One part of the window each. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
 | `src/update.rs` | Self-update from GitHub releases: only builds compiled with `LINMODS_RELEASE`. Debug builds read `LINMODS_UPDATE_SERVER` (tests). |
 | `src/ipc.rs` | Single instance: a second launch with an `nxm://` URL hands it over a Unix socket. |
 | `src/migrate.rs` | Moves data left by the old names (linex-mods, and lincast-mods until 0.2.2), hidden folders in the games included. |
-| `src/i18n.rs` | `tr!("English", "Português")` for Rust strings; Slint uses `@tr()` + `lang/pt_BR/.../lin-mods.po`. |
+| `src/i18n.rs`, `tr/` | `tr!("English", "Português")` for Rust strings, a proc macro that reads the other languages from `lang/<l>/LC_MESSAGES/messages.po` at compile time; Slint uses `@tr()` + `lin-mods.po`. See `docs/translating.md`. |
 | `src/theme.rs` | Default dark palette or colors from wallust/pywal `colors.json`. |
 | `tests/cli.rs` | End-to-end CLI tests against a fake Steam library in a temporary HOME. |
 | `docs/how-it-works.md` | For users: what the app writes, keeps and undoes. Keep it true. |
@@ -116,8 +126,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 
 ## Rules learned the hard way
 
-- Every new visible string: `@tr("...")` in Slint **and** an entry in the `.po` file;
-  `tr!(en, pt)` in Rust. msgids must be unique in the `.po` (a duplicate breaks the build).
+- Every new visible string: `@tr("...")` in Slint **and** an entry in every `lin-mods.po`;
+  `tr!(en, pt)` in Rust **and** an entry in every `messages.po` (a test checks both). msgids must be unique in the `.po` (a duplicate breaks the build).
 - `.desktop` `Exec=` must be unquoted (xdg-mime rejects quoted Exec). `current_exe()` can
   end in " (deleted)" after a rebuild; `desktop::exe_path` strips it. Only rewrite the
   entry when its Exec is stale, or test builds hijack the user's nxm handler.
@@ -134,29 +144,33 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 - `Loader::Files` games (Skyrim, Witcher 3) have no mods folder of their own to scan: the record is
   the list, every file is recorded, the game's own files go to `Records::originals`, and a disabled
   mod's files wait in `.lin-mods-disabled/<n>/` (`Record::off`).
+- Anything that can be clicked is a `Focus`/`Press` in `app.slint`, with a `label`: the keyboard, the
+  controller and screen readers depend on it. What is inside a dialog also needs `over: true`.
+- `records::lock` twice for the same game in one process deadlocks.
 - Flickable: use `content-*`, not the deprecated `viewport-*`.
 
-## Testing with clicks (local session, Hyprland)
+## Testing with clicks (local session)
 
-The GUI runs under XWayland, so `xdotool` can click and type in a hidden test window, and
-`grim -T <stableId>` captures just that window (popups included; `take_snapshot` misses
-them). Open the app with a fake HOME and `LINMODS_APP_ID=lin-mods-test`, add a runtime rule
-sending that class to a special workspace (float, fixed size), then
-`xdotool mousemove --window $W X Y click 1`; for typing, `xdotool windowfocus $W` then
-`xdotool type` (the user's focus is not taken). Get `stableId` from `hyprctl clients -j`.
+Never send clicks or keys to the user's display: they may be playing. Start a separate `Xwayland :97`
+in a hidden workspace, open the app there with a fake HOME (`DISPLAY=:97`,
+`LINMODS_APP_ID=lin-mods-test`, `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`), and use XTest and
+`import -window root` on that display. Tests of accessibility need a private D-Bus and
+`GSETTINGS_BACKEND=memory`: turning it on writes to the user's dconf.
 
 ## Testing without clicking
 
 Env vars read by `gui.rs` for headless screenshots (needs a display):
 `LINMODS_SNAPSHOT=out.png` (save window and quit), `LINMODS_GAME=<appid>`,
-`LINMODS_PAGE=1|2` (settings / add game), `LINMODS_MESSAGE="a|b|c"`, `LINMODS_PANEL=1`,
+`LINMODS_PAGE=1|2|3` (settings / add game / downloads), `LINMODS_MESSAGE="a|b|c"`, `LINMODS_PANEL=1`,
 `LINMODS_PROPS=<mod id>`, `LINMODS_DROP=<archive>` (as if dropped on the window),
 `LINMODS_IMPORT=<code>` (import dialog), `LINMODS_TAB=<n>` (tab of the game page), `LINMODS_RESTORE=1`, `LINMODS_ACCEPT=1` (answers the dialog), `LINMODS_SORT_DESC=1`, `LINMODS_SNAPSHOT_DELAY=<ms>`, `LINMODS_APP_ID`.
+Debug builds also read `LINMODS_NEXUS_API`, `LINMODS_NEXUS_SSO`, `LINMODS_THUNDERSTORE` and
+`LINMODS_UPDATE_SERVER` (servers of the test's own) and `LINMODS_CONTROLLER` (a pipe with evdev events).
 A fake Steam library (fake `HOME` with `.local/share/Steam/steamapps/...`) works for
 CLI tests. In a cloud session there is no display and no Steam: limit yourself to
 `cargo build`, `cargo test`, `cargo clippy` and CLI runs against a fake library.
 
-## Status (2026-12-23)
+## Status (2026-12-24)
 
 Done: games/loader detection, install/enable/disable/remove with records, Nexus
 "Mod Manager Download" (nxm), notifications + bell, wallust theme, loader installer,
@@ -182,8 +196,10 @@ Next / open:
 - Releases: a tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which builds the AppImage and
   the binary and publishes them with that version's notes from `CHANGELOG.md`. Bump `Cargo.toml`,
   `Cargo.lock` and `packaging/aur/PKGBUILD` first. Only when the user asks.
-- Not tried on the real thing yet: Bethesda games (plugins, LOOT), a FOMOD archive from the Nexus,
-  collections, profile codes, Heroic and Bottles, protontricks.
-- Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md` says why) and Flatpak (the
-  sandbox hides the running games and other launchers' programs).
+- Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
+  Elden Ring, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
+  controller and Steam Deck, sharing a profile through Thunderstore, protontricks.
+- When the first version called lin-mods comes out: rename the GitHub repository to lin-mods **after** the release is published (0.2.2
+  only takes downloads from the old address), and drop the copies under the old names some versions later.
+- Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md`) and Flatpak (`packaging/README.md`).
 - The AUR package has to be published by the user (`packaging/aur/PKGBUILD`).
