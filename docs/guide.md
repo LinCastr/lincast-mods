@@ -32,13 +32,16 @@ modding it, so it creates its folders.
 
 ## Connect the Nexus
 
-![Settings, with the Nexus key and the website links](screenshots/settings.png)
+![The help with the key, the first time the app opens](screenshots/setup.png)
 
-In **Settings**:
+The first time it opens, the app takes you through it:
 
-1. Follow the link to your API key on nexusmods.com, copy it and paste it here.
-2. Turn on **Website links**. The site's **Mod Manager Download** button now opens lin-mods. If the
-   browser asks which program to use, pick lin-mods.
+1. **Open the page of the key** shows it on nexusmods.com. Sign in, or create an account; a free one will do.
+2. At the bottom of the page, ask for a **Personal API Key** and copy it.
+3. Paste it in lin-mods and press **Save**.
+
+The last step turns on the website links: the site's **Mod Manager Download** button then opens lin-mods in your
+browser too. If the browser asks which program to use, pick lin-mods. Both are in **Settings** if you skip them.
 
 Thunderstore and GameBanana need no account.
 
@@ -49,7 +52,8 @@ Any of these:
 - The **Browse** tab: search the Nexus, Thunderstore or GameBanana, and install. With a free Nexus account the
   app opens the page of the file, and you click **Mod Manager Download** there. That is the site's
   rule; Premium accounts download at once, without the site.
-  To get several, mark them and use **Download selected**. The marks stay while you search for others.
+  To get several, mark them and use **Finish** (**Download selected** with Premium). The marks stay while you search
+  for others. The pages come one after the other; if you stop halfway, **Continue** goes on with the rest.
 - The download button on the site.
 - A `.zip`, `.7z` or `.rar` you already have: drop it on the window, or use **Add mod**.
 
