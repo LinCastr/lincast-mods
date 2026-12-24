@@ -2,7 +2,7 @@
 name = "lin-mods"
 version = "0.2.2"
 edition = "2024"
-description = "modding manager vibecoded that works like Vortex mod manager because i'm lazy to mod on linux"
+description = "Native Linux mod manager for Steam, Heroic, Lutris and Bottles games"
 license = "GPL-3.0-or-later"
 
 [dependencies]

@@ -5,7 +5,7 @@
 # lin-mods
 
 **A native Linux mod manager for Steam, Heroic, Lutris and Bottles games.**<br>
-Vibecoded, works like Vortex, exists because modding on Linux is hard.
+Installs mods in the right place, keeps a record of every file, and can undo all of it.
 
 ![Linux](https://img.shields.io/badge/platform-Linux-1d2026?style=flat-square&logo=linux&logoColor=white)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-1d2026?style=flat-square&logo=rust&logoColor=white)
@@ -190,6 +190,11 @@ lin-mods ts install <game> <package>
 ```
 
 `<game>` is the number shown in the lists (the Steam AppID) or part of the name.
+
+## Questions
+
+Ask in the [discussions](https://github.com/LinCastr/lin-mods/discussions). For something that doesn't
+work, [open an issue](https://github.com/LinCastr/lin-mods/issues/new/choose).
 
 ## Credits
 
