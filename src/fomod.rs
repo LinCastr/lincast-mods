@@ -206,8 +206,49 @@ pub fn parse(xml: &str) -> Result<Module> {
     })
 }
 
+/// One of the folders an archive offers, for `folders`.
+pub struct Folder {
+    pub name: String,
+    pub description: String,
+    pub image: Option<String>,
+    /// What to copy: path in the archive and where it goes.
+    pub items: Vec<(String, String)>,
+}
+
+/// The same question for an archive without an installer that has the mod in several versions,
+/// each in a folder.
+pub fn folders(name: &str, list: Vec<Folder>) -> Module {
+    let option = |f: Folder| Opt {
+        name: f.name,
+        description: f.description,
+        image: f.image,
+        flags: Vec::new(),
+        items: f.items.into_iter().map(|(source, to)| Item { source, destination: Some(to), folder: true, priority: 0 }).collect(),
+        default: Type::Optional,
+        patterns: Vec::new(),
+    };
+    let group = Group { name: tr!("What to install", "O que instalar"), kind: Kind::AtLeastOne, options: list.into_iter().map(option).collect() };
+    Module { name: name.into(), required: Vec::new(), steps: vec![Step { name: String::new(), visible: None, groups: vec![group] }], conditional: Vec::new() }
+}
+
+type Items = Vec<(String, String)>;
+
+/// The same for versions that only one can be installed of: `always` goes in with any, and each
+/// group has the name and the files of its own.
+pub fn versions(name: &str, always: Items, groups: Vec<(String, Vec<(String, Items)>)>) -> Module {
+    let mut m = folders(name, Vec::new());
+    m.required = always.into_iter().map(|(source, to)| Item { source, destination: Some(to), folder: true, priority: 0 }).collect();
+    let group = |(title, list): (String, Vec<(String, Items)>)| {
+        let list = list.into_iter().map(|(name, items)| Folder { name, description: String::new(), image: None, items }).collect();
+        let g = folders("", list).steps.remove(0).groups.remove(0);
+        Group { name: if title.is_empty() { g.name } else { title }, kind: Kind::ExactlyOne, options: g.options }
+    };
+    m.steps[0].groups = groups.into_iter().map(group).collect();
+    m
+}
+
 /// ModuleConfig.xml is UTF-8 or UTF-16, with or without a mark saying which.
-fn decode(b: &[u8]) -> String {
+pub fn decode(b: &[u8]) -> String {
     let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| f(*c)).collect::<Vec<_>>());
     let s = match b {
         [0xff, 0xfe, rest @ ..] => wide(rest, u16::from_le_bytes),
@@ -468,7 +509,7 @@ mod tests {
 
     #[test]
     fn stages_what_was_chosen() {
-        let dir = std::env::temp_dir().join(format!("lincast-fomod-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lin-mods-fomod-{}", std::process::id()));
         let (base, stage) = (dir.join("base"), dir.join("stage"));
         for f in ["00 core/core.esp", "Tex/4k.dds", "Tex/2K.dds", "a.esp", "moon.esp", "patch.esp"] {
             fs::create_dir_all(base.join(f).parent().unwrap()).unwrap();

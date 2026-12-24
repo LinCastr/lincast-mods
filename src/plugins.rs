@@ -2,6 +2,7 @@
 //! loads and in what order. The order files are read and written by libloadorder and sorted by
 //! libloot, the libraries of LOOT itself, with LOOT's own lists.
 
+use crate::deploy::exists;
 use crate::games::Game;
 use anyhow::{Context, Result, anyhow, bail};
 use loadorder::{GameId, GameSettings, WritableLoadOrder};
@@ -15,6 +16,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    Morrowind,
     Oblivion,
     Skyrim,
     SkyrimSe,
@@ -22,11 +24,13 @@ pub enum Kind {
     FalloutNv,
     Fallout4,
     Starfield,
+    OblivionRemastered,
 }
 
 impl Kind {
     fn ids(self) -> (GameId, GameType, &'static str) {
         match self {
+            Kind::Morrowind => (GameId::Morrowind, GameType::Morrowind, "morrowind"),
             Kind::Oblivion => (GameId::Oblivion, GameType::Oblivion, "oblivion"),
             Kind::Skyrim => (GameId::Skyrim, GameType::Skyrim, "skyrim"),
             Kind::SkyrimSe => (GameId::SkyrimSE, GameType::SkyrimSE, "skyrimse"),
@@ -34,7 +38,21 @@ impl Kind {
             Kind::FalloutNv => (GameId::FalloutNV, GameType::FalloutNV, "falloutnv"),
             Kind::Fallout4 => (GameId::Fallout4, GameType::Fallout4, "fallout4"),
             Kind::Starfield => (GameId::Starfield, GameType::Starfield, "starfield"),
+            Kind::OblivionRemastered => (GameId::OblivionRemastered, GameType::OblivionRemastered, "oblivion-remastered"),
         }
+    }
+
+    /// Key of the game under "Bethesda Softworks" in the registry.
+    pub fn registry(self) -> Option<&'static str> {
+        Some(match self {
+            Kind::Oblivion => "Oblivion",
+            Kind::Skyrim => "Skyrim",
+            Kind::SkyrimSe => "Skyrim Special Edition",
+            Kind::Fallout3 => "Fallout3",
+            Kind::FalloutNv => "FalloutNV",
+            Kind::Fallout4 => "Fallout4",
+            Kind::Morrowind | Kind::Starfield | Kind::OblivionRemastered => return None,
+        })
     }
 
     /// Folder in AppData/Local. The GOG and Epic versions of some games have their own.
@@ -47,6 +65,9 @@ impl Kind {
             Kind::FalloutNv => &["FalloutNV", "FalloutNV_Epic"],
             Kind::Fallout4 => &["Fallout4", "Fallout4 EPIC"],
             Kind::Starfield => &["Starfield"],
+            // It keeps the order beside the plugins.
+            Kind::OblivionRemastered => &["Oblivion Remastered"],
+            Kind::Morrowind => &[],
         }
     }
 }
@@ -82,6 +103,13 @@ pub fn user_dir(g: &Game) -> Option<PathBuf> {
 
 /// Where the game keeps its order: AppData/Local/<game> in the prefix.
 fn local_dir(g: &Game, kind: Kind) -> Result<PathBuf> {
+    // The list is in the game's own settings, and without them there is nothing to write it in.
+    if kind == Kind::Morrowind {
+        if !exists(&g.dir().join("Morrowind.ini")) {
+            bail!("{}", tr!("open {} once so it writes its settings, then try again", "abra {} uma vez para ele criar as configurações e tente de novo", g.steam.name));
+        }
+        return Ok(g.dir().to_path_buf());
+    }
     let Some(user) = user_dir(g) else {
         bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.steam.name));
     };
@@ -130,6 +158,34 @@ pub fn list(g: &Game) -> Result<Vec<Plugin>> {
         .collect())
 }
 
+/// A mod and one whose plugin its own plugins need. Empty when the game has no plugins.
+pub fn links(g: &Game) -> Vec<(String, String)> {
+    let run = || -> Result<Vec<(String, String)>> {
+        let Some(k) = kind(g) else { return Ok(Vec::new()) };
+        let recs = crate::records::load(g.steam.appid);
+        let owner: std::collections::HashMap<String, String> = recs
+            .mods
+            .iter()
+            .filter(|r| r.off.is_none())
+            .flat_map(|r| r.files.iter().filter_map(|f| Some((Path::new(f).file_name()?.to_string_lossy().to_lowercase(), crate::mods::id_of(r)))))
+            .collect();
+        let order = open(g)?;
+        let names = order.plugin_names();
+        let mut game = libloot::Game::with_local_path(k.ids().1, g.dir(), &local_dir(g, k)?)?;
+        game.load_plugin_headers(&names.iter().map(Path::new).collect::<Vec<_>>())?;
+        let mut out = Vec::new();
+        for n in names {
+            let Some(id) = owner.get(&n.to_lowercase()) else { continue };
+            for m in game.plugin(n).and_then(|p| p.masters().ok()).unwrap_or_default() {
+                out.extend(owner.get(&m.to_lowercase()).map(|needs| (id.clone(), needs.clone())));
+            }
+        }
+        Ok(out)
+    };
+    // Before the first run there is no list of plugins yet: they are taken as independent.
+    run().unwrap_or_default()
+}
+
 pub fn set_active(g: &Game, name: &str, on: bool) -> Result<()> {
     let mut order = open(g)?;
     let real = order.plugin_names().into_iter().find(|n| n.eq_ignore_ascii_case(name)).map(String::from);
@@ -156,7 +212,7 @@ pub fn turn_on_new(g: &Game, before: &BTreeSet<String>) -> Result<()> {
 /// The load order and which plugins are on, for a profile. None before the game was opened.
 pub fn order(g: &Game) -> Option<Vec<(String, bool)>> {
     let k = kind(g)?;
-    if !crate::proton::prefix(&g.steam).is_some_and(|_| local_dir(g, k).is_ok_and(|d| d.is_dir())) {
+    if !local_dir(g, k).is_ok_and(|d| d.is_dir()) {
         return None;
     }
     match open(g) {
@@ -205,11 +261,21 @@ pub fn set_order(g: &Game, saved: &[(String, bool)]) -> Result<()> {
     Ok(())
 }
 
+/// Moves a plugin to the place `to` (from 0) of the load order.
+pub fn move_to(g: &Game, name: &str, to: usize) -> Result<()> {
+    let mut order = open(g)?;
+    let mut names: Vec<String> = order.plugin_names().into_iter().map(String::from).collect();
+    let i = names.iter().position(|n| n.eq_ignore_ascii_case(name)).with_context(|| tr!("plugin not found: {name}", "plugin não encontrado: {name}"))?;
+    let moved = names.remove(i);
+    names.insert(to.min(names.len()), moved);
+    order.set_load_order(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
+    Ok(order.save()?)
+}
+
 /// After a mod left: its plugins leave the game's list.
 pub fn tidy(g: &Game) {
     let run = || -> Result<()> {
         if let Some(k) = kind(g)
-            && crate::proton::prefix(&g.steam).is_some()
             && local_dir(g, k)?.is_dir()
         {
             open(g)?.save()?;

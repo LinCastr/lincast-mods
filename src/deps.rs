@@ -73,6 +73,23 @@ fn smapi_mod_dirs(game: &Game) -> Vec<(String, PathBuf)> {
     out
 }
 
+/// SMAPI: a mod folder and one it needs.
+pub fn smapi_links(game: &Game) -> Vec<(String, String)> {
+    let mut owner: HashMap<String, String> = HashMap::new();
+    let mut wants = Vec::new();
+    for (id, dir) in smapi_mod_dirs(game) {
+        let mut mans = Vec::new();
+        manifests(&dir, 3, &mut mans);
+        for m in &mans {
+            if let Some(uid) = field(m, "UniqueID").and_then(|v| v.as_str()) {
+                owner.insert(uid.trim().to_lowercase(), id.clone());
+            }
+            wants.extend(needs(m).into_iter().map(|n| (id.clone(), n.to_lowercase())));
+        }
+    }
+    wants.into_iter().filter_map(|(id, n)| Some((id, owner.get(&n)?.clone()))).collect()
+}
+
 /// SMAPI: mod folder → UniqueIDs it needs that no installed mod provides. A disabled
 /// dependency counts as installed (turning it on is the fix, not downloading it).
 pub fn smapi_missing_ids(game: &Game) -> HashMap<String, Vec<String>> {
@@ -132,7 +149,7 @@ fn smapi_api(ids: &[&String]) -> Result<Vec<(String, IdInfo)>> {
         "platform": "Windows",
     });
     let v: serde_json::Value = ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
         .post("https://smapi.io/api/v4.6.0/mods")
@@ -189,15 +206,15 @@ pub fn nexus_missing(game: &Game, mod_id: u64) -> Result<Vec<Missing>> {
         "variables": {"ids": [{"gameDomain": domain, "modId": mod_id}]},
     });
     let v: serde_json::Value = ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
-        .post("https://api.nexusmods.com/v2/graphql")
+        .post(&crate::nexus::graphql())
         .send_json(body)
         .map_err(|e| anyhow!(e.to_string()))
         .context("Nexus")?
         .into_json()?;
-    let installed: HashSet<u64> = mods::list(game).into_iter().filter_map(|m| m.nexus_key.map(|(_, id)| id)).collect();
+    let installed: HashSet<u64> = mods::list(game).into_iter().filter_map(|m| m.nexus_key.filter(|(d, _)| !crate::gamebanana::is(d)).map(|(_, id)| id)).collect();
     let nodes = &v["data"]["legacyModsByDomain"]["nodes"][0]["modRequirements"]["nexusRequirements"]["nodes"];
     Ok(nodes
         .as_array()

@@ -1,4 +1,5 @@
-//! Games from other launchers: Heroic (Epic, GOG, Amazon, sideloaded), Lutris and Bottles.
+//! Games from other launchers: Heroic (Epic, GOG, Amazon, sideloaded), Lutris, Bottles
+//! and Faugus Launcher.
 //! They become the same `SteamGame` the rest of the app works with, plus how to start them
 //! and where their Wine prefix is.
 
@@ -13,6 +14,8 @@ pub struct Launcher {
     /// Command that starts the game.
     pub run: Vec<String>,
     pub prefix: Option<PathBuf>,
+    /// Start of the command that runs another program in the prefix, when the launcher has one.
+    pub exe: Option<Vec<String>>,
 }
 
 /// Number that stands for the AppID in records and settings: the same every time for a game,
@@ -23,7 +26,7 @@ fn id(launcher: &str, key: &str) -> u32 {
 }
 
 fn game(launcher: &'static str, key: &str, name: String, dir: PathBuf, run: Vec<String>, prefix: Option<PathBuf>) -> SteamGame {
-    SteamGame { appid: id(launcher, key), name, dir, other: Some(Launcher { name: launcher, run, prefix }) }
+    SteamGame { appid: id(launcher, key), name, dir, other: Some(Launcher { name: launcher, run, prefix, exe: None }) }
 }
 
 fn heroic_roots() -> Vec<PathBuf> {
@@ -223,12 +226,53 @@ fn bottles(dir: &Path, cli: &[String], out: &mut Vec<SteamGame>) {
             let Some(dir) = unix_path(&path, &prefix).parent().map(Path::to_path_buf).filter(|d| d.is_dir()) else { continue };
             let args = ["run", "-b", &bottle, "-p", &name].map(String::from);
             let run = cli.iter().cloned().chain(args).collect();
-            out.push(game("Bottles", &format!("{bottle}/{name}"), name, dir, run, Some(prefix.clone())));
+            let mut g = game("Bottles", &format!("{bottle}/{name}"), name, dir, run, Some(prefix.clone()));
+            if let Some(l) = &mut g.other {
+                l.exe = Some(cli.iter().cloned().chain(["run", "-b", &bottle, "-e"].map(String::from)).collect());
+            }
+            out.push(g);
         }
     }
 }
 
-/// Installed games from Heroic, Lutris and Bottles, sorted by name.
+/// Where Faugus Launcher keeps its files (data, settings), and the command that runs it.
+fn faugus_dirs() -> Vec<(PathBuf, PathBuf, Vec<String>)> {
+    let h = crate::steam::home();
+    let app = h.join(".var/app/io.github.Faugus.faugus-launcher");
+    let flatpak = ["flatpak", "run", "io.github.Faugus.faugus-launcher"].map(String::from).to_vec();
+    [(h.join(".local/share"), h.join(".config"), vec!["faugus-launcher".to_string()]), (app.join("data"), app.join("config"), flatpak)]
+        .into_iter()
+        .map(|(d, c, cmd)| (d.join("faugus-launcher"), c.join("faugus-launcher"), cmd))
+        .collect()
+}
+
+/// `$HOME/x` and `~/x`, which Faugus accepts in its paths.
+fn expanded(path: &str) -> PathBuf {
+    let home = crate::steam::home();
+    match ["~/", "$HOME/", "${HOME}/"].iter().find_map(|p| path.strip_prefix(p)) {
+        Some(rest) => home.join(rest),
+        None => PathBuf::from(path),
+    }
+}
+
+/// games.json: [ { "gameid", "title", "path", "prefix", "epic_app", "gog_app" } ]. Older
+/// versions have it with the settings.
+fn faugus(data: &Path, config: &Path, cmd: &[String], out: &mut Vec<SteamGame>) {
+    let Some(v) = read_json(&data.join("games.json")).or_else(|| read_json(&config.join("games.json"))) else { return };
+    let store = |list: &str, app: Option<String>| s(&read_json(&config.join(list))?[&app?], "install_path").map(PathBuf::from);
+    for g in v.as_array().into_iter().flatten() {
+        let Some(id) = s(g, "gameid") else { continue };
+        let dir = store("legendary/installed.json", s(g, "epic_app"))
+            .or_else(|| store("gog/installed.json", s(g, "gog_app")))
+            .or_else(|| expanded(&s(g, "path")?).parent().map(Path::to_path_buf));
+        // A game that Faugus starts through Steam has a number for a path.
+        let Some(dir) = dir.filter(|d| d.is_absolute() && d.is_dir()) else { continue };
+        let run = cmd.iter().cloned().chain(["--game".into(), id.clone()]).collect();
+        out.push(game("Faugus", &id, s(g, "title").unwrap_or_else(|| id.clone()), dir, run, s(g, "prefix").map(|p| expanded(&p))));
+    }
+}
+
+/// Installed games from Heroic, Lutris, Bottles and Faugus, sorted by name.
 pub fn installed_games() -> Vec<SteamGame> {
     let mut out = Vec::new();
     for r in heroic_roots() {
@@ -239,6 +283,9 @@ pub fn installed_games() -> Vec<SteamGame> {
     }
     for (d, cli) in bottles_dirs() {
         bottles(&d, &cli, &mut out);
+    }
+    for (data, config, cmd) in faugus_dirs() {
+        faugus(&data, &config, &cmd, &mut out);
     }
     let mut seen = std::collections::HashSet::new();
     out.retain(|g| seen.insert(fs::canonicalize(&g.dir).unwrap_or_else(|_| g.dir.clone())));
@@ -269,6 +316,34 @@ mod tests {
         assert_eq!(programs, [("My Game".to_string(), "/g/X/X.exe".to_string()), ("Inside".into(), "C:\\Games\\Z\\Z.exe".into())]);
         assert_eq!(unix_path(&programs[1].1, Path::new("/b")), PathBuf::from("/b/drive_c/Games/Z/Z.exe"));
         assert_eq!(unix_path("Z:\\g\\a.exe", Path::new("/b")), PathBuf::from("/g/a.exe"));
+    }
+
+    #[test]
+    fn reads_the_games_of_faugus() {
+        let base = std::env::temp_dir().join(format!("lin-mods-faugus-{}", std::process::id()));
+        let (data, config) = (base.join("data"), base.join("config"));
+        for d in ["data", "config/legendary", "Games/X", "Games/Epic"] {
+            fs::create_dir_all(base.join(d)).unwrap();
+        }
+        let at = |p: &str| base.join(p).display().to_string();
+        fs::write(config.join("legendary/installed.json"), format!(r#"{{"Abc":{{"install_path":"{}"}}}}"#, at("Games/Epic"))).unwrap();
+        let games = format!(
+            r#"[{{"gameid":"x","title":"Game X","path":"{}","prefix":"{}","epic_app":""}},{{"gameid":"e","title":"Epic one","path":"","epic_app":"Abc"}},{{"gameid":"s","title":"Steam one","path":"413150","runner":"Steam"}},{{"gameid":"gone","title":"Gone","path":"/nowhere/g.exe"}}]"#,
+            at("Games/X/x.exe"),
+            at("prefix")
+        );
+        fs::write(data.join("games.json"), &games).unwrap();
+        let mut out = Vec::new();
+        faugus(&data, &config, &["faugus-launcher".into()], &mut out);
+        let got: Vec<_> = out.iter().map(|g| (g.name.as_str(), g.dir.clone(), g.run_command().join(" "))).collect();
+        assert_eq!(got, [("Game X", base.join("Games/X"), "faugus-launcher --game x".into()), ("Epic one", base.join("Games/Epic"), "faugus-launcher --game e".to_string())]);
+        assert_eq!(out[0].other.as_ref().unwrap().prefix, Some(base.join("prefix")));
+        // Where older versions had it.
+        fs::rename(data.join("games.json"), config.join("games.json")).unwrap();
+        let mut old = Vec::new();
+        faugus(&data, &config, &["faugus-launcher".into()], &mut old);
+        assert_eq!(old.len(), 2);
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

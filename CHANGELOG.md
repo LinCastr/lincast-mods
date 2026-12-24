@@ -1,5 +1,89 @@
 # Changelog
 
+## 0.2.3
+
+- **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
+  Nexus key and the menu entry move over by themselves the first time it opens. The command is
+  `lin-mods`.
+- Fixed: the app closed when a mod came back from the site while the Browse tab was open.
+- Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
+  Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
+  versions the app asks which, and it says when ScriptHookRDR2 or Lenny's Mod Loader is missing.
+- The app reads what SMAPI, BepInEx and MelonLoader wrote about the last run, and says on the game's page
+  which mods didn't load and why.
+- "Find a broken mod" turns half of the mods off at a time until the one behind a problem is left, and then
+  puts everything back.
+- With a Premium account, mods of the Nexus download and update without opening the site: in the search, in
+  "Update all" and when a mod needs another. With a free account the page opens on the right file, and
+  "Update all" opens the next page when a mod arrives.
+- Select several mods in the Browse tab, across searches and sites, and download them together. With a free
+  Nexus account their pages open one after another.
+- GameBanana, in the Browse tab of the games that have mods there: search, install, updates and versions,
+  without an account.
+- Wabbajack's gallery: "Import a list" shows the lists that exist for the game, with their size, and
+  downloads the one you choose.
+- The Tools tab downloads xEdit and Pandora.
+- Games from Faugus Launcher show up too, next to the ones from Heroic, Lutris and Bottles.
+- SMAPI installs with one click, like the other loaders, and "Restore to vanilla" takes it out.
+- More games: Morrowind (with its plugins), Mount & Blade II: Bannerlord, Blade and Sorcery, 7 Days to Die,
+  No Man's Sky, Dragon Age: Origins (.dazip add-ins too), Sekiro, Dark Souls III, Stellar Blade, and Final
+  Fantasy VII Remake and Rebirth.
+- Resident Evil, Monster Hunter and the other RE Engine games take mods that are a .pak file. The app
+  gives them the right numbers, and again when the game updates.
+- Games now say which loader their mods still need (REFramework, UE4SS, SKSE, Elden Mod Loader, Cyber
+  Engine Tweaks…), with a link to its page.
+- Mods packed in unusual ways go to the right place: Witcher 3 mods that also change the game's settings,
+  Elden Ring's Seamless Co-op (with its own way to start the game), ENB and ReShade, old .pak mods of
+  Kingdom Come, an archive inside another, and archives with one folder per version. Saved games and
+  .omod files are refused with the reason.
+- A [guide](docs/guide.md) with pictures, from the first mod to profiles, lists and the Steam Deck.
+- Spanish. Adding a language is now a matter of two files: see `docs/translating.md`.
+- On a Steam Deck: full screen in the game mode, bigger text, and holding a finger on a mod opens its
+  menu. "Size" in Settings makes everything bigger on any screen.
+- Everything works without a mouse: Tab and the arrows walk, Enter or Space presses, Shift+F10 opens a
+  mod's menu, Ctrl+F searches, Ctrl+Page Up and Down change the tab, Escape goes back. In Order and
+  Plugins, Enter takes a row and the arrows move it. A controller does the same, and screen readers say
+  what everything is.
+- Lists of Wabbajack for Skyrim and Fallout: drop the `.wabbajack` file on the window. It becomes a new
+  profile with the list's mods, order, plugins and settings, without Mod Organizer. What the app can't
+  make (merged patches) is said before anything is downloaded.
+- A "Tools" tab: run xEdit, DynDOLOD, Pandora, BodySlide and others in the game's own prefix, with its
+  Proton. What they create becomes a mod you can turn off.
+- Collections of the Nexus come whole: the author's options in the installers, which mod wins, patches,
+  their own files and the plugin order. "Collections…" in the profile menu updates or finishes one.
+- The game page fits in a narrow window: "Play" and the profile menu no longer leave the screen.
+- Downloads are checked before they are used (size, SHA-256 when the site gives it, and the zip itself),
+  and one that stops halfway continues from where it was.
+- "Copy report" in Settings, and `diagnose`: a text about the system, the game and its mods for bug reports.
+- Signing in to the Nexus through the browser is ready, and shows up once the Nexus registers the app.
+- Downloads page: a queue you can pause, resume and cancel. The files are kept (you choose where, or
+  turn it off), so a mod can be installed again without downloading it.
+- "Versions…" in a mod's menu: go to another version from its page or from the files kept. `versions` on
+  the command line; `install --clean` does it with a file of yours.
+- Select several mods (Ctrl or Shift + click, or "Select" in the menu) and enable, disable or remove them
+  together.
+- The list of games the app knows updates by itself, once a day.
+- BepInEx in Unity games made for Linux.
+- Oblivion Remastered, with its plugins, .pak mods, UE4SS and OBSE64.
+- Unreal Engine games: Hogwarts Legacy, Palworld, S.T.A.L.K.E.R. 2, Clair Obscur: Expedition 33,
+  Black Myth: Wukong, TEKKEN 8 and Ready or Not; any other can be added in "Add game".
+- The Sims 4: mods go to its folder in Documents.
+- RimWorld (the game's own Mods menu turns them on).
+- Resident Evil 2, 3, 4, 7, Village and Requiem, Monster Hunter Rise, Wilds and World, Devil May
+  Cry 5, Dragon's Dogma 2 and Street Fighter 6. An archive with several versions of a mod asks which.
+- Elden Ring, with Elden Mod Loader or ModEngine 2.
+- Baldur's Gate 3: mods go to its folder and to its list, in the order you choose.
+- The mods of a profile can be added to another.
+- "Share…" in the profile menu: a code that also works in r2modman, or a file.
+- Lists and collections can go straight into a new profile. Profile files (.r2z) are read too.
+- A profile can have settings and saves of its own.
+- A "Mod settings" tab: change the settings of BepInEx, MelonLoader and SMAPI mods, and the .ini
+  files of others, without opening the files.
+- An "Order" tab for games whose mods share a folder: drag to say which mod wins. Plugins can be
+  dragged too.
+- "Files…" in a mod's menu shows its files, whose copy is in use, and turns single files off.
+- Groups that fold, and notes, in the list of mods (right click).
+
 ## 0.2.2
 
 - Profiles: several lists of mods for one game, changed in the menu above "Play" or with `profiles`.

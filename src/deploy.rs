@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Disabled mods, out of the loader's sight.
-pub const DISABLED: &str = ".lincast-disabled";
+pub const DISABLED: &str = ".lin-mods-disabled";
 /// Copies of files that a newer mod replaced: `<n>/<path in the game>`.
-pub const KEPT: &str = ".lincast-replaced";
+pub const KEPT: &str = ".lin-mods-replaced";
+/// Link to a folder of the Windows user, for games that read mods from there.
+pub const USER: &str = ".lin-mods-user";
 
 /// Is there anything at this path (a broken symlink counts)?
 pub fn exists(p: &Path) -> bool {
@@ -137,6 +139,16 @@ impl Deploy {
         Ok(())
     }
 
+    /// Makes `at` a link to a folder.
+    pub fn link(&mut self, to: &Path, at: &Path) -> Result<()> {
+        if exists(at) {
+            self.set_aside(at)?;
+        }
+        std::os::unix::fs::symlink(to, at).with_context(|| tr!("creating {}", "criando {}", at.display()))?;
+        self.log.push(Undo::Remove(at.to_path_buf()));
+        Ok(())
+    }
+
     /// Keeps the changes and deletes the replaced files.
     pub fn commit(mut self) {
         self.done = true;
@@ -154,7 +166,7 @@ impl Drop for Deploy {
         }
         for u in self.log.drain(..).rev() {
             let r = match &u {
-                Undo::Remove(p) if p.is_dir() => fs::remove_dir(p),
+                Undo::Remove(p) if p.is_dir() && !p.is_symlink() => fs::remove_dir(p),
                 Undo::Remove(p) => fs::remove_file(p),
                 Undo::Back { from, to } => rename(from, to),
             };
@@ -194,7 +206,12 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
         }
         Ok(())
     } else {
-        fs::copy(from, to).map(|_| ())
+        fs::copy(from, to)?;
+        // Saves are listed by date.
+        if let (Ok(time), Ok(f)) = (fs::metadata(from).and_then(|m| m.modified()), fs::File::options().write(true).open(to)) {
+            let _ = f.set_modified(time);
+        }
+        Ok(())
     }
 }
 
@@ -203,7 +220,7 @@ mod tests {
     use super::*;
 
     fn base(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("lincast-deploy-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lin-mods-deploy-{name}-{}", std::process::id()));
         fs::create_dir_all(&p).unwrap();
         p
     }

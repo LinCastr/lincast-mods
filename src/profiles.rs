@@ -4,7 +4,7 @@
 
 use crate::deploy::{Deploy, exists};
 use crate::games::{Game, Loader};
-use crate::mods;
+use crate::{mods, sets};
 use crate::records::{self, Records, is_safe};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -17,9 +17,29 @@ pub struct Profile {
     /// Files that several mods have → those mods (`Record::uid`), the one in use last.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     stacks: BTreeMap<String, Vec<u64>>,
+    /// The mods (`Record::uid`) in the order of the list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    order: Vec<u64>,
     /// The game's plugins in load order, and which are on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plugins: Option<Vec<(String, bool)>>,
+    #[serde(default, skip_serializing_if = "sets::Own::is_shared")]
+    pub own: sets::Own,
+}
+
+impl Profile {
+    /// The same, with these mods (ids) off.
+    pub fn without(&self, g: &Game, recs: &Records, ids: &[String]) -> Profile {
+        let off: BTreeSet<String> = units(g, recs).into_iter().filter(|u| ids.contains(&u.id)).map(|u| u.key).collect();
+        Profile { on: self.on.difference(&off).cloned().collect(), ..self.clone() }
+    }
+
+    /// The same, with the mods of `now` that are on and weren't there then (`known`, ids).
+    pub fn with_new_of(&self, now: &Profile, g: &Game, recs: &Records, known: &[String]) -> Profile {
+        let mut out = self.clone();
+        out.on.extend(units(g, recs).into_iter().filter(|u| !known.contains(&u.id) && now.on.contains(&u.key)).map(|u| u.key));
+        out
+    }
 }
 
 /// A mod, as the switch in the list sees it.
@@ -42,7 +62,7 @@ fn units(g: &Game, recs: &Records) -> Vec<Unit> {
 }
 
 /// Gives a number to the records that have none.
-fn number(recs: &mut Records) {
+pub fn number(recs: &mut Records) {
     let listed = recs.profiles.values().flat_map(|p| p.on.iter().filter_map(|k| k.strip_prefix('#')?.parse().ok()).chain(p.stacks.values().flatten().copied()));
     let mut last = recs.mods.iter().map(|r| r.uid).chain(listed).max().unwrap_or(0);
     for r in recs.mods.iter_mut().filter(|r| r.uid == 0) {
@@ -61,15 +81,15 @@ fn stack(recs: &Records, rel: &str) -> Option<Vec<usize>> {
 }
 
 /// The game folder as a profile.
-fn current(g: &Game, recs: &mut Records) -> Profile {
+pub fn current(g: &Game, recs: &mut Records) -> Profile {
     number(recs);
     let files: BTreeSet<&String> = recs.mods.iter().flat_map(|r| r.replaced.keys()).collect();
     let stacks = files.into_iter().filter_map(|f| Some((f.clone(), stack(recs, f)?.into_iter().map(|i| recs.mods[i].uid).collect()))).collect();
-    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, plugins: crate::plugins::order(g) }
+    Profile { on: units(g, recs).into_iter().filter(|u| u.on).map(|u| u.key).collect(), stacks, order: recs.mods.iter().map(|r| r.uid).collect(), plugins: crate::plugins::order(g), own: recs.own }
 }
 
 /// Puts the copies of the files that several mods have in the order the profile had them.
-fn restack(g: &Game, recs: &mut Records, tx: &mut Deploy, stacks: &BTreeMap<String, Vec<u64>>) -> Result<()> {
+pub fn restack(g: &Game, recs: &mut Records, tx: &mut Deploy, stacks: &BTreeMap<String, Vec<u64>>) -> Result<()> {
     let dir = g.dir();
     for (f, saved) in stacks.iter().filter(|(f, _)| is_safe(f) && exists(&dir.join(f))) {
         let Some(now) = stack(recs, f) else { continue };
@@ -106,6 +126,8 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     }
     let left = current(g, &mut recs);
     let target = recs.profiles.remove(&to).with_context(|| tr!("profile not found: {}", "perfil não encontrado: {}", label(&to)))?;
+    // Mods this profile hasn't seen go to the end, like new ones.
+    recs.mods.sort_by_key(|r| target.order.iter().position(|u| *u == r.uid).unwrap_or(usize::MAX));
     let all = units(g, &recs);
     let before = crate::plugins::present(g);
     let mut tx = Deploy::new(g.dir());
@@ -122,6 +144,12 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
         }
     }
     restack(g, &mut recs, &mut tx, &target.stacks)?;
+    for w in sets::ALL {
+        sets::swap(g, &mut tx, w, left.own.of(w), target.own.of(w))?;
+    }
+    recs.own = target.own;
+    // Going to the same profile (a merge) drops nothing.
+    let gone = if keep || recs.profile == to { sets::Own::default() } else { left.own };
     let from = std::mem::replace(&mut recs.profile, to);
     if keep {
         recs.profiles.insert(from, left);
@@ -131,10 +159,21 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     for u in moved {
         mods::prune_unit(g, &recs, u.record, &u.id);
     }
+    sets::discard(g, gone);
     crate::bethesda::tidy(g);
     crate::plugins::tidy(g);
     let plugins = crate::plugins::turn_on_new(g, &before).and_then(|()| target.plugins.map_or(Ok(()), |p| crate::plugins::set_order(g, &p)));
     Ok(plugins.err().map(|e| tr!("the mods changed, but the plugins aren't as this profile had them: {e:#}", "os mods mudaram, mas os plugins não ficaram como neste perfil: {e:#}")))
+}
+
+/// Changes the profile in use to `to`. The lock is held by who calls.
+pub fn become_(g: &Game, mut recs: Records, to: Profile) -> Result<()> {
+    let name = recs.profile.clone();
+    recs.profiles.insert(name.clone(), Profile { own: recs.own, ..to });
+    match enter(g, recs, name, false)? {
+        Some(warning) => bail!(warning),
+        None => Ok(()),
+    }
 }
 
 /// The first profile has no name until the user gives it one.
@@ -162,6 +201,14 @@ fn new_name(recs: &Records, name: &str) -> Result<String> {
     Ok(name.into())
 }
 
+/// A name like this one that no profile has.
+pub fn free_name(g: &Game, name: &str) -> String {
+    let recs = records::load(g.steam.appid);
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(34).collect();
+    let name = if name.is_empty() { tr!("Imported", "Importado") } else { name };
+    (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} {n}") }).find(|n| find(&recs, n).is_err()).unwrap_or(name)
+}
+
 /// The game's profiles, the one in use first.
 pub fn names(g: &Game) -> Vec<String> {
     let recs = records::load(g.steam.appid);
@@ -178,6 +225,11 @@ pub fn create(g: &Game, name: &str, empty: bool) -> Result<Option<String>> {
         return enter(g, recs, name, true);
     }
     let now = current(g, &mut recs);
+    if !recs.own.is_shared() {
+        // The copy starts with the shared settings and saves: going there moves them.
+        recs.profiles.insert(name.clone(), Profile { own: sets::Own::default(), ..now });
+        return enter(g, recs, name, true);
+    }
     let from = std::mem::replace(&mut recs.profile, name);
     recs.profiles.insert(from, now);
     records::save(g.steam.appid, &recs).map(|()| None)
@@ -188,6 +240,33 @@ pub fn switch_to(g: &Game, name: &str) -> Result<Option<String>> {
     let recs = records::load(g.steam.appid);
     let to = find(&recs, name)?;
     if to == recs.profile { Ok(None) } else { enter(g, recs, to, true) }
+}
+
+/// Turns on here what is on in another profile too. This profile's own choices stay: its order
+/// of the mods, whose files win and the order of its plugins.
+pub fn merge(g: &Game, other: &str) -> Result<Option<String>> {
+    let _lock = records::lock(g.steam.appid)?;
+    let mut recs = records::load(g.steam.appid);
+    let key = find(&recs, other)?;
+    let from = recs.profiles.get(&key).cloned().with_context(|| tr!("this is the profile in use", "este é o perfil em uso"))?;
+    let mut to = current(g, &mut recs);
+    to.on.extend(from.on);
+    for (f, s) in from.stacks {
+        to.stacks.entry(f).or_insert(s);
+    }
+    if let (Some(ours), Some(theirs)) = (&mut to.plugins, from.plugins) {
+        for (name, on) in theirs {
+            match ours.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(&name)) {
+                Some(p) => p.1 |= on,
+                None => ours.push((name, on)),
+            }
+        }
+    }
+    let name = recs.profile.clone();
+    let own = to.own;
+    recs.profiles.insert(name.clone(), to);
+    debug_assert_eq!(own, recs.own);
+    enter(g, recs, name, false)
 }
 
 pub fn rename(g: &Game, name: &str, new: &str) -> Result<()> {
@@ -212,8 +291,10 @@ pub fn delete(g: &Game, name: &str) -> Result<Option<String>> {
         let to = recs.profiles.keys().next().cloned().with_context(|| tr!("this is the only profile", "este é o único perfil"))?;
         return enter(g, recs, to, false);
     }
-    recs.profiles.remove(&key);
-    records::save(g.steam.appid, &recs).map(|()| None)
+    let own = recs.profiles.remove(&key).map(|p| p.own).unwrap_or_default();
+    records::save(g.steam.appid, &recs)?;
+    sets::discard(g, own);
+    Ok(None)
 }
 
 /// The other profiles that have this mod on.
@@ -229,9 +310,11 @@ pub fn with_mod(g: &Game, id: &str) -> Vec<String> {
 /// After mods were removed: they leave the other profiles too. The caller holds the lock.
 pub fn forget_removed(g: &Game) {
     let mut recs = records::load(g.steam.appid);
-    if recs.profiles.is_empty() {
+    if recs.profiles.is_empty() && recs.labels.is_empty() {
         return;
     }
+    let there = units(g, &recs).into_iter().map(|u| u.id).collect();
+    recs.labels.keep_only(&there);
     let keys: BTreeSet<String> = units(g, &recs).into_iter().map(|u| u.key).collect();
     let uids: BTreeSet<u64> = recs.mods.iter().map(|r| r.uid).collect();
     for p in recs.profiles.values_mut() {

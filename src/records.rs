@@ -1,5 +1,5 @@
 //! Record of what each mod installed, to uninstall without leftovers.
-//! Kept in ~/.local/share/lincast-mods/<appid>.json, outside the game folder.
+//! Kept in ~/.local/share/lin-mods/<appid>.json, outside the game folder.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ pub struct TsSource {
     pub version: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Record {
     pub name: String,
     /// Paths relative to the game folder, always at the "enabled" location (e.g. `Mods/X.dll`,
@@ -38,9 +38,12 @@ pub struct Record {
     #[serde(default)]
     pub installed_at: u64,
     /// Files of this mod that a newer mod replaced → where this mod's copy is kept
-    /// (`.lincast-replaced/<n>/...`, relative to the game folder).
+    /// (`.lin-mods-replaced/<n>/...`, relative to the game folder).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replaced: BTreeMap<String, String>,
+    /// Files the user turned off → where they are kept.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hidden: BTreeMap<String, String>,
     /// Disabled, in a game without a loader: the folder that holds its files meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off: Option<String>,
@@ -68,12 +71,30 @@ pub struct Records {
     /// The game's .ini was changed so that it uses the mods' loose files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<crate::bethesda::Loose>,
+    /// Modules the app put in the game's list of mods (Baldur's Gate 3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listed: Vec<String>,
+    /// Programs the user added to the "Tools" tab.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<crate::tools::Tool>,
+    /// Nexus collections installed in the game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<crate::curated::Installed>,
     /// Profile in use; empty until it is named.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub profile: String,
     /// The profiles that aren't in use.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<String, crate::profiles::Profile>,
+    /// Settings and saves of the profile in use.
+    #[serde(default, skip_serializing_if = "crate::sets::Own::is_shared")]
+    pub own: crate::sets::Own,
+    /// Groups and notes of the list.
+    #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
+    pub labels: crate::labels::Labels,
+    /// Looking for the mod behind a problem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunt: Option<crate::hunt::Hunt>,
     /// Numbers the kept copies: the highest one is the last to be replaced.
     #[serde(default)]
     pub kept: u64,
@@ -98,7 +119,7 @@ pub fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".local/share"))
-        .join("lincast-mods")
+        .join("lin-mods")
 }
 
 fn path(appid: u32) -> PathBuf {
@@ -141,7 +162,7 @@ impl Records {
     /// containing it).
     pub fn owner(&self, rel: &str) -> Option<usize> {
         self.mods.iter().position(|r| {
-            r.off.is_none() && !r.replaced.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
+            r.off.is_none() && !r.replaced.contains_key(rel) && !r.hidden.contains_key(rel) && r.files.iter().any(|f| f == rel || is_inside(rel, f))
         })
     }
 
@@ -160,7 +181,8 @@ impl Records {
     /// Adds a record. An update of the same mod joins the old record: files that only the old
     /// one had (an optional file from the same page) are still the mod's.
     pub fn put(&mut self, mut rec: Record) {
-        if let Some(i) = self.same_mod(&rec) {
+        let at = self.same_mod(&rec);
+        if let Some(i) = at {
             let old = self.mods.remove(i);
             for f in old.files {
                 if !rec.files.contains(&f) {
@@ -170,6 +192,7 @@ impl Records {
             for (f, kept) in old.replaced {
                 rec.replaced.entry(f).or_insert(kept);
             }
+            rec.hidden.extend(old.hidden);
             rec.uid = old.uid;
             rec.nexus = rec.nexus.or(old.nexus);
             rec.thunderstore = rec.thunderstore.or(old.thunderstore);
@@ -177,15 +200,18 @@ impl Records {
         // The same folder under another name was replaced whole: it belongs to the new record.
         // Libraries in UserLibs/ are often shipped by several mods, and replaced files stay
         // with their mod.
+        let new: std::collections::HashSet<&String> = rec.files.iter().collect();
         for r in self.mods.iter_mut().filter(|r| r.off.is_none()) {
             let covered = std::mem::take(&mut r.files);
             r.files = covered
                 .into_iter()
-                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || !rec.files.contains(f) || rec.replaced.contains_key(f))
+                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || r.hidden.contains_key(f) || !new.contains(f) || rec.replaced.contains_key(f) || rec.hidden.contains_key(f))
                 .collect();
         }
+        // An update keeps its place in the order.
+        let at = at.map_or(self.mods.len(), |i| i.min(self.mods.len()));
+        self.mods.insert(at, rec);
         self.mods.retain(|r| !r.files.is_empty());
-        self.mods.push(rec);
     }
 
     /// New place for a copy of `rel` that is about to be replaced.
@@ -227,7 +253,7 @@ mod tests {
     use super::*;
 
     fn rec(name: &str, files: &[&str]) -> Record {
-        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), off: None, uid: 0, warning: None }
+        Record { name: name.into(), files: files.iter().map(|f| f.to_string()).collect(), archive: String::new(), nexus: None, thunderstore: None, installed_at: 0, replaced: Default::default(), hidden: Default::default(), off: None, uid: 0, warning: None }
     }
 
     #[test]
@@ -238,7 +264,7 @@ mod tests {
         assert_eq!(r.mods.len(), 2);
         // Reinstalling A replaces only A.
         r.put(rec("A v2", &["Mods/A.dll", "UserLibs/L.dll"]));
-        assert_eq!(r.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["B", "A v2"]);
+        assert_eq!(r.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["A v2", "B"]);
         assert_eq!(r.owner("Mods/Pasta/sub"), None);
     }
 
@@ -259,7 +285,7 @@ mod tests {
         nexus.files = vec!["Mods/Extra.dll".into()];
         r.put(nexus);
         assert_eq!(r.mods.len(), 3);
-        assert_eq!(r.mods[2].files, ["Mods/Extra.dll", "Mods/A.dll"]);
+        assert_eq!(r.mods[0].files, ["Mods/Extra.dll", "Mods/A.dll"]);
     }
 
     #[test]

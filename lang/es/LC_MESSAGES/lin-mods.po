@@ -1,0 +1,565 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Confirm removal"
+msgstr "Confirmar"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Key saved. Paste another one to replace it."
+msgstr "Clave guardada. Pega otra para reemplazarla."
+
+msgid "Paste your key here"
+msgstr "Pega tu clave aquí"
+
+msgid "Checking…"
+msgstr "Comprobando…"
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Get your key at nexusmods.com (Settings → API Keys, at the bottom of the page)"
+msgstr "Consigue tu clave en nexusmods.com (Settings → API Keys, al final de la página)"
+
+msgid "Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods"
+msgstr "Abrir en lin-mods los botones de descarga de Nexus (\"Mod Manager Download\") y de Thunderstore (\"Install with Mod Manager\")"
+
+msgid "The first time, your browser asks which program opens the link: pick lin-mods."
+msgstr "La primera vez, el navegador pregunta qué programa abre el enlace: elige lin-mods."
+
+msgid "Default"
+msgstr "Predeterminado"
+
+msgid "From wallpaper (wallust)"
+msgstr "Del fondo de pantalla (wallust)"
+
+msgid "Read from {}. Follows your wallpaper."
+msgstr "Leído de {}. Sigue tu fondo de pantalla."
+
+msgid "No wallust palette found: the wallpaper theme shows up here once a palette exists."
+msgstr "No se encontró una paleta de wallust: el tema del fondo de pantalla aparece aquí cuando exista una."
+
+msgid "Install {}"
+msgstr "Instalar {}"
+
+msgid "No mods installed. Use \"Add mod\", the Nexus \"Mod Manager Download\" button, or drop a file here."
+msgstr "No hay mods instalados. Usa \"Añadir mod\", el botón \"Mod Manager Download\" de Nexus, o suelta un archivo aquí."
+
+msgid "All"
+msgstr "Todos"
+
+msgid "Enabled"
+msgstr "Activados"
+
+msgid "Disabled"
+msgstr "Desactivados"
+
+msgid "Drop to install in {}"
+msgstr "Suelta para instalar en {}"
+
+msgid "Installing…"
+msgstr "Instalando…"
+
+msgid "Add mod"
+msgstr "Añadir mod"
+
+msgid "Open a game to install"
+msgstr "Abre un juego para instalar"
+
+msgid ".zip, .7z or .rar files"
+msgstr "Archivos .zip, .7z o .rar"
+
+msgid "Notifications"
+msgstr "Avisos"
+
+msgid "Clear"
+msgstr "Limpiar"
+
+msgid "Nothing here."
+msgstr "No hay nada aquí."
+
+msgid "No mods here."
+msgstr "No hay mods aquí."
+
+msgid "No mod with that name."
+msgstr "Ningún mod con ese nombre."
+
+msgid "No games with a mod loader found."
+msgstr "No se encontró ningún juego con cargador de mods."
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Add game"
+msgstr "Añadir juego"
+
+msgid "VERSION"
+msgstr "VERSIÓN"
+
+msgid "AUTHOR"
+msgstr "AUTOR"
+
+msgid "ON"
+msgstr "SÍ"
+
+msgid "GAMES"
+msgstr "JUEGOS"
+
+msgid "WEBSITE LINKS"
+msgstr "ENLACES DE LOS SITIOS"
+
+msgid "APPEARANCE"
+msgstr "APARIENCIA"
+
+msgid "Colors"
+msgstr "Colores"
+
+msgid "Copy option"
+msgstr "Copiar opción"
+
+msgid "API key"
+msgstr "Clave de la API"
+
+msgid "Search mods"
+msgstr "Buscar mods"
+
+msgid "Active."
+msgstr "Activo."
+
+msgid "Turn on"
+msgstr "Activar"
+
+msgid "Delete key"
+msgstr "Borrar clave"
+
+msgid "Open folder"
+msgstr "Abrir carpeta"
+
+msgid "Play"
+msgstr "Jugar"
+
+msgid "LANGUAGE"
+msgstr "IDIOMA"
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Disable"
+msgstr "Desactivar"
+
+msgid "Enable"
+msgstr "Activar"
+
+msgid "Show in folder"
+msgstr "Mostrar en la carpeta"
+
+msgid "Open mod page"
+msgstr "Abrir la página del mod"
+
+msgid "Properties"
+msgstr "Propiedades"
+
+msgid "Move to trash"
+msgstr "Mover a la papelera"
+
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+msgid "Mods"
+msgstr "Mods"
+
+msgid "Browse"
+msgstr "Explorar"
+
+msgid "by {}"
+msgstr "por {}"
+
+msgid "Installed"
+msgstr "Instalado"
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Download"
+msgstr "Descargar"
+
+msgid "Install"
+msgstr "Instalar"
+
+msgid "Popular"
+msgstr "Populares"
+
+msgid "Updated"
+msgstr "Actualizados"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Hide adult and deprecated"
+msgstr "Ocultar adultos y obsoletos"
+
+msgid "Show adult and deprecated"
+msgstr "Mostrar adultos y obsoletos"
+
+msgid "Searching…"
+msgstr "Buscando…"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Update all ({})"
+msgstr "Actualizar todos ({})"
+
+msgid "Download missing dependencies"
+msgstr "Descargar las dependencias que faltan"
+
+msgid "needs {}"
+msgstr "necesita {}"
+
+msgid "FROM R2MODMAN"
+msgstr "DE R2MODMAN"
+
+msgid "Copies the profile's mods and settings into the game folder (BepInEx included), so the game runs modded straight from Steam."
+msgstr "Copia los mods y los ajustes del perfil a la carpeta del juego (BepInEx incluido), para que el juego se abra con mods desde Steam."
+
+msgid "Profile \"{}\" · {}"
+msgstr "Perfil \"{}\" · {}"
+
+msgid "Importing…"
+msgstr "Importando…"
+
+msgid "Import"
+msgstr "Importar"
+
+msgid "Restore to vanilla"
+msgstr "Dejar como el original"
+
+msgid "Fix"
+msgstr "Arreglar"
+
+msgid "Install Visual C++"
+msgstr "Instalar Visual C++"
+
+msgid "Conflicts"
+msgstr "Conflictos"
+
+msgid "replaces {0} of {1}"
+msgstr "reemplaza {0} de {1}"
+
+msgid "Use the other"
+msgstr "Usar el otro"
+
+msgid "These mods have the same files. The game uses one copy; the other is kept."
+msgstr "Estos mods tienen los mismos archivos. El juego usa una copia; la otra se conserva."
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "Plugins"
+msgstr "Plugins"
+
+msgid "needs {0}"
+msgstr "necesita {0}"
+
+msgid "The game loads them from top to bottom; the last one wins."
+msgstr "El juego los carga de arriba abajo; gana el último."
+
+msgid "Sort with LOOT"
+msgstr "Ordenar con LOOT"
+
+msgid "Import a list"
+msgstr "Importar una lista"
+
+msgid "UPDATES"
+msgstr "ACTUALIZACIONES"
+
+msgid "Update lin-mods automatically"
+msgstr "Actualizar lin-mods automáticamente"
+
+msgid "Version {0}. Version {1} is installed and opens the next time."
+msgstr "Versión {0}. La versión {1} está instalada y se abre la próxima vez."
+
+msgid "Version {0}."
+msgstr "Versión {0}."
+
+msgid "Version {0}, not from the releases page: update it the way you installed it."
+msgstr "Versión {0}, que no es de la página de versiones: actualízala como la instalaste."
+
+msgid "Restart now"
+msgstr "Reiniciar ahora"
+
+msgid "Checking…"
+msgstr "Comprobando…"
+
+msgid "Check now"
+msgstr "Comprobar ahora"
+
+msgid "Profile:"
+msgstr "Perfil:"
+
+msgid "New profile…"
+msgstr "Perfil nuevo…"
+
+msgid "Rename…"
+msgstr "Cambiar nombre…"
+
+msgid "Delete profile…"
+msgstr "Borrar perfil…"
+
+msgid "PROBLEMS"
+msgstr "PROBLEMAS"
+
+msgid "Copies a text about your system, the open game, its mods and the app's log, without your name or keys."
+msgstr "Copia un texto sobre tu sistema, el juego abierto, sus mods y el registro de la app, sin tu nombre ni tus claves."
+
+msgid "Copy report"
+msgstr "Copiar informe"
+
+msgid "Report a problem"
+msgstr "Informar de un problema"
+
+msgid "Waiting…"
+msgstr "Esperando…"
+
+msgid "Sign in with the browser"
+msgstr "Entrar con el navegador"
+
+msgid "Or paste an API key"
+msgstr "O pega una clave de la API"
+
+msgid "Downloads"
+msgstr "Descargas"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Resume"
+msgstr "Continuar"
+
+msgid "Try again"
+msgstr "Reintentar"
+
+msgid "Install again"
+msgstr "Instalar de nuevo"
+
+msgid "Delete file"
+msgstr "Borrar archivo"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Change"
+msgstr "Cambiar"
+
+msgid "Keep files after installing"
+msgstr "Conservar los archivos después de instalar"
+
+msgid "{} in files kept to install again or go back to an older version."
+msgstr "{} en archivos guardados para instalar de nuevo o volver a una versión anterior."
+
+msgid "Delete the installed ones"
+msgstr "Borrar los ya instalados"
+
+msgid "Nothing yet. What you download with the Nexus \"Mod Manager Download\" button shows up here."
+msgstr "Todavía no hay nada. Lo que descargues con el botón \"Mod Manager Download\" de Nexus aparece aquí."
+
+msgid "Versions…"
+msgstr "Versiones…"
+
+msgid "in use"
+msgstr "en uso"
+
+msgid "Select"
+msgstr "Seleccionar"
+
+msgid "Unselect"
+msgstr "Quitar de la selección"
+
+msgid "1 mod selected"
+msgstr "1 mod seleccionado"
+
+msgid "{} mods selected"
+msgstr "{} mods seleccionados"
+
+msgid "Remove…"
+msgstr "Quitar…"
+
+msgid "Select all"
+msgstr "Seleccionar todo"
+
+msgid "Clear selection"
+msgstr "Limpiar selección"
+
+msgid "Move up"
+msgstr "Subir"
+
+msgid "Move down"
+msgstr "Bajar"
+
+msgid "Delete the group"
+msgstr "Borrar el grupo"
+
+msgid "Group…"
+msgstr "Grupo…"
+
+msgid "Note…"
+msgstr "Nota…"
+
+msgid "Files…"
+msgstr "Archivos…"
+
+msgid "Search files"
+msgstr "Buscar archivos"
+
+msgid "Order"
+msgstr "Orden"
+
+msgid "When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order."
+msgstr "Cuando dos mods tienen el mismo archivo, el juego usa el del mod que está más abajo en esta lista. Arrastra para cambiar el orden."
+
+msgid "Mod settings"
+msgstr "Ajustes de los mods"
+
+msgid "Back to {0}"
+msgstr "Volver a {0}"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Open the file"
+msgstr "Abrir el archivo"
+
+msgid "Open the game once with the mods on: they create their settings when it starts."
+msgstr "Abre el juego una vez con los mods activados: crean sus ajustes cuando empieza."
+
+msgid "Settings of its own"
+msgstr "Ajustes propios"
+
+msgid "Saves of its own"
+msgstr "Partidas propias"
+
+msgid "Share…"
+msgstr "Compartir…"
+
+msgid "Add the mods of another…"
+msgstr "Añadir los mods de otro…"
+
+msgid "Add"
+msgstr "Añadir"
+
+msgid "INSTALLED GAMES"
+msgstr "JUEGOS INSTALADOS"
+
+msgid "No other Unity or Unreal Engine game found."
+msgstr "No se encontró otro juego de Unity o Unreal Engine."
+
+msgid "Unity games need a mod loader: each mod page says whether it uses MelonLoader or BepInEx. Unreal Engine games read most mods from a folder of their own."
+msgstr "Los juegos de Unity necesitan un cargador de mods: la página de cada mod dice si usa MelonLoader o BepInEx. Los juegos de Unreal Engine leen la mayoría de los mods de una carpeta propia."
+
+msgid "Update the list of games automatically"
+msgstr "Actualizar la lista de juegos automáticamente"
+
+msgid "Collections…"
+msgstr "Colecciones…"
+
+msgid "The file isn't there any more: {}"
+msgstr "El archivo ya no está ahí: {}"
+
+msgid "Take out"
+msgstr "Quitar de la lista"
+
+msgid "Options…"
+msgstr "Opciones…"
+
+msgid "Run"
+msgstr "Ejecutar"
+
+msgid "Tools"
+msgstr "Herramientas"
+
+msgid "Programs like xEdit, DynDOLOD or BodySlide, run in the game's Windows. The ones that come with a mod show up here. What they create becomes a mod."
+msgstr "Programas como xEdit, DynDOLOD o BodySlide, ejecutados en el Windows del juego. Los que vienen con un mod aparecen aquí. Lo que crean se convierte en un mod."
+
+msgid "Add a program"
+msgstr "Añadir un programa"
+
+msgid "Running"
+msgstr "En marcha"
+
+msgid "Notifications ({})"
+msgstr "Avisos ({})"
+
+msgid "Update to {}"
+msgstr "Actualizar a {}"
+
+msgid "Size"
+msgstr "Tamaño"
+
+msgid "{0}. {1}"
+msgstr "{0}. {1}"
+
+msgid "Sorted from A to Z"
+msgstr "En orden de la A a la Z"
+
+msgid "Sorted from Z to A"
+msgstr "En orden de la Z a la A"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Sort by"
+msgstr "Ordenar por"
+
+msgid "Get it"
+msgstr "Descargar"
+
+msgid "Mods with problems"
+msgstr "Mods con problemas"
+
+msgid "Open page"
+msgstr "Abrir página"
+
+msgid "Turn off"
+msgstr "Desactivar"
+
+msgid "off"
+msgstr "desactivado"
+
+msgid "Open log"
+msgstr "Abrir registro"
+
+msgid "Looking for a broken mod"
+msgstr "Buscando un mod con fallos"
+
+msgid "Find a broken mod"
+msgstr "Encontrar un mod con fallos"
+
+msgid "Stop"
+msgstr "Parar"
+
+msgid "Still there"
+msgstr "Sigue"
+
+msgid "It's gone"
+msgstr "Desapareció"
+
+msgid "Start"
+msgstr "Empezar"
+
+msgid "Turn it off"
+msgstr "Desactivarlo"
+
+msgid "Browse the lists of Wabbajack"
+msgstr "Ver las listas de Wabbajack"
+
+msgid "Download selected"
+msgstr "Descargar seleccionados"

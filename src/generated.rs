@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 const START: Duration = Duration::from_secs(5 * 60);
 const EVERY: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(5) };
 
-fn files(g: &Game) -> BTreeSet<String> {
+pub fn files(g: &Game) -> BTreeSet<String> {
     let mut out = Vec::new();
     crate::install::walk(g.dir(), &mut out);
     out.iter().filter_map(|f| Some(f.strip_prefix(g.dir()).ok()?.to_string_lossy().to_string())).collect()
@@ -100,13 +100,13 @@ mod tests {
             r#"{"mods":[{"name":"A","files":["BepInEx/plugins/A","top.txt"],"archive":""}],"loader":{"name":"x","files":["winhttp.dll"],"dirs":["BepInEx","UserData"]}}"#,
         )
         .unwrap();
-        let new = ["BepInEx/config/a.cfg", "BepInEx/plugins/A/cache.bin", "BepInEx/plugins/Hand.dll", "BepInEx/SaveGames/1.dat", "UserData/x.cfg", "Game_Data/new.bin", "Player.log", ".lincast-replaced/1/x"];
+        let new = ["BepInEx/config/a.cfg", "BepInEx/plugins/A/cache.bin", "BepInEx/plugins/Hand.dll", "BepInEx/SaveGames/1.dat", "UserData/x.cfg", "Game_Data/new.bin", "Player.log", ".lin-mods-replaced/1/x"];
         assert_eq!(of_mods(new.iter().map(|s| s.to_string()), &recs), ["BepInEx/config/a.cfg", "UserData/x.cfg"]);
     }
 
     #[test]
     fn waits_for_the_game_to_close() {
-        let dir = std::env::temp_dir().join(format!("lincast-watch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lin-mods-watch-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("Mods")).unwrap();
         std::fs::write(dir.join("Mods/old.cfg"), "").unwrap();
         std::fs::copy("/bin/sleep", dir.join("game")).unwrap();

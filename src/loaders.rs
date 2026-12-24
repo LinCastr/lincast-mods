@@ -1,4 +1,5 @@
-//! Installs the mod loader (MelonLoader or BepInEx) in Unity games running through Proton.
+//! Installs the mod loader in Unity games: MelonLoader or BepInEx in the ones that run through
+//! Proton, BepInEx in the ones made for Linux. And SMAPI in Stardew Valley.
 
 use crate::deploy::{Deploy, Names, exists};
 use crate::games::{Loader, detect_loader};
@@ -6,15 +7,62 @@ use crate::records::{self, LoaderRecord, Records};
 use crate::steam::{self, SteamGame};
 use anyhow::{Context, Result, anyhow, bail};
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-/// Windows Unity game (runs through Proton). `il2cpp` = compiled to C++ (GameAssembly.dll);
-/// otherwise Mono. This decides which BepInEx fits.
+/// `il2cpp` = compiled to C++ (GameAssembly.dll); otherwise Mono. This decides which BepInEx
+/// fits. `native`: made for Linux.
 #[derive(Debug, Clone)]
 pub struct UnityGame {
     pub steam: SteamGame,
     pub il2cpp: bool,
+    pub native: bool,
+}
+
+/// A 64-bit Unity game made for Linux: IL2CPP or not, and its program.
+pub fn linux_unity(dir: &Path) -> Option<(bool, String)> {
+    let elf64 = |p: &Path| {
+        let mut b = [0; 5];
+        fs::File::open(p).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b)).is_ok() && b == *b"\x7fELF\x02"
+    };
+    fs::read_dir(dir).ok()?.flatten().find_map(|e| {
+        let name = e.file_name().to_string_lossy().to_string();
+        let game = name.strip_suffix("_Data")?;
+        let il2cpp = e.path().join("il2cpp_data").is_dir();
+        if !il2cpp && !e.path().join("Managed").is_dir() {
+            return None;
+        }
+        [format!("{game}.x86_64"), game.to_string()].into_iter().find(|p| elf64(&dir.join(p))).map(|p| (il2cpp, p))
+    })
+}
+
+/// How the loader for this game is chosen.
+pub fn unity(g: &SteamGame) -> Option<UnityGame> {
+    let of = |il2cpp, native| UnityGame { steam: g.clone(), il2cpp, native };
+    if let Some((il2cpp, _)) = linux_unity(&g.dir) {
+        return Some(of(il2cpp, true));
+    }
+    unity_kind(&g.dir).map(|il2cpp| of(il2cpp, false))
+}
+
+/// The script that starts a Linux game with BepInEx.
+fn script(dir: &Path) -> Option<String> {
+    let names = fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string());
+    names.filter(|n| n.starts_with("run_bepinex") && n.ends_with(".sh")).min()
+}
+
+/// The launch option a Linux game needs, when it is missing: nothing else loads BepInEx there.
+pub fn missing_option(g: &crate::games::Game) -> Option<(&'static str, String)> {
+    // The Linux version starts SMAPI in the place of its own script.
+    if g.loader == Loader::Smapi && g.steam.other.is_none() && exists(&g.dir().join("StardewModdingAPI.exe")) {
+        let set = steam::launch_options(g.steam.appid).iter().any(|o| o.contains("StardewModdingAPI.exe"));
+        return (!set).then(|| ("SMAPI", crate::bethesda::swap("Stardew Valley.exe", "StardewModdingAPI.exe", "")));
+    }
+    if g.loader != Loader::BepInEx || g.steam.other.is_some() || linux_unity(g.dir()).is_none() {
+        return None;
+    }
+    let script = script(g.dir())?;
+    let set = steam::launch_options(g.steam.appid).iter().any(|o| o.contains(&script));
+    (!set).then(|| ("BepInEx", format!("./{script} %command%")))
 }
 
 pub fn unity_kind(dir: &Path) -> Option<bool> {
@@ -49,22 +97,37 @@ pub fn unity_games_without_loader() -> Vec<UnityGame> {
     crate::games::installed()
         .into_iter()
         .filter(|g| crate::games::detect_loader(&g.dir).is_none())
-        .filter_map(|g| unity_kind(&g.dir).map(|il2cpp| UnityGame { steam: g, il2cpp }))
+        .filter(|g| crate::defs::find(g).is_none_or(|d| matches!(d.loader, Loader::BepInEx | Loader::MelonLoader)))
+        .filter_map(|g| unity(&g))
         .collect()
 }
 
-pub fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .build()
+/// Installed Windows games made with Unreal Engine that aren't in the list yet.
+pub fn unknown_unreal_games() -> Vec<SteamGame> {
+    crate::games::installed()
+        .into_iter()
+        .filter(|g| detect_loader(&g.dir).is_none() && crate::defs::find(g).is_none())
+        .filter(|g| crate::defs::unreal_project(&g.dir).is_some_and(|p| g.dir.join(p).join("Binaries/Win64").is_dir()))
+        .collect()
+}
+
+pub use crate::fetch::agent;
+
+/// A file to download: its name, address and, on GitHub, its SHA-256.
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+    pub sha256: Option<String>,
 }
 
 /// Asset of a GitHub repository's latest release whose name satisfies `pick`.
-fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<(String, String)> {
+pub fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<Asset> {
+    // Tests answer in the site's place.
+    let test = if cfg!(debug_assertions) { std::env::var("LINMODS_GITHUB").ok() } else { None };
+    let api = test.unwrap_or_else(|| "https://api.github.com".into());
     let url = match tag {
-        Some(t) => format!("https://api.github.com/repos/{repo}/releases/tags/{t}"),
-        None => format!("https://api.github.com/repos/{repo}/releases/latest"),
+        Some(t) => format!("{api}/repos/{repo}/releases/tags/{t}"),
+        None => format!("{api}/repos/{repo}/releases/latest"),
     };
     let v: serde_json::Value = agent().get(&url).call().context(tr!("couldn't reach GitHub", "falha ao consultar o GitHub"))?.into_json()?;
     v["assets"]
@@ -74,21 +137,23 @@ fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> R
         .find_map(|a| {
             let name = a["name"].as_str()?;
             let url = a["browser_download_url"].as_str()?;
-            pick(name).then(|| (name.to_string(), url.to_string()))
+            let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(String::from);
+            pick(name).then(|| Asset { name: name.to_string(), url: url.to_string(), sha256 })
         })
         .ok_or_else(|| anyhow!("{}", tr!("couldn't find the right file in the latest release of {repo}", "não achei o arquivo certo na versão mais nova de {repo}")))
 }
 
 /// Newest BepInEx 6 "bleeding edge" build (the page lists newest first). Recent
 /// IL2CPP games need it; the pre.2 on GitHub is old.
-fn bepinex_be(il2cpp: bool) -> Result<(String, String)> {
+fn bepinex_be(il2cpp: bool, native: bool) -> Result<Asset> {
     let kind = if il2cpp { "IL2CPP" } else { "Mono" };
     let html = agent()
         .get("https://builds.bepinex.dev/projects/bepinex_be")
         .call()
         .context(tr!("couldn't reach builds.bepinex.dev", "falha ao consultar builds.bepinex.dev"))?
         .into_string()?;
-    let needle = format!("BepInEx-Unity.{kind}-win-x64-");
+    let system = if native { "linux" } else { "win" };
+    let needle = format!("BepInEx-Unity.{kind}-{system}-x64-");
     let href = html
         .split("href=\"")
         .skip(1)
@@ -96,21 +161,25 @@ fn bepinex_be(il2cpp: bool) -> Result<(String, String)> {
         .find(|h| h.contains(&needle) && h.ends_with(".zip"))
         .ok_or_else(|| anyhow!("{}", tr!("couldn't find the BepInEx 6 {kind} build", "não achei a build do BepInEx 6 {kind}")))?;
     let name = href.rsplit('/').next().unwrap_or("bepinex.zip").replace("%2B", "+");
-    Ok((name, format!("https://builds.bepinex.dev{href}")))
+    Ok(Asset { name, url: format!("https://builds.bepinex.dev{href}"), sha256: None })
 }
 
-fn pick_download(loader: Loader, il2cpp: bool) -> Result<(String, String)> {
+fn pick_download(loader: Loader, il2cpp: bool, native: bool) -> Result<Asset> {
     match loader {
+        Loader::MelonLoader if native => bail!("{}", tr!("in games made for Linux the app only installs BepInEx", "em jogos feitos para Linux o app só instala o BepInEx")),
+        Loader::BepInEx if native && !il2cpp => github_asset("BepInEx/BepInEx", None, |n| n.starts_with("BepInEx_linux_x64_") && n.ends_with(".zip")),
+        Loader::BepInEx if native => bepinex_be(true, true),
         Loader::MelonLoader => github_asset("LavaGang/MelonLoader", None, |n| n == "MelonLoader.x64.zip"),
         Loader::BepInEx if !il2cpp => {
             github_asset("BepInEx/BepInEx", None, |n| n.starts_with("BepInEx_win_x64_") && n.ends_with(".zip"))
         }
-        Loader::BepInEx => bepinex_be(true).or_else(|_| {
+        Loader::BepInEx => bepinex_be(true, false).or_else(|_| {
             github_asset("BepInEx/BepInEx", Some("v6.0.0-pre.2"), |n| {
                 n == "BepInEx-Unity.IL2CPP-win-x64-6.0.0-pre.2.zip"
             })
         }),
-        Loader::Smapi | Loader::Files => bail!("{}", tr!("SMAPI has its own installer (smapi.io)", "o SMAPI tem instalador próprio (smapi.io)")),
+        Loader::Smapi => github_asset("Pathoschild/SMAPI", None, |n| n.starts_with("SMAPI-") && n.ends_with("-installer.zip")),
+        Loader::Files => bail!("{}", tr!("this game has no loader to install", "este jogo não tem loader para instalar")),
     }
 }
 
@@ -119,44 +188,84 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| steam::home().join(".cache"))
-        .join("lincast-mods/loaders")
+        .join("lin-mods/loaders")
 }
 
 /// Downloads (or reuses from the cache) the loader and puts it in the game folder.
 /// Returns the name of the installed archive (with the version).
-pub fn install(game: &SteamGame, loader: Loader, il2cpp: bool, mut progress: impl FnMut(u64, u64)) -> Result<String> {
-    let (name, url) = pick_download(loader, il2cpp)?;
+pub fn install(game: &SteamGame, loader: Loader, mut progress: impl FnMut(u64, u64)) -> Result<String> {
+    let unity = match loader {
+        Loader::Smapi => None,
+        _ => Some(unity(game).with_context(|| tr!("This doesn't look like a Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity: o loader não serve para ele."))?),
+    };
+    let Asset { name, url, sha256 } = pick_download(loader, unity.as_ref().is_some_and(|u| u.il2cpp), unity.as_ref().is_some_and(|u| u.native))?;
     let dest_dir = cache_dir();
-    fs::create_dir_all(&dest_dir)?;
     let file = dest_dir.join(&name);
     if !file.is_file() {
-        let resp = agent().get(&url).call().with_context(|| tr!("couldn't download {name}", "falha ao baixar {name}"))?;
-        let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-        let part = dest_dir.join(format!("{name}.part"));
-        let mut out = fs::File::create(&part)?;
-        let mut reader = resp.into_reader();
-        let mut buf = vec![0u8; 64 * 1024];
-        let mut done = 0u64;
-        loop {
-            let n = reader.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            out.write_all(&buf[..n])?;
-            done += n as u64;
-            progress(done, total);
-        }
-        out.flush()?;
-        fs::rename(&part, &file)?;
+        let want = crate::fetch::Expected { sha256, ..Default::default() };
+        crate::fetch::file(&url, &file, &want, &|| true, &mut progress).with_context(|| tr!("couldn't download {name}", "falha ao baixar {name}"))?;
     }
-    let tmp = crate::install::TempDir::new()?;
+    let mut tmp = crate::install::TempDir::new()?;
     crate::install::extract(&file, &tmp.0).with_context(|| tr!("extracting {name}", "extraindo {name}"))?;
+    if loader == Loader::Smapi {
+        tmp = smapi_files(&game.dir, &tmp.0)?;
+    } else if unity.is_some_and(|u| u.native) {
+        ready_script(&game.dir, &tmp.0)?;
+    }
     place(game, loader, &tmp.0, &name)?;
     Ok(name)
 }
 
+/// The script that Steam starts in the Linux version of Stardew Valley.
+const STARDEW: &str = "StardewValley";
+
+/// What SMAPI's own installer would copy to the game folder, taken from it (`src`).
+fn smapi_files(game: &Path, src: &Path) -> Result<crate::install::TempDir> {
+    let native = exists(&game.join(STARDEW));
+    let deps = game.join("Stardew Valley.deps.json");
+    if !deps.is_file() || (!native && !exists(&game.join("Stardew Valley.exe"))) {
+        bail!("{}", tr!("SMAPI needs Stardew Valley 1.6 or newer: update the game, or verify its files on Steam", "o SMAPI precisa do Stardew Valley 1.6 ou mais novo: atualize o jogo ou verifique os arquivos dele na Steam"));
+    }
+    let bundle = Path::new("internal").join(if native { "linux" } else { "windows" }).join("install.dat");
+    let mut files = Vec::new();
+    crate::install::walk(src, &mut files);
+    let broken = || tr!("SMAPI's installer isn't as expected: use the one from smapi.io", "o instalador do SMAPI não está como o esperado: use o de smapi.io");
+    let data = files.iter().find(|f| f.ends_with(&bundle)).with_context(broken)?;
+    let out = crate::install::TempDir::new()?;
+    crate::install::extract_zip(data, &out.0)?;
+    // SMAPI finds the game's libraries through a copy of this one.
+    fs::copy(&deps, out.0.join("StardewModdingAPI.deps.json"))?;
+    if native {
+        use std::os::unix::fs::PermissionsExt;
+        fs::rename(out.0.join("unix-launcher.sh"), out.0.join(STARDEW)).with_context(broken)?;
+        for f in [STARDEW, "StardewModdingAPI"] {
+            fs::set_permissions(out.0.join(f), fs::Permissions::from_mode(0o755)).with_context(broken)?;
+        }
+    }
+    // The mods it brings are the user's to keep or not.
+    if detect_loader(game).is_some() {
+        for d in fs::read_dir(out.0.join("Mods")).into_iter().flatten().flatten().filter(|d| !exists(&game.join("Mods").join(d.file_name()))) {
+            fs::remove_dir_all(d.path())?;
+        }
+    }
+    Ok(out)
+}
+
+/// Tells the script which program is the game, and lets it run.
+fn ready_script(game: &Path, src: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let (Some((_, program)), Some(name)) = (linux_unity(game), script(src)) else {
+        bail!("{}", tr!("this BepInEx has no start script for Linux", "este BepInEx não tem o script de início para Linux"));
+    };
+    let at = src.join(name);
+    let quoted: String = program.chars().flat_map(|c| "\"\\$`".contains(c).then_some('\\').into_iter().chain([c])).collect();
+    let text = fs::read_to_string(&at)?.replacen("executable_name=\"\"", &format!("executable_name=\"{quoted}\""), 1);
+    fs::write(&at, text)?;
+    Ok(fs::set_permissions(&at, fs::Permissions::from_mode(0o755))?)
+}
+
 /// Folders a loader brings or creates on the first run.
-const LOADER_DIRS: [&str; 6] = ["BepInEx", "MelonLoader", "Mods", "Plugins", "UserLibs", "UserData"];
+const LOADER_DIRS: [&str; 7] = ["smapi-internal", "BepInEx", "MelonLoader", "Mods", "Plugins", "UserLibs", "UserData"];
 
 /// Copies the extracted loader into the game folder and records its files, keeping the game's
 /// own file where one is replaced and the settings of a loader that was already there.
@@ -178,6 +287,13 @@ fn place_in(dir: &Path, recs: &mut Records, loader: Loader, src: &Path, name: &s
     });
     rec.name = name.to_string();
     let mut tx = Deploy::new(dir);
+    // SMAPI's installer kept the game's script under this name.
+    let (kept_by_smapi, script) = (dir.join("StardewValley-original"), STARDEW.to_string());
+    if loader == Loader::Smapi && !first && !recs.originals.contains_key(&script) && exists(&kept_by_smapi) {
+        let kept = recs.keep_path(&script);
+        tx.move_to(&kept_by_smapi, &dir.join(&kept))?;
+        recs.originals.insert(script, kept);
+    }
     let mut names = Names::new(dir);
     let mut files = Vec::new();
     crate::install::walk(src, &mut files);
@@ -211,7 +327,7 @@ mod tests {
 
     #[test]
     fn loader_keeps_the_games_file_and_the_users_config() {
-        let base = std::env::temp_dir().join(format!("lincast-loader-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-loader-{}", std::process::id()));
         let (game, src) = (base.join("game"), base.join("src"));
         fs::create_dir_all(&game).unwrap();
         fs::create_dir_all(src.join("BepInEx/config")).unwrap();
@@ -242,8 +358,62 @@ mod tests {
     }
 
     #[test]
+    fn smapi_takes_the_place_of_the_games_script() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("lin-mods-smapi-{}", std::process::id()));
+        let (game, src) = (base.join("game"), base.join("src"));
+        let inside = src.join("SMAPI 4.5.2 installer/internal/linux");
+        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(&inside).unwrap();
+        fs::write(game.join(STARDEW), "the game's").unwrap();
+        assert!(smapi_files(&game, &src).is_err());
+        fs::write(game.join("Stardew Valley.deps.json"), "deps").unwrap();
+        let mut z = zip::ZipWriter::new(fs::File::create(inside.join("install.dat")).unwrap());
+        for f in ["unix-launcher.sh", "StardewModdingAPI", "StardewModdingAPI.dll", "smapi-internal/config.json", "Mods/SaveBackup/manifest.json"] {
+            z.start_file(f, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut z, b"smapi").unwrap();
+        }
+        z.finish().unwrap();
+        let read = |f: &str| fs::read_to_string(game.join(f)).unwrap();
+        let mut recs = Records::default();
+        let staged = smapi_files(&game, &src).unwrap();
+        place_in(&game, &mut recs, Loader::Smapi, &staged.0, "SMAPI-4.5.2-installer.zip").unwrap().commit();
+        assert_eq!((read(STARDEW), read("StardewModdingAPI.deps.json"), read(&recs.originals[STARDEW])), ("smapi".into(), "deps".into(), "the game's".into()));
+        assert_eq!(fs::metadata(game.join(STARDEW)).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(detect_loader(&game), Some(Loader::Smapi));
+        // Again, over one that its own installer put there, without a mod the user removed.
+        fs::rename(game.join(&recs.originals[STARDEW]), game.join("StardewValley-original")).unwrap();
+        fs::remove_dir_all(game.join("Mods/SaveBackup")).unwrap();
+        let mut recs = Records::default();
+        let staged = smapi_files(&game, &src).unwrap();
+        place_in(&game, &mut recs, Loader::Smapi, &staged.0, "v2").unwrap().commit();
+        assert_eq!(read(&recs.originals[STARDEW]), "the game's");
+        assert!(!game.join("StardewValley-original").exists() && !game.join("Mods/SaveBackup").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn linux_games_get_a_script_that_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("lin-mods-linux-{}", std::process::id()));
+        let (game, src) = (base.join("game"), base.join("src"));
+        fs::create_dir_all(game.join("A $Game_Data/Managed")).unwrap();
+        fs::create_dir_all(&src).unwrap();
+        assert!(linux_unity(&game).is_none());
+        fs::write(game.join("A $Game.x86_64"), b"\x7fELF\x02").unwrap();
+        assert_eq!(linux_unity(&game), Some((false, "A $Game.x86_64".into())));
+        assert!(ready_script(&game, &src).is_err());
+        fs::write(src.join("run_bepinex.sh"), "#!/bin/sh\nexecutable_name=\"\"\necho \"$executable_name\"\n").unwrap();
+        ready_script(&game, &src).unwrap();
+        let out = std::process::Command::new(src.join("run_bepinex.sh")).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "A $Game.x86_64\n");
+        assert_eq!(fs::metadata(src.join("run_bepinex.sh")).unwrap().permissions().mode() & 0o777, 0o755);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn detects_unity() {
-        let base = std::env::temp_dir().join(format!("lincast-unity-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("lin-mods-unity-{}", std::process::id()));
         let (mono, il2, old, nat) = (base.join("mono"), base.join("il2"), base.join("old"), base.join("nat"));
         for d in [&mono, &il2, &old.join("Jogo_Data/Managed"), &nat] {
             fs::create_dir_all(d).unwrap();

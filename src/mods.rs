@@ -14,6 +14,14 @@ pub enum Source {
     Unknown,
     Nexus,
     Thunderstore,
+    GameBanana,
+}
+
+impl Source {
+    /// Of a page: GameBanana's are in the same place as the Nexus'.
+    pub fn of(domain: &str) -> Source {
+        if crate::gamebanana::is(domain) { Source::GameBanana } else { Source::Nexus }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -318,7 +326,7 @@ fn list_records(game: &Game) -> Vec<Mod> {
             nexus_key: r.nexus.as_ref().map(|n| (n.domain.clone(), n.mod_id)),
             smapi_nexus_id: None,
             icon_src: None,
-            source: if r.nexus.is_some() { Source::Nexus } else { Source::Unknown },
+            source: r.nexus.as_ref().map_or(Source::Unknown, |n| Source::of(&n.domain)),
             ts_key: None,
             nexus: r.nexus,
             name: r.name,
@@ -362,8 +370,8 @@ pub fn list(game: &Game) -> Vec<Mod> {
         }
         m.source = if m.ts_key.is_some() {
             Source::Thunderstore
-        } else if m.nexus_key.is_some() {
-            Source::Nexus
+        } else if let Some((domain, _)) = &m.nexus_key {
+            Source::of(domain)
         } else {
             Source::Unknown
         };
@@ -384,6 +392,9 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
             let before = crate::plugins::present(game);
             let mut tx = Deploy::new(game.dir());
             switch(game.dir(), &mut recs, &mut tx, i, enable)?;
+            if enable {
+                crate::order::arrange(game, &mut recs, &mut tx, i)?;
+            }
             records::save(game.steam.appid, &recs)?;
             tx.commit();
             prune_all(game.dir(), &recs.mods[i]);
@@ -458,6 +469,10 @@ pub fn switch(dir: &Path, recs: &mut Records, tx: &mut Deploy, i: usize, on: boo
     recs.kept += 1;
     let off = format!("{DISABLED}/{:06}", recs.kept);
     for f in &files {
+        // Turned off by itself: what is there now is another mod's.
+        if recs.mods[i].hidden.contains_key(f) {
+            continue;
+        }
         let to = dir.join(&off).join(f);
         if let Some(kept) = recs.mods[i].replaced.remove(f) {
             // Another mod's copy is in use; ours is the kept one.
@@ -497,7 +512,7 @@ pub fn prune_unit(game: &Game, recs: &Records, record: Option<usize>, id: &str) 
     }
 }
 
-fn remove_empty(dir: &Path) {
+pub fn remove_empty(dir: &Path) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         if e.file_type().is_ok_and(|t| t.is_dir()) {
             remove_empty(&e.path());
@@ -560,6 +575,16 @@ pub fn prefer(game: &Game, name: &str, over: &str) -> Result<usize> {
     if n == 0 {
         bail!("{}", tr!("{over} has no file in the place of {name}'s", "{over} não tem nenhum arquivo no lugar dos de {name}"));
     }
+    // It goes after the other in the list too, or the choice would be lost when it is turned on again.
+    let at = |n: &str| recs.mods.iter().position(|r| r.name.eq_ignore_ascii_case(n));
+    if crate::order::applies(game)
+        && let (Some(i), Some(j)) = (at(name), at(over))
+        && i < j
+    {
+        let rec = recs.mods.remove(i);
+        recs.mods.insert(j, rec);
+        crate::order::arrange(game, &mut recs, &mut tx, j)?;
+    }
     records::save(appid, &recs)?;
     tx.commit();
     remove_empty(&dir.join(KEPT));
@@ -599,7 +624,7 @@ pub fn uninstall(game: &Game, id: &str) -> Result<String> {
     removed
 }
 
-fn trash(p: &Path) -> Result<()> {
+pub fn trash(p: &Path) -> Result<()> {
     trash::delete(p).with_context(|| tr!("sending {} to the trash", "mandando {} para a Lixeira", p.display()))
 }
 
@@ -613,7 +638,7 @@ fn remove_record(game: &Game, recs: &mut Records, i: usize) -> Result<String> {
     let mut rec = recs.mods.remove(i);
     while let Some(f) = rec.files.first().cloned() {
         let shared = recs.mods.iter().any(|r| r.files.contains(&f) && !r.replaced.contains_key(&f));
-        let result = if !is_safe(&f) || (shared && !rec.replaced.contains_key(&f)) {
+        let result = if !is_safe(&f) || rec.hidden.contains_key(&f) || (shared && !rec.replaced.contains_key(&f)) {
             Ok(())
         } else if let Some(kept) = rec.replaced.get(&f) {
             // Another mod's copy is in use; ours is the kept one.
@@ -640,6 +665,10 @@ fn remove_record(game: &Game, recs: &mut Records, i: usize) -> Result<String> {
             }
         }
     }
+    for kept in rec.hidden.values().filter(|k| is_safe(k) && exists(&dir.join(k))) {
+        trash(&dir.join(kept))?;
+        prune(dir, &dir.join(kept));
+    }
     Ok(rec.name)
 }
 
@@ -652,6 +681,12 @@ fn remove_files(dir: &Path, recs: &mut Records, i: usize) -> Result<String> {
         switch(dir, recs, &mut tx, i, false)?;
         tx.commit();
         prune_all(dir, &before);
+    }
+    if let Some(off) = recs.mods[i].off.clone().filter(|o| is_safe(o)) {
+        for (f, kept) in std::mem::take(&mut recs.mods[i].hidden).iter().filter(|(f, k)| is_safe(f) && is_safe(k) && exists(&dir.join(k))) {
+            move_file(&dir.join(kept), &dir.join(&off).join(f))?;
+            prune(dir, &dir.join(kept));
+        }
     }
     if let Some(off) = recs.mods[i].off.clone().filter(|o| is_safe(o) && exists(&dir.join(o))) {
         let named = dir.join(DISABLED).join(id_of(&before));
@@ -708,7 +743,7 @@ fn move_file(from: &Path, to: &Path) -> Result<()> {
 
 /// Removes the folders left empty above `p` (e.g. UserLibs/<mod>/), but not the loader's own:
 /// the game folder's first level, and BepInEx's.
-fn prune(dir: &Path, p: &Path) {
+pub fn prune(dir: &Path, p: &Path) {
     let mut cur = p.parent();
     while let Some(d) = cur {
         let Ok(rel) = d.strip_prefix(dir) else { return };
@@ -738,6 +773,8 @@ pub fn restore(game: &Game) -> Result<Restored> {
     let _lock = records::lock(appid)?;
     let mut recs = records::load(appid);
     let dir = game.dir();
+    crate::sets::restore(game, &mut recs)?;
+    recs.hunt = None;
     let mods = recs.mods.len();
     recs.generated.retain(|f| is_safe(f) && dir.join(f).is_file());
     let result = (|| {
@@ -749,6 +786,10 @@ pub fn restore(game: &Game) -> Result<Restored> {
     records::save(appid, &recs)?;
     crate::plugins::tidy(game);
     crate::bethesda::tidy(game);
+    let link = dir.join(crate::deploy::USER);
+    if link.is_symlink() && records::load(appid).mods.is_empty() {
+        std::fs::remove_file(link)?;
+    }
     crate::profiles::forget_removed(game);
     recs = records::load(appid);
     let loader = result?;

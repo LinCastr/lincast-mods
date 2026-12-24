@@ -38,7 +38,7 @@ const PAGE: usize = 60;
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
         .build()
@@ -69,7 +69,7 @@ pub fn nexus_search(domain: &str, query: &str, sort: Sort, adult: bool) -> Resul
         "variables": {"filter": filter, "sort": sort, "count": PAGE},
     });
     let v: serde_json::Value = agent()
-        .post("https://api.nexusmods.com/v2/graphql")
+        .post(&crate::nexus::graphql())
         .send_json(body)
         .map_err(|e| anyhow!(e.to_string()))
         .context(tr!("couldn't reach the Nexus", "falha ao falar com o Nexus"))?
@@ -118,7 +118,7 @@ fn ts_cache_file(community: &str) -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join(format!("lincast-mods/thunderstore/{community}-packages.json"))
+        .join(format!("lin-mods/thunderstore/{community}-packages.json"))
 }
 
 /// The community's whole package list: memory, then disk (an hour), then the site.
@@ -211,6 +211,28 @@ pub fn ts_latest(community: &str) -> Result<HashMap<String, String>> {
         .collect())
 }
 
+/// Every version of a package and when it came out (Unix time), newest first.
+pub fn ts_versions(community: &str, ns: &str, name: &str) -> Result<Vec<(String, u64)>> {
+    ts_packages(community)?;
+    let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(ts_cache_file(community))?)?;
+    let same = |p: &serde_json::Value, k: &str, v: &str| p[k].as_str().is_some_and(|x| x.eq_ignore_ascii_case(v));
+    let pkg = v.as_array().into_iter().flatten().find(|p| same(p, "owner", ns) && same(p, "name", name));
+    let pkg = pkg.with_context(|| tr!("package not found on Thunderstore", "pacote não encontrado na Thunderstore"))?;
+    let version = |v: &serde_json::Value| Some((v["version_number"].as_str()?.to_string(), unix_time(v["date_created"].as_str().unwrap_or_default())));
+    Ok(pkg["versions"].as_array().into_iter().flatten().filter_map(version).collect())
+}
+
+/// "2026-10-11T12:00:00Z" → Unix time of that day. 0 when it isn't a date.
+fn unix_time(s: &str) -> u64 {
+    let n: Vec<i64> = s.get(..10).unwrap_or_default().split('-').filter_map(|p| p.parse().ok()).collect();
+    let [y, m, d] = n[..] else { return 0 };
+    let y = if m <= 2 { y - 1 } else { y };
+    let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400));
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    u64::try_from(days * 86400).unwrap_or(0)
+}
+
 pub fn ts_search(community: &str, query: &str, sort: Sort, show_hidden: bool) -> Result<Vec<Listing>> {
     let q = normalize(query);
     let mut list: Vec<TsPackage> = ts_packages(community)?
@@ -257,9 +279,10 @@ pub enum Match {
 pub fn match_installed(l: &Listing, installed: &[Mod]) -> Match {
     let newer = |m: &Mod| m.version.as_deref().is_some_and(|v| !l.version.is_empty() && crate::nexus::is_newer(&l.version, v));
     let same = installed.iter().find(|m| match l.source {
-        Some(Source::Nexus) => m.nexus_key.as_ref().is_some_and(|(_, id)| id.to_string() == l.id),
+        Some(Source::Nexus) => m.nexus_key.as_ref().is_some_and(|(d, id)| !crate::gamebanana::is(d) && id.to_string() == l.id),
+        Some(Source::GameBanana) => m.nexus_key.as_ref().is_some_and(|(d, id)| crate::gamebanana::is(d) && id.to_string() == l.id),
         Some(Source::Thunderstore) => m.ts_key.as_ref().is_some_and(|(ns, n)| format!("{ns}-{n}").eq_ignore_ascii_case(&l.id)),
-        _ => false,
+        Some(Source::Unknown) | None => false,
     });
     if let Some(m) = same {
         return Match::Installed { newer: newer(m) };
@@ -298,6 +321,13 @@ mod tests {
         assert_eq!(match_installed(&nexus, &have), Match::Installed { newer: true });
         let other = Listing { source: Some(Source::Nexus), id: "1".into(), name: "Other".into(), ..Default::default() };
         assert_eq!(match_installed(&other, &have), Match::None);
+    }
+
+    #[test]
+    fn dates_become_unix_time() {
+        assert_eq!(unix_time("1970-01-02T00:00:00Z"), 86400);
+        assert_eq!(unix_time("2024-02-29T10:00:00Z"), 1709164800);
+        assert_eq!(unix_time("soon"), 0);
     }
 
     #[test]

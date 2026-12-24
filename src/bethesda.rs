@@ -30,6 +30,10 @@ pub fn extender(k: Kind) -> Extender {
         Kind::FalloutNv => ("NVSE", "nvse_loader.exe", &["FalloutNVLauncher.exe"]),
         Kind::Fallout4 => ("F4SE", "f4se_loader.exe", &["Fallout4Launcher.exe"]),
         Kind::Starfield => ("SFSE", "sfse_loader.exe", &[]),
+        // Its place and its launch option are in the game's definition.
+        Kind::OblivionRemastered => ("OBSE64", "", &[]),
+        // It loads by itself, with MGE XE.
+        Kind::Morrowind => ("MWSE", "", &[]),
     };
     Extender { name, loader, launchers }
 }
@@ -45,6 +49,8 @@ fn my_games(g: &Game, k: Kind) -> Option<PathBuf> {
         Kind::FalloutNv => &["FalloutNV", "FalloutNV_Epic"],
         Kind::Fallout4 => &["Fallout4", "Fallout4 GOG", "Fallout4 EPIC"],
         Kind::Starfield => &["Starfield"],
+        Kind::OblivionRemastered => &["Oblivion Remastered"],
+        Kind::Morrowind => return None,
     };
     let user = crate::plugins::user_dir(g)?;
     let docs = ["Documents", "My Documents"].map(|d| user.join(d).join("My Games"));
@@ -79,13 +85,23 @@ pub fn add_launcher(g: &Game, files: &mut Vec<(PathBuf, PathBuf)>) -> Option<Str
     (!opened).then(|| tr!("open {game} once so it writes its settings; from then on, Play here starts it with {name}", "abra o {game} uma vez para ele criar as configurações; depois disso, o Jogar daqui abre com o {name}"))
 }
 
-/// Steam's launch option that swaps the game's program for the loader (Starfield).
+/// Steam's launch option that swaps the game's program for another.
+pub fn swap(program: &str, with: &str, args: &str) -> String {
+    let args = if args.is_empty() { String::new() } else { format!(" {args}") };
+    format!("bash -c 'exec \"${{@/%{program}/{with}}}\"{args}' -- %command%")
+}
+
 fn option(loader: &str) -> String {
-    format!("bash -c 'exec \"${{@/%Starfield.exe/{loader}}}\"' -- %command%")
+    swap("Starfield.exe", loader, "")
 }
 
 /// The launch option that is missing for the extender to load.
 pub fn missing_option(g: &Game) -> Option<(&'static str, String)> {
+    let def = g.def.filter(|_| g.loader == crate::games::Loader::Files)?;
+    if let Some(l) = def.launch.iter().find(|l| g.dir().join(&l.has).is_file()) {
+        let set = crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(&l.with));
+        return (g.steam.other.is_none() && !set).then(|| (l.name.as_str(), swap(&l.program, &l.with, &l.args)));
+    }
     let ext = extender(kind(g)?);
     let there = ext.launchers.is_empty() && g.steam.other.is_none() && g.dir().join(ext.loader).is_file();
     (there && !crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(ext.loader))).then(|| (ext.name, option(ext.loader)))
@@ -111,6 +127,15 @@ pub fn not_started(g: &Game) -> Option<&'static str> {
 /// Brings the launcher and the .ini in line with the mods that are on. The caller holds the
 /// game's lock.
 pub fn sync(g: &Game) -> Result<()> {
+    if crate::larian::applies(g) {
+        return crate::larian::sync(g);
+    }
+    if crate::dragonage::applies(g) {
+        return crate::dragonage::sync(g);
+    }
+    if crate::patches::applies(g) {
+        return crate::patches::sync(g);
+    }
     let Some(k) = kind(g) else { return Ok(()) };
     let mut recs = records::load(g.steam.appid);
     let swap = to_swap(g, &recs);
@@ -151,7 +176,7 @@ pub fn tidy(g: &Game) {
 
 /// `sync` for who doesn't hold the lock.
 pub fn prepare(g: &Game) -> Result<()> {
-    if kind(g).is_none() {
+    if kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) && !crate::patches::applies(g) {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;
@@ -187,7 +212,7 @@ fn rules(k: Kind) -> Option<Rules> {
     const NEW: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("sResourceDataDirsFinal", "")];
     const OLD: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("SInvalidationFile", "")];
     Some(match k {
-        Kind::Skyrim | Kind::SkyrimSe => return None,
+        Kind::Morrowind | Kind::Skyrim | Kind::SkyrimSe | Kind::OblivionRemastered => return None,
         Kind::Fallout4 => Rules { ini: "Fallout4Custom.ini", default: None, keys: NEW, archive: None },
         Kind::Starfield => Rules { ini: "StarfieldCustom.ini", default: None, keys: NEW, archive: None },
         Kind::Fallout3 | Kind::FalloutNv => Rules { ini: "Fallout.ini", default: Some("Fallout_default.ini"), keys: OLD, archive: Some(("Fallout - Invalidation.bsa", 0x68)) },
@@ -217,7 +242,7 @@ fn read(p: &Path) -> Result<String> {
 }
 
 fn write(p: &Path, text: &str) -> Result<()> {
-    let tmp = p.with_extension("lincast-tmp");
+    let tmp = p.with_extension("lin-mods-tmp");
     fs::write(&tmp, text.chars().map(|c| c as u8).collect::<Vec<u8>>())?;
     if let Ok(m) = fs::metadata(p) {
         fs::set_permissions(&tmp, m.permissions())?;

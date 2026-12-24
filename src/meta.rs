@@ -2,7 +2,7 @@
 //!
 //! Icons come from the mod folder (`icon.png`, shipped by Thunderstore packages) or from
 //! the mod's main picture on the Nexus. Both are shrunk to 64×64 PNGs in
-//! ~/.cache/lincast-mods/icons, so a list of a hundred mods stays light.
+//! ~/.cache/lin-mods/icons, so a list of a hundred mods stays light.
 
 use crate::steam;
 use anyhow::{Context, Result};
@@ -20,7 +20,7 @@ pub fn cache_root() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| steam::home().join(".cache"))
-        .join("lincast-mods")
+        .join("lin-mods")
 }
 
 pub fn icons_dir() -> PathBuf {
@@ -105,7 +105,7 @@ pub fn is_fresh(info: &NexusInfo) -> bool {
 /// Downloads the Nexus picture and stores the thumbnail. Plain GET, no API key.
 pub fn fetch_nexus_icon(url: &str, out: &Path) -> Result<()> {
     let resp = ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
         .get(url)
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn square_thumbnail() {
-        let dir = std::env::temp_dir().join(format!("lincast-thumb-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lin-mods-thumb-{}", std::process::id()));
         let src = image::RgbaImage::from_pixel(300, 100, image::Rgba([200, 30, 30, 255]));
         let mut png = Vec::new();
         image::DynamicImage::ImageRgba8(src)

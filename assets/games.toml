@@ -1,4 +1,4 @@
-# Games lincast-mods knows. Your own go in ~/.config/lincast-mods/games/*.toml, in the same
+# Games lin-mods knows. Your own go in ~/.config/lin-mods/games/*.toml, in the same
 # format, and win over the ones here. See docs/games.md.
 
 [[game]]
@@ -6,6 +6,7 @@ name = "Stardew Valley"
 steam = [413150]
 loader = "smapi"
 nexus = "stardewvalley"
+saves = ["~/.config/StardewValley/Saves", "AppData/Roaming/StardewValley/Saves"]
 
 [[game]]
 name = "Slime Rancher 2"
@@ -29,6 +30,9 @@ roots = ["Mods", "DLC", "bin"]
 marker = "content"
 prefix = "mod"
 folders = { dlc = "DLC" }
+saves = ["Documents/The Witcher 3/gamesaves"]
+beside = { "dsound.dll" = "bin/x64" }
+dlls = ["bin/x64/dsound.dll"]
 
 [[game]]
 name = "Kingdom Come: Deliverance"
@@ -38,6 +42,10 @@ nexus = "kingdomcomedeliverance"
 mods = "Mods"
 roots = ["Mods"]
 marker = "mod.manifest"
+saves = ["Saved Games/kingdomcome/saves"]
+# The settings of the engine, and old mods that are a file for its folder of data.
+beside = { "user.cfg" = "" }
+loose = { pak = "Data" }
 
 [[game]]
 name = "Kingdom Come: Deliverance II"
@@ -47,6 +55,10 @@ nexus = "kingdomcomedeliverance2"
 mods = "Mods"
 roots = ["Mods"]
 marker = "mod.manifest"
+saves = ["Saved Games/kingdomcome2/saves"]
+# The settings of the engine, and old mods that are a file for its folder of data.
+beside = { "user.cfg" = "" }
+loose = { pak = "Data" }
 
 [[game]]
 name = "Cyberpunk 2077"
@@ -57,6 +69,14 @@ mods = ""
 roots = ["archive", "bin", "engine", "mods", "r6", "red4ext"]
 loose = { archive = "archive/pc/mod", xl = "archive/pc/mod", reds = "r6/scripts" }
 dlls = ["bin/x64/version.dll", "bin/x64/winmm.dll"]
+saves = ["Saved Games/CD Projekt Red/Cyberpunk 2077"]
+needs = [
+    { name = "Cyber Engine Tweaks", mods = "bin/x64/plugins/cyber_engine_tweaks/mods/", has = ["bin/x64/plugins/cyber_engine_tweaks.asi"], page = "https://www.nexusmods.com/cyberpunk2077/mods/107" },
+    { name = "redscript", mods = "r6/scripts/", has = ["engine/tools/scc.exe"], page = "https://www.nexusmods.com/cyberpunk2077/mods/1511" },
+    { name = "RED4ext", mods = "red4ext/plugins/", has = ["red4ext/RED4ext.dll"], page = "https://www.nexusmods.com/cyberpunk2077/mods/2380" },
+    { name = "ArchiveXL", mods = "*.xl", has = ["red4ext/plugins/ArchiveXL/ArchiveXL.dll"], page = "https://www.nexusmods.com/cyberpunk2077/mods/4198" },
+    { name = "TweakXL", mods = "r6/tweaks/", has = ["red4ext/plugins/TweakXL/TweakXL.dll"], page = "https://www.nexusmods.com/cyberpunk2077/mods/4197" },
+]
 
 [[game]]
 name = "The Elder Scrolls V: Skyrim Special Edition"
@@ -66,7 +86,14 @@ nexus = "skyrimspecialedition"
 mods = "Data"
 plugins = "skyrimse"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "nemesis_engine"]
+inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "mcm", "lodsettings", "grass", "pbrtextures", "shaders", "nemesis_engine"]
+settings = ["Documents/My Games/Skyrim Special Edition/Skyrim.ini", "Documents/My Games/Skyrim Special Edition/SkyrimPrefs.ini", "Documents/My Games/Skyrim Special Edition/SkyrimCustom.ini"]
+saves = ["Documents/My Games/Skyrim Special Edition/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "SKSE64", mods = "Data/SKSE/Plugins/", has = ["skse64_loader.exe"], page = "https://skse.silverlock.org/" },
+]
 
 [[game]]
 name = "The Elder Scrolls V: Skyrim"
@@ -76,7 +103,14 @@ nexus = "skyrim"
 mods = "Data"
 plugins = "skyrim"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "lodsettings", "grass", "dialogueviews"]
+settings = ["Documents/My Games/Skyrim/Skyrim.ini", "Documents/My Games/Skyrim/SkyrimPrefs.ini", "Documents/My Games/Skyrim/SkyrimCustom.ini"]
+saves = ["Documents/My Games/Skyrim/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "SKSE", mods = "Data/SKSE/Plugins/", has = ["skse_loader.exe"], page = "https://skse.silverlock.org/" },
+]
 
 [[game]]
 name = "Fallout 4"
@@ -86,7 +120,14 @@ nexus = "fallout4"
 mods = "Data"
 plugins = "fallout4"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "music", "seq", "strings", "f4se", "tools", "video"]
+inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "music", "seq", "strings", "f4se", "tools", "video", "mcm", "lodsettings"]
+settings = ["Documents/My Games/Fallout4/Fallout4.ini", "Documents/My Games/Fallout4/Fallout4Prefs.ini", "Documents/My Games/Fallout4/Fallout4Custom.ini"]
+saves = ["Documents/My Games/Fallout4/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "F4SE", mods = "Data/F4SE/Plugins/", has = ["f4se_loader.exe"], page = "https://www.nexusmods.com/fallout4/mods/42147" },
+]
 
 [[game]]
 name = "Fallout: New Vegas"
@@ -96,7 +137,14 @@ nexus = "newvegas"
 mods = "Data"
 plugins = "falloutnv"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "nvse", "config", "video"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "nvse", "config", "video", "uio", "shaders", "lodsettings"]
+settings = ["Documents/My Games/FalloutNV/Fallout.ini", "Documents/My Games/FalloutNV/FalloutPrefs.ini", "Documents/My Games/FalloutNV/FalloutCustom.ini"]
+saves = ["Documents/My Games/FalloutNV/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "xNVSE", mods = "Data/NVSE/Plugins/", has = ["nvse_loader.exe"], page = "https://www.nexusmods.com/newvegas/mods/67883" },
+]
 
 [[game]]
 name = "Fallout 3"
@@ -106,7 +154,26 @@ nexus = "fallout3"
 mods = "Data"
 plugins = "fallout3"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "fose", "video"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "fose", "video", "shaders", "lodsettings"]
+settings = ["Documents/My Games/Fallout3/Fallout.ini", "Documents/My Games/Fallout3/FalloutPrefs.ini", "Documents/My Games/Fallout3/FalloutCustom.ini"]
+saves = ["Documents/My Games/Fallout3/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "FOSE", mods = "Data/FOSE/Plugins/", has = ["fose_loader.exe"], page = "https://fose.silverlock.org/" },
+]
+
+[[game]]
+name = "The Elder Scrolls III: Morrowind"
+steam = [22320]
+loader = "files"
+nexus = "morrowind"
+mods = "Data Files"
+plugins = "morrowind"
+roots = ["Data Files"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "icons", "bookart", "fonts", "sound", "music", "splash", "video", "mwse", "shaders", "distantland"]
+beside = { "MWSE.dll" = "", "MGEXEgui.exe" = "" }
+dlls = ["d3d8.dll", "dinput8.dll"]
 
 [[game]]
 name = "The Elder Scrolls IV: Oblivion"
@@ -116,7 +183,14 @@ nexus = "oblivion"
 mods = "Data"
 plugins = "oblivion"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "obse", "video"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music", "obse", "video", "shaders", "distantlod", "ini"]
+settings = ["Documents/My Games/Oblivion/Oblivion.ini", "Documents/My Games/Oblivion/OblivionPrefs.ini"]
+saves = ["Documents/My Games/Oblivion/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "xOBSE", mods = "Data/OBSE/Plugins/", has = ["obse_loader.exe"], page = "https://www.nexusmods.com/oblivion/mods/37952" },
+]
 
 [[game]]
 name = "Starfield"
@@ -126,4 +200,518 @@ nexus = "starfield"
 mods = "Data"
 plugins = "starfield"
 roots = ["Data"]
-inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "geometries", "sfse", "video"]
+inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "geometries", "sfse", "video", "music", "strings", "planetdata"]
+settings = ["Documents/My Games/Starfield/StarfieldPrefs.ini", "Documents/My Games/Starfield/StarfieldCustom.ini"]
+saves = ["Documents/My Games/Starfield/Saves"]
+needs = [
+    { name = "SFSE", mods = "Data/SFSE/Plugins/", has = ["sfse_loader.exe"], page = "https://www.nexusmods.com/starfield/mods/106" },
+]
+
+[[game]]
+name = "Baldur's Gate 3"
+steam = [1086940]
+loader = "files"
+nexus = "baldursgate3"
+user = "AppData/Local/Larian Studios/Baldur's Gate 3"
+mods = ".lin-mods-user/Mods"
+modsettings = "AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/modsettings.lsx"
+roots = ["Data", "bin"]
+beside = { "DWrite.dll" = "bin", "bink2w64.dll" = "bin", "NativeMods/" = "bin", "Public/" = "Data", "Generated/" = "Data" }
+loose = { pak = ".lin-mods-user/Mods" }
+dlls = ["bin/DWrite.dll"]
+saves = ["AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames"]
+needs = [
+    { name = "Native Mod Loader", mods = "bin/NativeMods/", has = ["bin/bink2w64_original.dll"], page = "https://www.nexusmods.com/baldursgate3/mods/944" },
+]
+
+[[game]]
+name = "ELDEN RING"
+steam = [1245620]
+loader = "files"
+nexus = "eldenring"
+needs = [
+    { name = "Elden Mod Loader", mods = "Game/mods/", has = ["Game/dinput8.dll"], page = "https://www.nexusmods.com/eldenring/mods/117" },
+    { name = "ModEngine 2", mods = "Game/mod/", has = ["Game/modengine2_launcher.exe"], page = "https://github.com/soulsmods/ModEngine2/releases" },
+]
+
+# .dll mods are for Elden Mod Loader; the other files are for ModEngine 2, which reads "mod".
+mods = "Game/mod"
+roots = ["Game"]
+dlls = ["Game/dinput8.dll"]
+launch = [
+    { name = "Seamless Co-op", has = "Game/ersc_launcher.exe", program = "start_protected_game.exe", with = "ersc_launcher.exe" },
+    { name = "ModEngine 2", has = "Game/modengine2_launcher.exe", program = "start_protected_game.exe", with = "modengine2_launcher.exe", args = "-t er -c config_eldenring.toml" },
+    { name = "Elden Mod Loader", has = "Game/dinput8.dll", program = "start_protected_game.exe", with = "eldenring.exe" },
+]
+
+[game.beside]
+"dinput8.dll" = "Game"
+"modengine2_launcher.exe" = "Game"
+"mods/" = "Game"
+"ersc_launcher.exe" = "Game"
+"SeamlessCoop/" = "Game"
+"toggle_anti_cheat.exe" = "Game"
+"regulation.bin" = "Game/mod"
+"action/" = "Game/mod"
+"asset/" = "Game/mod"
+"chr/" = "Game/mod"
+"event/" = "Game/mod"
+"facegen/" = "Game/mod"
+"font/" = "Game/mod"
+"map/" = "Game/mod"
+"material/" = "Game/mod"
+"menu/" = "Game/mod"
+"msg/" = "Game/mod"
+"parts/" = "Game/mod"
+"param/" = "Game/mod"
+"script/" = "Game/mod"
+"sfx/" = "Game/mod"
+"shader/" = "Game/mod"
+"sound/" = "Game/mod"
+"*.dll" = "Game/mods"
+
+[[game]]
+name = "Red Dead Redemption 2"
+steam = [1174180]
+loader = "files"
+nexus = "reddeadredemption2"
+lml = true
+roots = ["lml", "scripts"]
+dlls = ["dinput8.dll", "version.dll", "dxgi.dll"]
+saves = ["Documents/Rockstar Games/Red Dead Redemption 2/Profiles"]
+settings = ["Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml"]
+needs = [
+    { name = "ScriptHookRDR2", mods = "*.asi", has = ["ScriptHookRDR2.dll"], page = "https://www.nexusmods.com/reddeadredemption2/mods/1472" },
+    { name = "ASI Loader", mods = "*.asi", has = ["dinput8.dll", "version.dll"], page = "https://www.nexusmods.com/reddeadredemption2/mods/1472?tab=files" },
+    { name = "Lenny's Mod Loader", mods = "lml/", has = ["vfs.asi", "ModManager.Core.dll"], page = "https://www.rdr2mods.com/downloads/rdr2/tools/76-lennys-mod-loader-rdr/" },
+    { name = "ScriptHookRDR2 .NET", mods = "scripts/", has = ["ScriptHookRDRDotNet.asi", "ScriptHookRDRNetAPI.dll"], page = "https://www.nexusmods.com/reddeadredemption2/mods/70" },
+]
+
+# Capcom's RE Engine: REFramework (dinput8.dll) makes the games read loose files from "natives".
+
+[[game]]
+name = "Resident Evil 2"
+steam = [883710]
+loader = "files"
+nexus = "residentevil22019"
+gamebanana = 6903
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Resident Evil 3"
+steam = [952060]
+loader = "files"
+nexus = "residentevil32020"
+gamebanana = 11476
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Resident Evil 4"
+steam = [2050650]
+loader = "files"
+nexus = "residentevil42023"
+gamebanana = 18219
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Resident Evil 7 Biohazard"
+steam = [418370]
+loader = "files"
+nexus = "residentevil7"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Resident Evil Village"
+steam = [1196590]
+loader = "files"
+nexus = "residentevilvillage"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Resident Evil Requiem"
+steam = [3764200]
+loader = "files"
+nexus = "residentevilrequiem"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "MONSTER HUNTER RISE"
+steam = [1446780]
+loader = "files"
+nexus = "monsterhunterrise"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Monster Hunter Wilds"
+steam = [2246340]
+loader = "files"
+nexus = "monsterhunterwilds"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = ".lin-mods-paks/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Devil May Cry 5"
+steam = [601150]
+loader = "files"
+nexus = "devilmaycry5"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Dragon's Dogma 2"
+steam = [2054970]
+loader = "files"
+nexus = "dragonsdogma2"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Street Fighter 6"
+steam = [1364780]
+loader = "files"
+nexus = "streetfighter6"
+patches = true
+loose = { lua = "reframework/autorun" }
+roots = ["natives", "reframework"]
+beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+]
+
+[[game]]
+name = "Monster Hunter: World"
+steam = [582010]
+loader = "files"
+nexus = "monsterhunterworld"
+roots = ["nativePC"]
+beside = { "dinput8.dll" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "RimWorld"
+steam = [294100]
+loader = "files"
+nexus = "rimworld"
+mods = "Mods"
+marker = "About"
+saves = ["~/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/Saves"]
+settings = ["~/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/Config"]
+
+[[game]]
+name = "The Sims 4"
+steam = [1222670]
+loader = "files"
+nexus = "thesims4"
+user = "Documents/Electronic Arts/The Sims 4"
+mods = ".lin-mods-user/Mods"
+roots = [".lin-mods-user"]
+# Scripts load from "Mods" itself or one folder below it.
+beside = { "Mods/" = ".lin-mods-user", "Tray/" = ".lin-mods-user" }
+loose = { package = ".lin-mods-user/Mods", ts4script = ".lin-mods-user/Mods", trayitem = ".lin-mods-user/Tray", blueprint = ".lin-mods-user/Tray", bpi = ".lin-mods-user/Tray", householdbinary = ".lin-mods-user/Tray", hhi = ".lin-mods-user/Tray", sgi = ".lin-mods-user/Tray", room = ".lin-mods-user/Tray", rmi = ".lin-mods-user/Tray" }
+saves = ["Documents/Electronic Arts/The Sims 4/saves"]
+
+[[game]]
+name = "Mount & Blade II: Bannerlord"
+steam = [261550]
+loader = "files"
+nexus = "mountandblade2bannerlord"
+mods = "Modules"
+marker = "SubModule.xml"
+roots = ["Modules", "bin"]
+launch = [{ name = "BLSE", has = "bin/Win64_Shipping_Client/Bannerlord.BLSE.Launcher.exe", program = "TaleWorlds.MountAndBlade.Launcher.exe", with = "Bannerlord.BLSE.Launcher.exe" }]
+settings = ["Documents/Mount and Blade II Bannerlord/Configs/LauncherData.xml", "Documents/Mount and Blade II Bannerlord/Configs/BannerlordConfig.txt", "Documents/Mount and Blade II Bannerlord/Configs/engine_config.txt"]
+saves = ["Documents/Mount and Blade II Bannerlord/Game Saves"]
+
+[[game]]
+name = "Blade and Sorcery"
+steam = [629730]
+loader = "files"
+nexus = "bladeandsorcery"
+mods = "BladeAndSorcery_Data/StreamingAssets/Mods"
+marker = "manifest.json"
+roots = ["BladeAndSorcery_Data"]
+
+[[game]]
+name = "7 Days to Die"
+steam = [251570]
+loader = "files"
+nexus = "7daystodie"
+mods = "Mods"
+marker = "ModInfo.xml"
+roots = ["Mods", "7DaysToDie_Data", "Data"]
+
+[[game]]
+name = "No Man's Sky"
+steam = [275850]
+loader = "files"
+nexus = "nomanssky"
+mods = "GAMEDATA/MODS"
+wrap = true
+inside = ["audio", "fonts", "globals", "input", "language", "materials", "metadata", "models", "music", "pipelines", "scenes", "shaders", "textures", "ui"]
+roots = ["GAMEDATA", "Binaries"]
+
+[[game]]
+name = "Dragon Age: Origins"
+steam = [47810, 17450]
+loader = "files"
+nexus = "dragonage"
+user = "Documents/BioWare/Dragon Age"
+mods = ".lin-mods-user/packages/core/override"
+addins = "Documents/BioWare/Dragon Age/Settings/AddIns.xml"
+settings = ["Documents/BioWare/Dragon Age/Settings/DragonAge.ini", "Documents/BioWare/Dragon Age/Settings/KeyBindings.ini"]
+saves = ["Documents/BioWare/Dragon Age/Characters"]
+
+[[game]]
+name = "Sekiro: Shadows Die Twice"
+steam = [814380]
+loader = "files"
+nexus = "sekiro"
+# Mod Engine reads the files of mods from "mods".
+mods = "mods"
+dlls = ["dinput8.dll", "d3d11.dll"]
+needs = [{ name = "Mod Engine", mods = "mods/", has = ["dinput8.dll"], page = "https://www.nexusmods.com/sekiro/mods/6" }]
+
+[game.loose]
+"partsbnd.dcx" = "mods/parts"
+"fsb" = "mods/sound"
+"parambnd.dcx" = "mods/param/gameparam"
+
+[game.beside]
+"dinput8.dll" = ""
+"d3d11.dll" = ""
+"reshade-shaders/" = ""
+"mod/" = ""
+"mods/" = ""
+"action/" = "mods"
+"chr/" = "mods"
+"cutscene/" = "mods"
+"event/" = "mods"
+"facegen/" = "mods"
+"font/" = "mods"
+"map/" = "mods"
+"menu/" = "mods"
+"msg/" = "mods"
+"mtd/" = "mods"
+"obj/" = "mods"
+"other/" = "mods"
+"param/" = "mods"
+"parts/" = "mods"
+"script/" = "mods"
+"sfx/" = "mods"
+"shader/" = "mods"
+"sound/" = "mods"
+
+[[game]]
+name = "DARK SOULS III"
+steam = [374320]
+loader = "files"
+nexus = "darksouls3"
+# Mod Engine reads the files of mods from "mod".
+mods = "Game/mod"
+roots = ["Game"]
+dlls = ["Game/dinput8.dll", "Game/d3d11.dll"]
+needs = [{ name = "Mod Engine", mods = "Game/mod/", has = ["Game/dinput8.dll", "Game/modengine2_launcher.exe"], page = "https://www.nexusmods.com/darksouls3/mods/332" }]
+launch = [
+    { name = "Seamless Co-op", has = "Game/ds3sc_launcher.exe", program = "DarkSoulsIII.exe", with = "ds3sc_launcher.exe" },
+    { name = "ModEngine 2", has = "Game/modengine2_launcher.exe", program = "DarkSoulsIII.exe", with = "modengine2_launcher.exe", args = "-t ds3 -c config_darksouls3.toml" },
+]
+
+[game.loose]
+"partsbnd.dcx" = "Game/mod/parts"
+"fsb" = "Game/mod/sound"
+"parambnd.dcx" = "Game/mod/param/gameparam"
+
+[game.beside]
+"dinput8.dll" = "Game"
+"d3d11.dll" = "Game"
+"ds3sc_launcher.exe" = "Game"
+"SeamlessCoop/" = "Game"
+"modengine2_launcher.exe" = "Game"
+"reshade-shaders/" = "Game"
+"mod/" = "Game"
+"mods/" = "Game"
+"action/" = "Game/mod"
+"chr/" = "Game/mod"
+"cutscene/" = "Game/mod"
+"event/" = "Game/mod"
+"facegen/" = "Game/mod"
+"font/" = "Game/mod"
+"map/" = "Game/mod"
+"menu/" = "Game/mod"
+"msg/" = "Game/mod"
+"mtd/" = "Game/mod"
+"obj/" = "Game/mod"
+"other/" = "Game/mod"
+"param/" = "Game/mod"
+"parts/" = "Game/mod"
+"script/" = "Game/mod"
+"sfx/" = "Game/mod"
+"shader/" = "Game/mod"
+"sound/" = "Game/mod"
+
+# Unreal Engine: the app finds the folders by itself.
+
+[[game]]
+name = "Hogwarts Legacy"
+steam = [990080]
+loader = "files"
+nexus = "hogwartslegacy"
+unreal = true
+
+[[game]]
+name = "Palworld"
+steam = [1623730]
+loader = "files"
+nexus = "palworld"
+unreal = true
+
+[[game]]
+name = "S.T.A.L.K.E.R. 2: Heart of Chornobyl"
+steam = [1643320]
+loader = "files"
+nexus = "stalker2heartofchornobyl"
+unreal = true
+
+[[game]]
+name = "Clair Obscur: Expedition 33"
+steam = [1903340]
+loader = "files"
+nexus = "clairobscurexpedition33"
+unreal = true
+
+[[game]]
+name = "Black Myth: Wukong"
+steam = [2358720]
+loader = "files"
+nexus = "blackmythwukong"
+unreal = true
+
+[[game]]
+name = "TEKKEN 8"
+steam = [1778820]
+loader = "files"
+nexus = "tekken8"
+unreal = true
+
+[[game]]
+name = "Stellar Blade"
+steam = [3489700]
+loader = "files"
+nexus = "stellarblade"
+unreal = true
+# Outfits for the Custom Nanosuit System.
+loose = { "dekcns.json" = "SB/Content/Paks/~mods/CustomNanosuitSystem", "dekani.json" = "SB/Content/Paks/~mods/CustomNanosuitSystem" }
+
+[[game]]
+name = "FINAL FANTASY VII REMAKE INTERGRADE"
+steam = [1462040]
+loader = "files"
+nexus = "finalfantasy7remake"
+unreal = true
+
+[[game]]
+name = "FINAL FANTASY VII REBIRTH"
+steam = [2909400]
+loader = "files"
+nexus = "finalfantasy7rebirth"
+unreal = true
+
+[[game]]
+name = "Ready or Not"
+steam = [1144200]
+loader = "files"
+nexus = "readyornot"
+unreal = true
+
+[[game]]
+name = "The Elder Scrolls IV: Oblivion Remastered"
+steam = [2623190]
+loader = "files"
+nexus = "oblivionremastered"
+unreal = true
+mods = "OblivionRemastered/Content/Dev/ObvData/Data"
+plugins = "oblivionremastered"
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "music"]
+beside = { "Data/" = "OblivionRemastered/Content/Dev/ObvData", "ObvData/" = "OblivionRemastered/Content/Dev", "obse64_loader.exe" = "OblivionRemastered/Binaries/Win64", "OBSE/" = "OblivionRemastered/Binaries/Win64" }
+launch = [{ name = "OBSE64", has = "OblivionRemastered/Binaries/Win64/obse64_loader.exe", program = "OblivionRemastered.exe", with = "OblivionRemastered/Binaries/Win64/obse64_loader.exe" }]
+saves = ["Documents/My Games/Oblivion Remastered/Saved/SaveGames"]

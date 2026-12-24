@@ -17,6 +17,9 @@ pub enum Job {
         name: Option<String>,
         nexus: Option<NexusSource>,
         choices: Option<Choices>,
+        /// See `How::fresh`.
+        #[serde(default)]
+        fresh: bool,
     },
     /// Thunderstore package, as "Owner-Name-1.2.3".
     Package(String),
@@ -24,7 +27,7 @@ pub enum Job {
 
 impl Job {
     pub fn archive(path: &Path) -> Job {
-        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None }
+        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None, fresh: false }
     }
 
     pub fn label(&self) -> String {
@@ -107,7 +110,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
     let mut archives = Vec::new();
     for j in jobs {
         match j {
-            Job::Archive { path, name, nexus, choices } => archives.push((path, name, nexus, How { replace, choices })),
+            Job::Archive { path, name, nexus, choices, fresh } => archives.push((path, name, nexus, How { replace, choices, fresh })),
             Job::Package(p) => {
                 if let Ok(r) = crate::thunderstore::PackageRef::parse(&p) {
                     install_package(ui, r, Some(game.clone()), Vec::new(), replace);
@@ -124,22 +127,25 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
         let _lock = INSTALL_LOCK.lock();
         for (path, name, nexus, how) in archives {
             let label = name.clone().unwrap_or_else(|| install::clean_stem(&path));
-            let mod_id = nexus.as_ref().map(|n| n.mod_id);
             let (msg, err) = match install::install_archive(&game, &path, name.clone(), nexus.clone(), &how) {
                 Ok(rec) => {
-                    if let Some(id) = mod_id {
-                        // Downloaded by the app: the file is no longer needed.
-                        let _ = std::fs::remove_file(&path);
-                        super::ask_nexus_deps(&weak, &game, &rec.name, id);
+                    let mut all_there = None;
+                    if let Some(n) = &nexus {
+                        crate::downloads::installed(&path);
+                        if crate::curated::waiting(&game, n.mod_id, n.file_id).is_none() {
+                            super::ask_nexus_deps(&weak, &game, &rec.name, n);
+                        }
+                        all_there = crate::curated::arrived(&game, n);
                     }
                     match rec.warning {
+                        None if all_there.is_some() => (all_there.unwrap_or_default(), false),
                         Some(w) => (tr!("{} installed, but {w}", "{} instalado, mas {w}", rec.name), true),
                         None => (tr!("Installed: {}", "Instalado: {}", rec.name), false),
                     }
                 }
                 Err(e) => match stop(e) {
                     Ok(s) => {
-                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices }, s)]);
+                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices, fresh: how.fresh }, s)]);
                         continue;
                     }
                     Err(e) => (format!("{label}: {e:#}"), true),

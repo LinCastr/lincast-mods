@@ -1,4 +1,4 @@
-//! App preferences in ~/.config/lincast-mods/config.json.
+//! App preferences in ~/.config/lin-mods/config.json.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -12,15 +12,24 @@ pub struct Config {
     /// AppID of the last game opened.
     #[serde(default)]
     pub last_game: Option<u32>,
-    /// Interface language: "auto" (empty), "en" or "pt".
+    /// Interface language: "auto" (empty), or a code of `i18n::LANGS`.
     #[serde(default)]
     pub lang: String,
+    /// How big the interface is, in percent (0: the app chooses).
+    #[serde(default)]
+    pub size: u32,
     /// The app doesn't update itself.
     #[serde(default)]
     pub no_updates: bool,
     /// When it last looked for a new version (seconds since 1970).
     #[serde(default)]
     pub update_checked: u64,
+    /// Folder of the downloads, when the user chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<PathBuf>,
+    /// Delete each download once it is installed.
+    #[serde(default)]
+    pub discard_downloads: bool,
 }
 
 pub fn dir() -> PathBuf {
@@ -28,7 +37,7 @@ pub fn dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("lincast-mods")
+        .join("lin-mods")
 }
 
 fn path() -> PathBuf {

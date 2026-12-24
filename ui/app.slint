@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 
 // Interface colors. Rust swaps them all at once (default theme or wallust).
 export global Theme {
@@ -15,9 +15,10 @@ export global Theme {
     in-out property <color> on-accent: #ffffff;
     in-out property <color> warn: #e0b04a;
     in-out property <color> error: #e5534b;
-    // Brand marks of the two mod sites (their own colors, not the theme's).
+    // Brand marks of the mod sites (their own colors, not the theme's).
     out property <color> nexus: #da8e35;
     out property <color> thunderstore: #23ffb0;
+    out property <color> gamebanana: #f2d13c;
     out property <length> radius: 6px;
 }
 
@@ -37,8 +38,30 @@ export struct ProfileItem {
     icon: image,
 }
 
+export struct DownloadItem {
+    id: int,
+    name: string,
+    game: string,
+    note: string,
+    // How much of it arrived, 0 to 1.
+    part: float,
+    // 0 on its way, 1 paused, 2 failed, 3 here.
+    state: int,
+}
+
+// A line in a list of choices.
+export struct PickItem {
+    title: string,
+    detail: string,
+    // The one in use.
+    current: bool,
+}
+
 export struct UnityItem {
     appid: int,
+    unreal: bool,
+    /// Made for Linux: only BepInEx.
+    linux: bool,
     name: string,
     kind: string,
     icon: image,
@@ -52,6 +75,12 @@ export struct Notice {
 }
 
 export struct ModItem {
+    selected: bool,
+    // Written by the user.
+    note: string,
+    // The name of a group; its mods come next (`version`: how many are on).
+    header: bool,
+    folded: bool,
     id: string,
     name: string,
     author: string,
@@ -82,6 +111,8 @@ export struct BrowseItem {
     // Similar mod installed / dependencies, in a line under the summary.
     note: string,
     page: string,
+    // Marked to be installed together with others.
+    picked: bool,
 }
 
 // Two mods with the same files: which one's copies are in use.
@@ -92,8 +123,111 @@ export struct ConflictItem {
     files: string,
 }
 
+// What the keyboard needs to know. The arrows, a controller and the shortcuts are in
+// src/gui/keys.rs.
+export global Keys {
+    // A dialog is open: only what is in it can be reached.
+    in-out property <bool> modal;
+    // A menu is open.
+    in-out property <bool> popup;
+    // The text cursor is in a field.
+    in-out property <bool> typing;
+    // Goes up when a key opens another tab, which takes the focus.
+    in-out property <int> tab;
+    // Goes up to put the cursor in the search field of the page.
+    in-out property <int> find;
+    // Rows are made again when something changes: the one with this key takes the focus back.
+    in-out property <string> key;
+    in-out property <string> over-key;
+    // The last one that had the focus, for when a dialog closes.
+    in-out property <int> count;
+}
+
+// Makes its parent reachable with the keyboard, and says what it is to screen readers.
+component Focus inherits FocusScope {
+    in property <string> label;
+    in property <string> key;
+    // It is in a dialog or in a menu.
+    in property <bool> over;
+    // False when something else does the same (a row and the switch in it).
+    in property <bool> stop: true;
+    callback act();
+    // The keys that aren't Enter or Space.
+    callback other(KeyEvent) -> EventResult;
+    property <int> mine;
+    property <bool> modal: Keys.modal;
+    enabled: root.stop && (root.over || !Keys.modal);
+    focus-on-click: false;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.act(); }
+    init => {
+        if root.enabled && root.key != "" && root.key == (root.over ? Keys.over-key : Keys.key) {
+            self.focus();
+        }
+    }
+    changed modal => {
+        if !root.modal && root.enabled && !root.over && ((root.mine > 0 && root.mine == Keys.count) || (root.key != "" && root.key == Keys.key)) {
+            self.focus();
+        }
+    }
+    changed has-focus => {
+        if self.has-focus {
+            if root.over {
+                Keys.over-key = root.key;
+            } else {
+                Keys.key = root.key;
+                Keys.count += 1;
+                root.mine = Keys.count;
+            }
+        }
+    }
+    key-pressed(e) => {
+        if e.text == Key.Return || e.text == " " {
+            root.act();
+            return accept;
+        }
+        return root.other(e);
+    }
+    if root.has-focus: Rectangle {
+        border-radius: Theme.radius;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+// Something to click, also with the keyboard.
+component Press inherits TouchArea {
+    in property <string> label;
+    in property <string> key;
+    in property <bool> over;
+    in property <bool> stop: true;
+    // Room between a text and the line around it.
+    in property <length> room;
+    public function take() {
+        focus.focus();
+    }
+    mouse-cursor: pointer;
+    focus := Focus {
+        x: -root.room;
+        y: root.room > 0px ? min(0px, (parent.height - 24px) / 2) : 0px;
+        width: parent.width + 2 * root.room;
+        height: root.room > 0px ? max(24px, parent.height) : parent.height;
+        label: root.label;
+        key: root.key;
+        over: root.over;
+        stop: root.stop && root.enabled;
+        act => { root.clicked(); }
+    }
+}
+
 component Toggle inherits Rectangle {
     in-out property <bool> on;
+    in property <string> label;
+    in property <string> key;
+    in property <bool> over;
+    in property <bool> stop: true;
     callback toggled(bool);
     width: 32px;
     height: 18px;
@@ -109,12 +243,26 @@ component Toggle inherits Rectangle {
         border-radius: self.height / 2;
         background: on ? Theme.on-accent : Theme.dim;
     }
+    function flip() {
+        root.on = !root.on;
+        root.toggled(root.on);
+    }
     TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.on = !root.on;
-            root.toggled(root.on);
-        }
+        clicked => { root.flip(); }
+    }
+    if root.stop: Focus {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        accessible-role: switch;
+        accessible-checkable: true;
+        accessible-checked: root.on;
+        label: root.label;
+        key: root.key;
+        over: root.over;
+        act => { root.flip(); }
     }
 }
 
@@ -123,6 +271,9 @@ component Button inherits Rectangle {
     in property <image> icon;
     in property <bool> primary;
     in property <bool> enabled: true;
+    // For the ones that may show only their icon.
+    in property <string> label: root.text;
+    in property <bool> over;
     callback clicked;
     height: 32px;
     min-width: lay.preferred-width;
@@ -142,7 +293,7 @@ component Button inherits Rectangle {
             colorize: primary ? Theme.on-accent : Theme.text;
             vertical-alignment: center;
         }
-        Text {
+        if root.text != "": Text {
             text: root.text;
             color: primary ? Theme.on-accent : Theme.text;
             font-size: 13px;
@@ -150,8 +301,10 @@ component Button inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.label;
+        over: root.over;
+        stop: root.enabled;
         clicked => { if root.enabled { root.clicked(); } }
     }
 }
@@ -159,7 +312,11 @@ component Button inherits Rectangle {
 // Own search field (the stock LineEdit stood out: blue line, square corners).
 component SearchBox inherits Rectangle {
     in-out property <string> text;
+    in property <string> hint: @tr("Search mods");
     callback edited(string);
+    in property <bool> over;
+    property <int> find: Keys.find;
+    changed find => { if !root.over && !Keys.modal { input.focus(); } }
     height: 32px;
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -182,10 +339,13 @@ component SearchBox inherits Rectangle {
                 font-size: 13px;
                 vertical-alignment: center;
                 single-line: true;
+                enabled: root.over || !Keys.modal;
+                accessible-label: root.hint;
+                changed has-focus => { Keys.typing = self.has-focus; if self.has-focus && !root.over { Keys.key = ""; } }
                 edited => { root.edited(self.text); }
             }
             if root.text == "": Text {
-                text: @tr("Search mods");
+                text: root.hint;
                 color: Theme.faint;
                 font-size: 13px;
                 vertical-alignment: center;
@@ -213,6 +373,14 @@ component Segmented inherits Rectangle {
     in property <[string]> options;
     in-out property <int> current;
     callback changed(int);
+    in property <string> label;
+    in property <bool> over;
+    function pick(i: int) {
+        if i >= 0 && i < root.options.length {
+            root.current = i;
+            root.changed(i);
+        }
+    }
     height: 30px;
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -236,11 +404,22 @@ component Segmented inherits Rectangle {
             }
             ta := TouchArea {
                 mouse-cursor: pointer;
-                clicked => {
-                    root.current = i;
-                    root.changed(i);
-                }
+                clicked => { root.pick(i); }
             }
+        }
+    }
+    Focus {
+        accessible-role: combobox;
+        accessible-value: root.options[root.current];
+        label: root.label;
+        over: root.over;
+        act => { root.pick(root.current + 1 < root.options.length ? root.current + 1 : 0); }
+        other(e) => {
+            if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                root.pick(root.current + (e.text == Key.RightArrow ? 1 : -1));
+                return accept;
+            }
+            return reject;
         }
     }
 }
@@ -287,8 +466,9 @@ component GameRow inherits Rectangle {
             }
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: game.name;
+        key: "game " + game.appid;
         clicked => { root.clicked(); }
     }
 }
@@ -366,13 +546,14 @@ component BellButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.count > 0 ? @tr("Notifications ({})", root.count) : @tr("Notifications");
         clicked => { root.clicked(); }
     }
 }
 
 component SideLink inherits Rectangle {
+    in property <int> count;
     in property <string> text;
     in property <image> icon;
     in property <bool> selected;
@@ -395,9 +576,16 @@ component SideLink inherits Rectangle {
             font-size: 13px;
             vertical-alignment: center;
         }
+        if root.count > 0: Text {
+            text: root.count;
+            color: Theme.accent;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
         clicked => { root.clicked(); }
     }
 }
@@ -411,10 +599,15 @@ component GroupLabel inherits Text {
 
 component LinkText inherits Text {
     callback clicked;
+    in property <bool> over;
+    in property <bool> stop: true;
     color: lta.has-hover ? Theme.text : Theme.accent;
     font-size: 12px;
-    lta := TouchArea {
-        mouse-cursor: pointer;
+    lta := Press {
+        label: root.text;
+        room: 6px;
+        over: root.over;
+        stop: root.stop;
         clicked => { root.clicked(); }
     }
 }
@@ -436,6 +629,8 @@ component MenuItem inherits Rectangle {
     in property <string> text;
     in property <bool> danger;
     in property <bool> selected;
+    // On, for an entry that is turned on and off.
+    in property <bool> checked;
     callback clicked;
     height: 30px;
     border-radius: 4px;
@@ -447,11 +642,23 @@ component MenuItem inherits Rectangle {
         font-size: 12px;
         vertical-alignment: center;
         height: parent.height;
-        width: parent.width - 20px;
+        width: parent.width - (root.checked ? 38px : 20px);
         overflow: elide;
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    if root.checked: Path {
+        x: parent.width - 22px;
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: 7px;
+        viewbox-width: 10;
+        viewbox-height: 7;
+        commands: "M 0 3.5 L 3.5 7 L 10 0";
+        stroke: Theme.accent;
+        stroke-width: 1.6px;
+    }
+    ta := Press {
+        label: root.text;
+        over: true;
         clicked => { root.clicked(); }
     }
 }
@@ -464,6 +671,14 @@ component ProfilePicker inherits Rectangle {
     callback create();
     callback rename();
     callback delete();
+    // Settings and saves of its own: 0 no, 1 yes, -1 the app doesn't know where they are.
+    in property <int> own-settings;
+    in property <int> own-saves;
+    callback own(string, bool);
+    callback share();
+    callback merge();
+    in property <bool> has-collections;
+    callback collections();
     height: 30px;
     width: row.preferred-width;
     border-radius: Theme.radius;
@@ -501,10 +716,12 @@ component ProfilePicker inherits Rectangle {
             }
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: @tr("Profile:") + " " + root.current;
         clicked => { menu.show(); }
     }
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => { Keys.popup = root.menu-open; }
     menu := PopupWindow {
         x: root.width - self.width;
         y: root.height + 4px;
@@ -545,9 +762,158 @@ component ProfilePicker inherits Rectangle {
                     text: @tr("Rename…");
                     clicked => { root.rename(); }
                 }
+                MenuItem {
+                    text: @tr("Share…");
+                    clicked => { root.share(); }
+                }
+                if root.own-settings >= 0 && (root.names.length > 1 || root.own-settings == 1): MenuItem {
+                    text: @tr("Settings of its own");
+                    checked: root.own-settings == 1;
+                    clicked => { root.own("settings", root.own-settings == 0); }
+                }
+                if root.own-saves >= 0 && (root.names.length > 1 || root.own-saves == 1): MenuItem {
+                    text: @tr("Saves of its own");
+                    checked: root.own-saves == 1;
+                    clicked => { root.own("saves", root.own-saves == 0); }
+                }
+                if root.has-collections: MenuItem {
+                    text: @tr("Collections…");
+                    clicked => { root.collections(); }
+                }
+                if root.names.length > 1: MenuItem {
+                    text: @tr("Add the mods of another…");
+                    clicked => { root.merge(); }
+                }
                 if root.names.length > 1: MenuItem {
                     text: @tr("Delete profile…");
                     danger: true;
+                    clicked => { root.delete(); }
+                }
+            }
+        }
+    }
+}
+
+// Something the mod loader said about a mod in the last run.
+export struct ProblemItem {
+    name: string,
+    text: string,
+    // Where to get what it lacks.
+    page: string,
+    // The mod in the list, when it is on.
+    id: string,
+    off: bool,
+}
+
+export struct FileItem {
+    path: string,
+    note: string,
+    on: bool,
+    // Can't be turned on or off.
+    fixed: bool,
+}
+
+// Name of a group in the list of mods.
+component GroupRow inherits Rectangle {
+    in property <ModItem> item;
+    callback fold();
+    callback rename();
+    callback up();
+    callback down();
+    callback delete();
+    property <length> menu-x;
+    property <length> menu-y;
+    height: 38px;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-top: 8px;
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Path {
+                width: item.folded ? 4px : 8px;
+                height: item.folded ? 8px : 4px;
+                viewbox-width: item.folded ? 4 : 8;
+                viewbox-height: item.folded ? 8 : 4;
+                commands: item.folded ? "M 0 0 L 4 4 L 0 8" : "M 0 0 L 4 4 L 8 0";
+                stroke: ta.has-hover ? Theme.text : Theme.dim;
+                stroke-width: 1.5px;
+            }
+        }
+        Text {
+            text: item.name;
+            color: ta.has-hover ? Theme.text : Theme.dim;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        Text {
+            text: item.version;
+            color: Theme.faint;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.fold(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.menu-x = self.mouse-x;
+                root.menu-y = self.mouse-y;
+                menu.show();
+            }
+        }
+        Focus {
+            label: item.name + " " + item.version;
+            key: "group " + item.name;
+            act => { root.fold(); }
+            other(e) => {
+                if e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) {
+                    root.menu-x = 40px;
+                    root.menu-y = 30px;
+                    menu.show();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+    }
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => { Keys.popup = root.menu-open; }
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 210px;
+        Rectangle {
+            border-radius: 8px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000070;
+            VerticalLayout {
+                padding: 5px;
+                spacing: 1px;
+                MenuItem {
+                    text: @tr("Rename…");
+                    clicked => { root.rename(); }
+                }
+                MenuItem {
+                    text: @tr("Move up");
+                    clicked => { root.up(); }
+                }
+                MenuItem {
+                    text: @tr("Move down");
+                    clicked => { root.down(); }
+                }
+                MenuItem {
+                    text: @tr("Delete the group");
                     clicked => { root.delete(); }
                 }
             }
@@ -565,24 +931,63 @@ component ModRow inherits Rectangle {
     callback properties();
     callback update();
     callback get-deps();
+    callback versions();
+    callback picked(bool, bool);
+    callback group();
+    callback write-note();
+    callback files();
     property <length> menu-x;
     property <length> menu-y;
     // First click on "Remove" asks for confirmation; it goes away by itself after 3 s.
     property <bool> confirm;
+    // The press that is going on has opened the menu.
+    property <bool> long;
     property <bool> hovered: ta.has-hover || rm.has-hover;
     height: 44px;
     border-radius: Theme.radius;
-    background: hovered ? #ffffff06 : transparent;
-    // Right click: the mod's menu.
+    background: item.selected ? Theme.accent.transparentize(0.84) : hovered ? #ffffff06 : transparent;
+    // Right click: the mod's menu. Ctrl or Shift + click: selects.
     ta := TouchArea {
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.long = false;
+                root.picked(e.modifiers.control, e.modifiers.shift);
+            }
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.menu-x = self.mouse-x;
                 root.menu-y = self.mouse-y;
                 menu.show();
             }
         }
+        Focus {
+            label: item.name + " " + item.version + (item.update != "" ? " → " + item.update : "") + (item.missing != "" ? ". " + @tr("needs {}", item.missing) : "");
+            key: "mod " + item.id;
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: item.enabled;
+            act => { root.toggled(!item.enabled); }
+            other(e) => {
+                if e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) {
+                    root.menu-x = 40px;
+                    root.menu-y = 30px;
+                    menu.show();
+                    return accept;
+                }
+                if e.text == Key.Delete {
+                    if root.confirm {
+                        root.confirm = false;
+                        root.remove();
+                    } else {
+                        root.confirm = true;
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+        }
     }
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => { Keys.popup = root.menu-open; }
     menu := PopupWindow {
         x: root.menu-x;
         y: root.menu-y;
@@ -601,6 +1006,14 @@ component ModRow inherits Rectangle {
                     text: root.item.enabled ? @tr("Disable") : @tr("Enable");
                     clicked => { root.toggled(!root.item.enabled); }
                 }
+                if root.item.update != "": MenuItem {
+                    text: @tr("Update to {}", root.item.update);
+                    clicked => { root.update(); }
+                }
+                MenuItem {
+                    text: root.item.selected ? @tr("Unselect") : @tr("Select");
+                    clicked => { root.picked(true, false); }
+                }
                 MenuItem {
                     text: @tr("Show in folder");
                     clicked => { root.open-folder(); }
@@ -612,6 +1025,22 @@ component ModRow inherits Rectangle {
                 if root.item.page != "": MenuItem {
                     text: @tr("Open mod page");
                     clicked => { root.open-url(root.item.page); }
+                }
+                MenuItem {
+                    text: @tr("Group…");
+                    clicked => { root.group(); }
+                }
+                MenuItem {
+                    text: @tr("Note…");
+                    clicked => { root.write-note(); }
+                }
+                MenuItem {
+                    text: @tr("Files…");
+                    clicked => { root.files(); }
+                }
+                if root.item.source != 0: MenuItem {
+                    text: @tr("Versions…");
+                    clicked => { root.versions(); }
                 }
                 MenuItem {
                     text: @tr("Properties");
@@ -629,6 +1058,19 @@ component ModRow inherits Rectangle {
                     danger: true;
                     clicked => { root.remove(); }
                 }
+            }
+        }
+    }
+    // A finger has no right button: holding it down opens the menu.
+    Timer {
+        interval: 600ms;
+        running: ta.pressed && !root.long;
+        triggered => {
+            root.long = true;
+            if abs(ta.mouse-x - ta.pressed-x) < 8px && abs(ta.mouse-y - ta.pressed-y) < 8px {
+                root.menu-x = ta.mouse-x;
+                root.menu-y = ta.mouse-y;
+                menu.show();
             }
         }
     }
@@ -673,10 +1115,10 @@ component ModRow inherits Rectangle {
                 max-width: self.preferred-width;
             }
             Image {
-                source: item.source == 1 ? @image-url("icons/nexus.svg") : item.source == 2 ? @image-url("icons/thunderstore.svg") : @image-url("icons/unknown.svg");
+                source: item.source == 1 ? @image-url("icons/nexus.svg") : item.source == 2 ? @image-url("icons/thunderstore.svg") : item.source == 3 ? @image-url("icons/gamebanana.svg") : @image-url("icons/unknown.svg");
                 width: 13px;
                 y: (parent.height - self.height) / 2;
-                colorize: item.source == 1 ? Theme.nexus : item.source == 2 ? Theme.thunderstore : Theme.faint;
+                colorize: item.source == 1 ? Theme.nexus : item.source == 2 ? Theme.thunderstore : item.source == 3 ? Theme.gamebanana : Theme.faint;
                 opacity: item.enabled ? (item.source == 0 ? 0.7 : 0.85) : 0.4;
             }
             if item.missing != "": Text {
@@ -700,7 +1142,14 @@ component ModRow inherits Rectangle {
                     }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: item.note;
+                color: Theme.faint;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
         }
         if root.show-author: Text {
             width: Cols.author;
@@ -765,6 +1214,7 @@ component ModRow inherits Rectangle {
                 x: parent.width - self.width;
                 y: (parent.height - self.height) / 2;
                 on: item.enabled;
+                stop: false;
                 toggled(v) => { root.toggled(v); }
             }
         }
@@ -780,7 +1230,13 @@ component SettingsPage inherits VerticalLayout {
     in property <string> wallust-path;
     in-out property <int> theme-mode;
     in-out property <int> lang-mode;
+    in property <[string]> languages;
+    in-out property <int> size-mode;
+    callback size-changed(int);
     callback save-key(string);
+    // Only a build the Nexus registered can sign in through the site.
+    in property <bool> can-sign-in;
+    callback sign-in();
     callback clear-key();
     callback register-handler();
     callback open-key-page();
@@ -795,6 +1251,8 @@ component SettingsPage inherits VerticalLayout {
     callback auto-update-changed(bool);
     callback check-update();
     callback restart-app();
+    callback copy-diagnostics();
+    callback open-issues();
     padding: 36px;
     padding-top: 32px;
     spacing: 8px;
@@ -809,8 +1267,17 @@ component SettingsPage inherits VerticalLayout {
     Rectangle { height: 18px; }
 
     GroupLabel { text: "NEXUS MODS"; }
+    if root.can-sign-in && !root.nexus-ok: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: root.key-busy ? @tr("Waiting…") : @tr("Sign in with the browser");
+            primary: true;
+            enabled: !root.key-busy;
+            clicked => { root.sign-in(); }
+        }
+    }
     Text {
-        text: @tr("API key");
+        text: root.can-sign-in && !root.nexus-ok ? @tr("Or paste an API key") : @tr("API key");
         color: Theme.text;
     }
     HorizontalLayout {
@@ -831,6 +1298,8 @@ component SettingsPage inherits VerticalLayout {
                 font-size: 13px;
                 vertical-alignment: center;
                 single-line: true;
+                accessible-label: @tr("API key");
+                changed has-focus => { Keys.typing = self.has-focus; }
                 accepted => {
                     if self.text != "" && !root.key-busy {
                         root.save-key(self.text);
@@ -849,7 +1318,7 @@ component SettingsPage inherits VerticalLayout {
         }
         Button {
             text: root.key-busy ? @tr("Checking…") : @tr("Save");
-            primary: true;
+            primary: !root.can-sign-in;
             clicked => {
                 if key.text != "" && !root.key-busy {
                     root.save-key(key.text);
@@ -876,8 +1345,9 @@ component SettingsPage inherits VerticalLayout {
     Rectangle { height: 22px; }
     GroupLabel { text: @tr("WEBSITE LINKS"); }
     Text {
-        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lincast-mods");
+        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods");
         color: Theme.text;
+        wrap: word-wrap;
     }
     if root.handler-ok: Text {
         text: @tr("Active.");
@@ -892,7 +1362,7 @@ component SettingsPage inherits VerticalLayout {
         }
     }
     Text {
-        text: @tr("The first time, your browser asks which program opens the link: pick lincast-mods.");
+        text: @tr("The first time, your browser asks which program opens the link: pick lin-mods.");
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
@@ -903,7 +1373,8 @@ component SettingsPage inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Segmented {
-            options: [@tr("Automatic"), "English", "Português"];
+            label: @tr("LANGUAGE");
+            options: root.languages;
             current <=> root.lang-mode;
             changed(i) => { root.lang-changed(i); }
         }
@@ -918,6 +1389,7 @@ component SettingsPage inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Segmented {
+            label: @tr("Colors");
             options: root.wallust-available ? [@tr("Default"), @tr("From wallpaper (wallust)")] : [@tr("Default")];
             current <=> root.theme-mode;
             changed(i) => { root.theme-changed(i); }
@@ -932,13 +1404,27 @@ component SettingsPage inherits VerticalLayout {
         wrap: word-wrap;
     }
 
+    Text {
+        text: @tr("Size");
+        color: Theme.text;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            label: @tr("Size");
+            options: [@tr("Automatic"), "100%", "125%", "150%", "175%", "200%"];
+            current <=> root.size-mode;
+            changed(i) => { root.size-changed(i); }
+        }
+    }
+
     Rectangle { height: 22px; }
     GroupLabel { text: @tr("UPDATES"); }
-    if root.can-update: HorizontalLayout {
+    HorizontalLayout {
         alignment: start;
         spacing: 12px;
         Text {
-            text: @tr("Update lincast-mods automatically");
+            text: root.can-update ? @tr("Update lin-mods automatically") : @tr("Update the list of games automatically");
             color: Theme.text;
             vertical-alignment: center;
         }
@@ -946,6 +1432,7 @@ component SettingsPage inherits VerticalLayout {
             width: 32px;
             Toggle {
                 y: (parent.height - self.height) / 2;
+                label: root.can-update ? @tr("Update lin-mods automatically") : @tr("Update the list of games automatically");
                 on <=> root.auto-update;
                 toggled(v) => { root.auto-update-changed(v); }
             }
@@ -970,6 +1457,197 @@ component SettingsPage inherits VerticalLayout {
                 } else {
                     root.check-update();
                 }
+            }
+        }
+    }
+
+    Rectangle { height: 22px; }
+    GroupLabel { text: @tr("PROBLEMS"); }
+    Text {
+        text: @tr("Copies a text about your system, the open game, its mods and the app's log, without your name or keys.");
+        color: Theme.faint;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: @tr("Copy report");
+            clicked => { root.copy-diagnostics(); }
+        }
+        Button {
+            text: @tr("Report a problem");
+            clicked => { root.open-issues(); }
+        }
+    }
+}
+
+component DownloadRow inherits Rectangle {
+    in property <DownloadItem> item;
+    callback resume();
+    callback pause();
+    callback remove();
+    height: 54px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 18px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.name;
+                color: Theme.text;
+                font-size: 13px;
+                overflow: elide;
+            }
+            if item.state != 0: Text {
+                text: item.game + " · " + item.note;
+                color: item.state == 2 ? Theme.error : Theme.faint;
+                font-size: 11px;
+                overflow: elide;
+            }
+            if item.state == 0: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: Theme.line;
+                    horizontal-stretch: 1;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(item.part, 0, 1);
+                        border-radius: 1.5px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    text: item.note;
+                    color: Theme.faint;
+                    font-size: 11px;
+                    horizontal-stretch: 0;
+                }
+            }
+        }
+        LinkText {
+            text: item.state == 0 ? @tr("Pause") : item.state == 1 ? @tr("Resume") : item.state == 2 ? @tr("Try again") : @tr("Install again");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => {
+                if item.state == 0 { root.pause(); } else { root.resume(); }
+            }
+        }
+        LinkText {
+            text: item.state == 3 ? @tr("Delete file") : @tr("Cancel");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => { root.remove(); }
+        }
+    }
+}
+
+component DownloadsPage inherits VerticalLayout {
+    in property <[DownloadItem]> items;
+    in property <string> size;
+    in property <string> dir;
+    in-out property <bool> keep;
+    callback resume(int);
+    callback pause(int);
+    callback remove(int);
+    callback clean();
+    callback keep-changed(bool);
+    callback open-folder();
+    callback choose-folder();
+    padding: 36px;
+    padding-top: 32px;
+    spacing: 8px;
+    Text {
+        text: @tr("Downloads");
+        color: Theme.text;
+        font-size: 22px;
+        font-weight: 700;
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        Text {
+            text: root.dir;
+            color: Theme.dim;
+            font-size: 12px;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        LinkText {
+            text: @tr("Open");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => { root.open-folder(); }
+        }
+        LinkText {
+            text: @tr("Change");
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            clicked => { root.choose-folder(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: @tr("Keep files after installing");
+            color: Theme.text;
+            font-size: 12px;
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 32px;
+            height: 24px;
+            Toggle {
+                y: (parent.height - self.height) / 2;
+                on <=> root.keep;
+                toggled(v) => { root.keep-changed(v); }
+            }
+        }
+    }
+    if root.size != "": HorizontalLayout {
+        spacing: 16px;
+        padding-bottom: 8px;
+        Text {
+            text: @tr("{} in files kept to install again or go back to an older version.", root.size);
+            color: Theme.faint;
+            font-size: 12px;
+            horizontal-stretch: 0;
+        }
+        LinkText {
+            text: @tr("Delete the installed ones");
+            horizontal-stretch: 0;
+            clicked => { root.clean(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.items.length == 0: Text {
+        text: @tr("Nothing yet. What you download with the Nexus \"Mod Manager Download\" button shows up here.");
+        color: Theme.faint;
+        wrap: word-wrap;
+        vertical-stretch: 1;
+    }
+    if root.items.length > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            for i in root.items: DownloadRow {
+                item: i;
+                resume => { root.resume(i.id); }
+                pause => { root.pause(i.id); }
+                remove => { root.remove(i.id); }
             }
         }
     }
@@ -1061,15 +1739,15 @@ component AddGamePage inherits VerticalLayout {
         }
         Rectangle { height: 14px; }
     }
-    GroupLabel { text: @tr("INSTALL A LOADER"); }
+    GroupLabel { text: @tr("INSTALLED GAMES"); }
     Text {
-        text: @tr("Unity games from Steam that don't have a mod loader yet. Pick the one the game's mods ask for: each mod page says whether it uses MelonLoader or BepInEx.");
+        text: @tr("Unity games need a mod loader: each mod page says whether it uses MelonLoader or BepInEx. Unreal Engine games read most mods from a folder of their own.");
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
     }
     if root.games.length == 0: Text {
-        text: @tr("No Unity games without a loader found.");
+        text: @tr("No other Unity or Unreal Engine game found.");
         color: Theme.faint;
         font-size: 13px;
     }
@@ -1123,7 +1801,15 @@ component AddGamePage inherits VerticalLayout {
                     if root.installing != g.appid: HorizontalLayout {
                         spacing: 8px;
                         alignment: end;
-                        VerticalLayout {
+                        if g.unreal: VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: @tr("Add");
+                                enabled: root.installing < 0;
+                                clicked => { root.install(g.appid, "unreal"); }
+                            }
+                        }
+                        if !g.unreal && !g.linux: VerticalLayout {
                             alignment: center;
                             Button {
                                 text: "MelonLoader";
@@ -1131,7 +1817,7 @@ component AddGamePage inherits VerticalLayout {
                                 clicked => { root.install(g.appid, "melonloader"); }
                             }
                         }
-                        VerticalLayout {
+                        if !g.unreal: VerticalLayout {
                             alignment: center;
                             Button {
                                 text: "BepInEx";
@@ -1151,6 +1837,8 @@ component TabLink inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked;
+    property <int> tab: Keys.tab;
+    changed tab => { if root.selected { ta.take(); } }
     width: label.preferred-width;
     height: 30px;
     label := Text {
@@ -1168,8 +1856,10 @@ component TabLink inherits Rectangle {
         border-radius: 1px;
         background: Theme.accent;
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
+        room: 8px;
+        key: "tab " + root.text;
         clicked => { root.clicked(); }
     }
 }
@@ -1205,8 +1895,8 @@ component SourceButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
         clicked => { root.clicked(); }
     }
 }
@@ -1215,6 +1905,7 @@ component BrowseRow inherits Rectangle {
     in property <BrowseItem> item;
     in property <bool> nexus;
     callback install();
+    callback pick();
     callback open-url(string);
     height: 64px;
     border-radius: Theme.radius;
@@ -1224,6 +1915,42 @@ component BrowseRow inherits Rectangle {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 14px;
+        Rectangle {
+            width: 14px;
+            if item.state != 1: Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: 3px;
+                border-width: item.picked ? 0px : 1px;
+                border-color: ta.has-hover ? Theme.dim : Theme.faint;
+                background: item.picked ? Theme.accent : transparent;
+                if item.picked: Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 1px;
+                    background: Theme.on-accent;
+                }
+            }
+            // Bigger than the mark, to be easy to hit.
+            if item.state != 1: TouchArea {
+                x: -12px;
+                width: 38px;
+                mouse-cursor: pointer;
+                clicked => { root.pick(); }
+            }
+            if item.state != 1: Focus {
+                x: -5px;
+                y: (parent.height - self.height) / 2;
+                width: 24px;
+                height: 24px;
+                accessible-role: checkbox;
+                accessible-checkable: true;
+                accessible-checked: item.picked;
+                label: @tr("Select") + " " + item.name;
+                key: "pick " + item.id;
+                act => { root.pick(); }
+            }
+        }
         Rectangle {
             width: 44px;
             height: 44px;
@@ -1256,8 +1983,9 @@ component BrowseRow inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 0;
                     max-width: self.preferred-width;
-                    name-ta := TouchArea {
-                        mouse-cursor: pointer;
+                    name-ta := Press {
+                        room: 6px;
+                        label: item.name + ". " + item.summary;
                         clicked => { root.open-url(item.page); }
                     }
                 }
@@ -1304,6 +2032,7 @@ component BrowseRow inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 text: item.state == 2 ? @tr("Update") : root.nexus ? @tr("Download") : @tr("Install");
                 primary: item.state == 2;
+                label: self.text + " " + item.name;
                 clicked => { root.install(); }
             }
         }
@@ -1371,6 +2100,323 @@ component FomodLine inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    Focus {
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: item.selected;
+        label: item.text + (item.hint != "" ? ". " + item.hint : "");
+        key: item.group + " " + item.option;
+        over: true;
+        stop: !item.header;
+        act => { root.clicked(); }
+    }
+}
+
+export struct SettingFile {
+    path: string,
+    name: string,
+}
+
+export struct SettingItem {
+    index: int,
+    // Only on the first one of its section.
+    section: string,
+    key: string,
+    help: string,
+    // 0 on/off, 1 text or number, 2 one of a list.
+    kind: int,
+    on: bool,
+    value: string,
+    default: string,
+    changed: bool,
+    // What the value can be.
+    hint: string,
+}
+
+// A text field that says its value when Enter is pressed or the user leaves it.
+component ValueField inherits Rectangle {
+    in property <string> value;
+    callback done(string);
+    in property <string> label;
+    height: 30px;
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: field.has-focus ? Theme.line.brighter(0.5) : Theme.line;
+    clip: true;
+    changed value => { field.text = root.value; }
+    init => { field.text = root.value; }
+    field := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        color: Theme.text;
+        font-size: 12px;
+        vertical-alignment: center;
+        single-line: true;
+        accepted => { self.clear-focus(); }
+        enabled: !Keys.modal;
+        accessible-label: root.label;
+        changed has-focus => {
+            Keys.typing = self.has-focus;
+            if !self.has-focus && self.text != root.value {
+                root.done(self.text);
+                // The value in the file: what was typed may have been refused.
+                self.text = root.value;
+            }
+        }
+    }
+}
+
+component SettingRow inherits VerticalLayout {
+    in property <SettingItem> item;
+    callback change(string);
+    callback pick();
+    padding-right: 16px;
+    if item.section != "": VerticalLayout {
+        padding-top: item.index == 0 ? 2px : 20px;
+        padding-bottom: 6px;
+        GroupLabel { text: item.section; }
+    }
+    HorizontalLayout {
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: 20px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.key;
+                color: Theme.text;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if item.help != "": Text {
+                text: item.help;
+                color: Theme.dim;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            if item.changed || item.hint != "": HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                if item.hint != "": Text {
+                    text: item.hint;
+                    color: Theme.faint;
+                    font-size: 12px;
+                }
+                if item.changed: LinkText {
+                    text: item.default == "" ? @tr("Clear") : @tr("Back to {0}", item.default);
+                    font-size: 12px;
+                    clicked => { root.change(item.default); }
+                }
+            }
+        }
+        Rectangle {
+            width: item.kind == 0 ? 32px : 220px;
+            horizontal-stretch: 0;
+            min-height: 30px;
+            if item.kind == 0: Toggle {
+                y: (parent.height - self.height) / 2;
+                on: item.on;
+                label: item.key;
+                key: "setting " + item.index;
+                toggled(v) => { root.change(v ? "true" : "false"); }
+            }
+            if item.kind == 1: ValueField {
+                y: (parent.height - self.height) / 2;
+                value: item.value;
+                label: item.key;
+                done(v) => { root.change(v); }
+            }
+            if item.kind == 2: Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 30px;
+                border-radius: Theme.radius;
+                background: ct.has-hover ? Theme.hover : Theme.surface;
+                border-width: 1px;
+                border-color: Theme.line;
+                Text {
+                    x: 10px;
+                    width: parent.width - 34px;
+                    height: parent.height;
+                    text: item.value;
+                    color: Theme.text;
+                    font-size: 12px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                Path {
+                    x: parent.width - 18px;
+                    y: (parent.height - self.height) / 2;
+                    width: 8px;
+                    height: 4px;
+                    viewbox-width: 8;
+                    viewbox-height: 4;
+                    commands: "M 0 0 L 4 4 L 8 0";
+                    stroke: Theme.dim;
+                    stroke-width: 1.5px;
+                }
+                ct := Press {
+                    label: item.key + ": " + item.value;
+                    key: "setting " + item.index;
+                    clicked => { root.pick(); }
+                }
+            }
+        }
+    }
+}
+
+export struct OrderItem {
+    id: string,
+    name: string,
+    on: bool,
+    // Whose files it replaces, and who replaces its.
+    note: string,
+}
+
+// What a list whose rows can be dragged shares with its rows.
+struct Drag {
+    // Row being dragged (-1: none) and the gap it would go to.
+    from: int,
+    gap: int,
+    // With the keyboard: Enter takes the row, the arrows move it, Enter leaves it there.
+    keys: bool,
+}
+
+// The part of a row that drags it.
+component Grip inherits Rectangle {
+    in property <int> index;
+    in-out property <Drag> drag;
+    callback dropped();
+    // The mouse moved to this height of the window.
+    callback follow(length);
+    width: 22px;
+    for i in 3: Rectangle {
+        x: 5px;
+        y: (parent.height - 10px) / 2 + i * 4px;
+        width: 12px;
+        height: 1px;
+        background: ta.has-hover || ta.pressed ? Theme.text : Theme.faint;
+    }
+    ta := TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.drag = { from: root.index, gap: root.index, keys: false };
+            } else if e.kind == PointerEventKind.up && root.drag.from >= 0 {
+                root.dropped();
+                root.drag = { from: -1, gap: 0, keys: false };
+            } else if e.kind == PointerEventKind.cancel {
+                root.drag = { from: -1, gap: 0, keys: false };
+            }
+        }
+        moved => { root.follow(self.absolute-position.y + self.mouse-y); }
+    }
+}
+
+// The same for the keyboard.
+component Move inherits Focus {
+    in property <int> index;
+    in property <int> rows;
+    in-out property <Drag> drag;
+    callback dropped();
+    // Space, when the row isn't being moved.
+    callback flip();
+    property <bool> held: root.drag.keys && root.drag.from == root.index;
+    capture-key-pressed(e) => {
+        if !root.held {
+            if e.text == Key.Return {
+                root.drag = { from: root.index, gap: root.index, keys: true };
+                return accept;
+            }
+            return reject;
+        }
+        if e.text == Key.UpArrow {
+            root.drag.gap = max(0, root.drag.gap == root.index + 1 ? root.index - 1 : root.drag.gap - 1);
+        } else if e.text == Key.DownArrow {
+            root.drag.gap = min(root.rows, root.drag.gap == root.index ? root.index + 2 : root.drag.gap + 1);
+        } else if e.text == Key.Return {
+            root.dropped();
+            root.drag = { from: -1, gap: 0, keys: false };
+        } else {
+            root.drag = { from: -1, gap: 0, keys: false };
+        }
+        return accept;
+    }
+    act => { root.flip(); }
+    changed has-focus => {
+        if !self.has-focus && root.held {
+            root.drag = { from: -1, gap: 0, keys: false };
+        }
+    }
+}
+
+component OrderRow inherits Rectangle {
+    in property <OrderItem> item;
+    in property <int> index;
+    in property <int> rows;
+    in-out property <Drag> drag;
+    callback dropped();
+    callback follow(length);
+    height: 36px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    opacity: drag.from == index ? 0.4 : 1;
+    ta := TouchArea { }
+    Move {
+        index: root.index;
+        rows: root.rows;
+        drag <=> root.drag;
+        label: @tr("{0}. {1}", root.index + 1, item.name) + (item.note != "" ? ". " + item.note : "");
+        key: "order " + item.id;
+        dropped => { root.dropped(); }
+    }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 12px;
+        spacing: 12px;
+        Grip {
+            index: root.index;
+            drag <=> root.drag;
+            dropped => { root.dropped(); }
+            follow(y) => { root.follow(y); }
+        }
+        Text {
+            width: 24px;
+            text: root.index + 1;
+            color: Theme.faint;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            text: item.name;
+            color: item.on ? Theme.text : Theme.faint;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+            max-width: self.preferred-width;
+        }
+        Text {
+            text: item.note;
+            color: Theme.faint;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+// Where the dragged row would go.
+component DropLine inherits Rectangle {
+    in property <Drag> drag;
+    height: 2px;
+    y: drag.gap * 36px - 1px;
+    background: Theme.accent;
+    visible: drag.from >= 0 && drag.gap != drag.from && drag.gap != drag.from + 1;
 }
 
 export struct PluginItem {
@@ -1385,17 +2431,47 @@ export struct PluginItem {
 component PluginRow inherits Rectangle {
     in property <PluginItem> item;
     in property <int> place;
+    in property <int> rows;
+    in-out property <Drag> drag;
+    callback dropped();
+    callback follow(length);
     callback toggled(bool);
     height: 36px;
+    opacity: drag.from == place - 1 ? 0.4 : 1;
     border-radius: Theme.radius;
     background: ta.has-hover ? #ffffff06 : transparent;
     ta := TouchArea { }
+    Move {
+        index: root.place - 1;
+        rows: root.rows;
+        drag <=> root.drag;
+        label: @tr("{0}. {1}", root.place, item.name) + (item.needs != "" ? ". " + @tr("needs {0}", item.needs) : "");
+        key: "plugin " + item.name;
+        dropped => { root.dropped(); }
+        accessible-role: switch;
+        accessible-checkable: true;
+        accessible-checked: item.on;
+        flip => { if !item.fixed { root.toggled(!item.on); } }
+        other(e) => {
+            if e.text == Key.Menu {
+                self.flip();
+                return accept;
+            }
+            return reject;
+        }
+    }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 4px;
         padding-right: 12px;
-        spacing: 14px;
+        spacing: 12px;
+        Grip {
+            index: root.place - 1;
+            drag <=> root.drag;
+            dropped => { root.dropped(); }
+            follow(y) => { root.follow(y); }
+        }
         Text {
-            width: 28px;
+            width: 24px;
             text: root.place;
             color: Theme.faint;
             font-size: 12px;
@@ -1422,7 +2498,71 @@ component PluginRow inherits Rectangle {
             if !item.fixed: Toggle {
                 y: (parent.height - self.height) / 2;
                 on: item.on;
+                stop: false;
                 toggled(v) => { root.toggled(v); }
+            }
+        }
+    }
+}
+
+export struct ToolItem {
+    name: string,
+    place: string,
+    // A mod brought it: it can't leave the list by itself.
+    found: bool,
+    running: bool,
+    missing: bool,
+    // Not here yet: the app can download it.
+    offer: bool,
+}
+
+component ToolRow inherits Rectangle {
+    in property <ToolItem> item;
+    callback run();
+    callback options();
+    callback remove();
+    height: 52px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? #ffffff06 : transparent;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 18px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.name;
+                color: item.missing ? Theme.dim : Theme.text;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: item.missing ? @tr("The file isn't there any more: {}", item.place) : item.place;
+                color: Theme.dim;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        if !item.found && !item.offer: LinkText {
+            text: @tr("Take out");
+            vertical-alignment: center;
+            clicked => { root.remove(); }
+        }
+        if !item.offer: LinkText {
+            text: @tr("Options…");
+            vertical-alignment: center;
+            clicked => { root.options(); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                label: self.text + " " + item.name;
+                text: item.offer ? @tr("Download") : item.running ? @tr("Running") : @tr("Run");
+                enabled: !item.running && !item.missing;
+                clicked => { root.run(); }
             }
         }
     }
@@ -1434,8 +2574,8 @@ component ConflictRow inherits Rectangle {
     callback prefer();
     border-radius: Theme.radius;
     background: ta.has-hover ? #ffffff06 : transparent;
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: item.winner + " " + @tr("replaces {0} of {1}", item.count, item.loser);
         clicked => { root.open = !root.open; }
     }
     VerticalLayout {
@@ -1481,12 +2621,98 @@ component ConflictRow inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "lincast-mods";
+    title: "lin-mods";
     preferred-width: 1180px;
     preferred-height: 740px;
-    min-width: 820px;
+    min-width: 860px;
     min-height: 500px;
     background: Theme.bg;
+    // Not enough room for every label: secondary buttons show only their icon.
+    // (Set on resize: a binding on the width would go in circles through the layout.)
+    property <bool> narrow;
+    property <length> order-top;
+    property <bool> dialog: root.props-open || root.fomod-open || root.files-open || root.problems-open || root.hunt-open || root.pick-open || root.confirm-open;
+    changed dialog => {
+        Keys.over-key = "";
+        Keys.modal = root.dialog;
+    }
+    // What a key does when nothing on the screen wants it. False: nothing here either.
+    public function key-escape() -> bool {
+        if root.drag.keys {
+            root.drag = { from: -1, gap: 0, keys: false };
+        } else if root.confirm-open {
+            root.confirm-open = false;
+        } else if root.pick-open {
+            root.pick-open = false;
+        } else if root.files-open {
+            root.files-open = false;
+        } else if root.hunt-open {
+            root.hunt-open = false;
+        } else if root.problems-open {
+            root.problems-open = false;
+        } else if root.fomod-open {
+            root.fomod-cancel();
+        } else if root.props-open {
+            root.props-open = false;
+        } else if root.panel-open {
+            root.panel-open = false;
+        } else if root.game-tab == 1 && root.browse-picked > 0 {
+            root.browse-pick-clear();
+        } else if root.selected > 0 {
+            root.select-all(false);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    public function key-enter() -> bool {
+        if root.confirm-open {
+            root.confirm-open = false;
+            root.confirm-accept();
+            return true;
+        }
+        if root.fomod-open {
+            root.fomod-next();
+            return true;
+        }
+        return false;
+    }
+    // The tab beside this one, among the ones the game has.
+    public function key-tab(step: int) {
+        if root.page != 0 || root.dialog || root.game-name == "" {
+            return;
+        }
+        root.go-tab(root.game-tab + step, step);
+        Keys.tab += 1;
+    }
+    function has-tab(i: int) -> bool {
+        return i == 0 || i == 1 || (i == 2 && (root.conflicts.length > 0 || root.order.length > 1)) || (i == 3 && root.has-plugins)
+            || (i == 4 && root.has-mod-settings) || (i == 5 && root.has-tools);
+    }
+    function go-tab(i: int, step: int) {
+        if root.has-tab(i) {
+            root.open-tab(i);
+        } else if root.has-tab(i + step) {
+            root.open-tab(i + step);
+        } else if root.has-tab(i + 2 * step) {
+            root.open-tab(i + 2 * step);
+        } else if root.has-tab(i + 3 * step) {
+            root.open-tab(i + 3 * step);
+        }
+    }
+    function open-tab(i: int) {
+        root.game-tab = i;
+        if i == 1 {
+            root.browse-search();
+        } else if i == 3 {
+            root.open-plugins();
+        } else if i == 4 {
+            root.open-mod-settings();
+        } else if i == 5 {
+            root.open-tools();
+        }
+    }
+    changed width => { root.narrow = root.width < 1140px; }
     default-font-size: 13px;
 
     in property <[GameItem]> games;
@@ -1497,11 +2723,38 @@ export component AppWindow inherits Window {
     in property <bool> game-warning;
     in property <string> game-fix;
     in property <bool> game-can-fix;
+    // Page of what is missing for the mods to work.
+    in property <string> game-get;
     in property <bool> game-on-steam: true;
     in property <bool> vcrun-missing;
     in property <string> game-missing-loader;
     in property <[ConflictItem]> conflicts;
     in property <[PluginItem]> plugins;
+    in property <[OrderItem]> order;
+    // Settings files of the mods, and the values of the one that is open.
+    in property <bool> has-mod-settings;
+    in property <[SettingFile]> setting-files;
+    in-out property <string> setting-file;
+    in-out property <string> setting-query;
+    in property <string> setting-note;
+    in property <[SettingItem]> settings;
+    callback open-mod-settings();
+    callback setting-search();
+    callback show-setting-file();
+    callback open-setting-file();
+    callback change-setting(int, string);
+    callback pick-setting(int);
+    callback move-mod(string, int);
+    callback move-plugin(string, int);
+    property <Drag> drag: { from: -1, gap: 0, keys: false };
+    // The gap under the mouse, in a list of `n` rows that starts at `top`.
+    pure function gap(y: length, top: length, n: int) -> int {
+        max(0, min(n, round((y - top) / 36px)))
+    }
+    // Place in the list without the row that moves.
+    pure function place() -> int {
+        root.drag.gap > root.drag.from ? root.drag.gap - 1 : root.drag.gap
+    }
     in property <bool> has-plugins;
     // Why there is no list.
     in property <string> plugins-note;
@@ -1529,7 +2782,10 @@ export component AppWindow inherits Window {
     in-out property <bool> sort-desc;
     in property <bool> checking;
     // Thunderstore mods with a newer version (they update in one click).
-    in property <int> ts-updates;
+    in property <int> updatable;
+    // The account can download from the Nexus without the website.
+    in property <bool> nexus-premium;
+    callback nexus-account-changed();
     in-out property <bool> props-open;
     in property <string> props-title;
     in property <[PropRow]> props;
@@ -1544,13 +2800,22 @@ export component AppWindow inherits Window {
     in property <bool> wallust-available;
     in property <string> wallust-path;
     in-out property <int> theme-mode;
+    in property <[string]> languages;
     in-out property <int> lang-mode;
+    in-out property <int> size-mode;
+    callback size-changed(int);
     // Game page: 0 its mods, 1 browse, 2 conflicts between mods.
     in-out property <int> game-tab;
     in property <bool> has-nexus;
     in property <bool> has-thunderstore;
+    in property <bool> has-gamebanana;
+    callback gamebanana-found(int, bool);
     // 1 Nexus, 2 Thunderstore.
     in-out property <int> browse-source: 1;
+    in property <int> browse-picked;
+    callback browse-pick(string);
+    callback browse-pick-clear();
+    callback browse-pick-get();
     in-out property <string> browse-query;
     in-out property <int> browse-sort;
     in-out property <bool> browse-hidden;
@@ -1565,6 +2830,21 @@ export component AppWindow inherits Window {
     callback select-game(int);
     callback toggle-mod(string, bool);
     callback remove-mod(string);
+    // Mods selected in the list.
+    in property <int> selected;
+    // Its id, and whether Ctrl and Shift were held.
+    callback mod-clicked(string, bool, bool);
+    callback select-all(bool);
+    callback toggle-selected(bool);
+    callback remove-selected();
+    // Mod to put in a group ("" = the selected ones).
+    callback group-mod(string);
+    callback note-mod(string);
+    callback fold-group(string);
+    callback rename-group(string);
+    callback group-up(string);
+    callback group-down(string);
+    callback delete-group(string);
     callback add-mod();
     callback play();
     callback open-folder();
@@ -1585,6 +2865,8 @@ export component AppWindow inherits Window {
     callback filter-changed(string);
     callback show-settings();
     callback save-key(string);
+    in property <bool> can-sign-in;
+    callback sign-in();
     callback clear-key();
     callback register-handler();
     callback open-key-page();
@@ -1592,6 +2874,42 @@ export component AppWindow inherits Window {
     callback lang-changed(int);
     callback open-mod-folder(string);
     callback show-properties(string);
+    in-out property <bool> problems-open;
+    in property <string> problems-link;
+    in property <string> problems-note;
+    in property <[ProblemItem]> problems;
+    callback open-log();
+    // Looking for the mod behind a problem: 0 what it does, 1 asking, 2 found, 3 none.
+    in-out property <bool> hunt-open;
+    in property <int> hunt-stage;
+    in property <bool> hunt-busy;
+    in property <string> hunt-title;
+    in property <string> hunt-text;
+    in property <string> hunt-names;
+    in-out property <string> hunt-found;
+    in property <bool> hunting;
+    in property <int> mods-on;
+    callback find-broken();
+    callback hunt-start();
+    callback hunt-answer(bool);
+    callback hunt-stop();
+    callback hunt-off();
+    callback problem-off(string);
+    in-out property <bool> files-open;
+    in property <string> files-title;
+    in property <string> files-note;
+    in property <[FileItem]> files;
+    in-out property <string> files-query;
+    callback show-files(string);
+    callback files-search();
+    callback toggle-file(string, bool);
+    callback show-versions(string);
+    callback versions-found(int, string, string);
+    // A list to choose one line from.
+    in-out property <bool> pick-open;
+    in property <string> pick-title;
+    in property <[PickItem]> pick-items;
+    callback picked(int);
     callback check-updates();
     callback update-mod(string);
     callback update-all();
@@ -1612,6 +2930,10 @@ export component AppWindow inherits Window {
     // The dialog has a text field.
     in-out property <bool> confirm-input;
     in-out property <string> confirm-value;
+    // It offers Wabbajack's lists for the game.
+    in property <bool> confirm-gallery;
+    callback show-gallery();
+    callback gallery-found(int, string);
     // Choices of the dialog, if any.
     in property <[string]> confirm-options;
     in-out property <int> confirm-choice;
@@ -1621,6 +2943,22 @@ export component AppWindow inherits Window {
     callback new-profile();
     callback rename-profile();
     callback delete-profile();
+    in property <int> own-settings;
+    in property <int> own-saves;
+    callback own-set(string, bool);
+    callback share-profile();
+    callback merge-profile();
+    in property <bool> has-collections;
+    callback show-collections();
+    in property <bool> has-tools;
+    in property <[ToolItem]> tools;
+    callback open-tools();
+    callback get-tool(string);
+    callback run-tool(int);
+    callback add-tool();
+    callback remove-tool(int);
+    callback tool-options(int);
+    callback tools-changed(int);
     in property <string> app-version;
     in-out property <string> new-version;
     in property <bool> can-update;
@@ -1629,6 +2967,20 @@ export component AppWindow inherits Window {
     callback auto-update-changed(bool);
     callback check-update();
     callback restart-app();
+    callback copy-diagnostics();
+    in property <[DownloadItem]> downloads;
+    in property <int> downloading;
+    in property <string> downloads-size;
+    in property <string> downloads-dir;
+    in-out property <bool> keep-downloads: true;
+    callback show-downloads();
+    callback start-download(int);
+    callback pause-download(int);
+    callback remove-download(int);
+    callback clean-downloads();
+    callback keep-downloads-changed(bool);
+    callback open-downloads();
+    callback choose-downloads();
     callback import-list();
     callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
@@ -1641,7 +2993,7 @@ export component AppWindow inherits Window {
     callback restore-finished(string, bool);
 
     HorizontalLayout {
-        // Barra lateral: jogos.
+        // Side bar: the games.
         Rectangle {
             width: 248px;
             background: Theme.sidebar;
@@ -1652,7 +3004,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 10px;
                     Text {
-                        text: "lincast-mods";
+                        text: "lin-mods";
                         color: Theme.text;
                         font-size: 15px;
                         font-weight: 700;
@@ -1691,6 +3043,16 @@ export component AppWindow inherits Window {
                 }
                 Rectangle { }
                 SideLink {
+                    text: @tr("Downloads");
+                    icon: @image-url("icons/download.svg");
+                    count: root.downloading;
+                    selected: root.page == 3;
+                    clicked => {
+                        root.page = 3;
+                        root.show-downloads();
+                    }
+                }
+                SideLink {
                     text: @tr("Add game");
                     icon: @image-url("icons/plus.svg");
                     selected: root.page == 2;
@@ -1722,8 +3084,13 @@ export component AppWindow inherits Window {
                     wallust-path: root.wallust-path;
                     theme-mode <=> root.theme-mode;
                     lang-mode <=> root.lang-mode;
+                    languages: root.languages;
+                    size-mode <=> root.size-mode;
+                    size-changed(i) => { root.size-changed(i); }
                     lang-changed(i) => { root.lang-changed(i); }
                     save-key(k) => { root.save-key(k); }
+                    can-sign-in: root.can-sign-in;
+                    sign-in => { root.sign-in(); }
                     clear-key => { root.clear-key(); }
                     register-handler => { root.register-handler(); }
                     open-key-page => { root.open-key-page(); }
@@ -1736,8 +3103,24 @@ export component AppWindow inherits Window {
                     auto-update-changed(v) => { root.auto-update-changed(v); }
                     check-update => { root.check-update(); }
                     restart-app => { root.restart-app(); }
+                    copy-diagnostics => { root.copy-diagnostics(); }
+                    open-issues => { root.open-url("https://github.com/LinCastr/lincast-mods/issues"); }
                 }
             }
+        }
+
+        if root.page == 3: DownloadsPage {
+            items: root.downloads;
+            size: root.downloads-size;
+            dir: root.downloads-dir;
+            keep <=> root.keep-downloads;
+            resume(i) => { root.start-download(i); }
+            pause(i) => { root.pause-download(i); }
+            remove(i) => { root.remove-download(i); }
+            clean => { root.clean-downloads(); }
+            keep-changed(v) => { root.keep-downloads-changed(v); }
+            open-folder => { root.open-downloads(); }
+            choose-folder => { root.choose-downloads(); }
         }
 
         if root.page == 2: AddGamePage {
@@ -1788,6 +3171,7 @@ export component AppWindow inherits Window {
                             color: Theme.text;
                             font-size: 28px;
                             font-weight: 700;
+                            overflow: elide;
                         }
                         HorizontalLayout {
                             spacing: 10px;
@@ -1806,11 +3190,30 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 0;
                                 clicked => { root.apply-fix(); }
                             }
+                            if root.game-get != "": LinkText {
+                                text: @tr("Get it");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.open-url(root.game-get); }
+                            }
                             if root.game-fix != "" && root.game-on-steam: LinkText {
                                 text: @tr("Copy option");
                                 vertical-alignment: center;
                                 horizontal-stretch: 0;
                                 clicked => { root.copy-fix(); }
+                            }
+                            if root.problems-link != "": LinkText {
+                                text: root.problems-link;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.problems-open = true; }
+                            }
+                            // With something missing, that comes first.
+                            if root.hunting || (!root.game-warning && root.mods-on > 1): LinkText {
+                                text: root.hunting ? @tr("Looking for a broken mod") : @tr("Find a broken mod");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.find-broken(); }
                             }
                             Rectangle { horizontal-stretch: 1; }
                         }
@@ -1827,6 +3230,13 @@ export component AppWindow inherits Window {
                                 pick(n) => { root.pick-profile(n); }
                                 create => { root.new-profile(); }
                                 rename => { root.rename-profile(); }
+                                own-settings: root.own-settings;
+                                own-saves: root.own-saves;
+                                merge => { root.merge-profile(); }
+                                has-collections: root.has-collections;
+                                collections => { root.show-collections(); }
+                                    share => { root.share-profile(); }
+                                    own(what, on) => { root.own-set(what, on); }
                                 delete => { root.delete-profile(); }
                             }
                         }
@@ -1841,7 +3251,8 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Button {
-                                text: @tr("Open folder");
+                                text: root.narrow ? "" : @tr("Open folder");
+                                label: @tr("Open folder");
                                 icon: @image-url("icons/folder.svg");
                                 clicked => { root.open-folder(); }
                             }
@@ -1876,23 +3287,27 @@ export component AppWindow inherits Window {
                 TabLink {
                     text: @tr("Browse");
                     selected: root.game-tab == 1;
-                    clicked => {
-                        root.game-tab = 1;
-                        root.browse-search();
-                    }
+                    clicked => { root.open-tab(1); }
                 }
-                if root.conflicts.length > 0: TabLink {
-                    text: @tr("Conflicts");
+                if root.conflicts.length > 0 || root.order.length > 1: TabLink {
+                    text: root.order.length > 1 ? @tr("Order") : @tr("Conflicts");
                     selected: root.game-tab == 2;
                     clicked => { root.game-tab = 2; }
                 }
                 if root.has-plugins: TabLink {
                     text: @tr("Plugins");
                     selected: root.game-tab == 3;
-                    clicked => {
-                        root.game-tab = 3;
-                        root.open-plugins();
-                    }
+                    clicked => { root.open-tab(3); }
+                }
+                if root.has-mod-settings: TabLink {
+                    text: @tr("Mod settings");
+                    selected: root.game-tab == 4;
+                    clicked => { root.open-tab(4); }
+                }
+                if root.has-tools: TabLink {
+                    text: @tr("Tools");
+                    selected: root.game-tab == 5;
+                    clicked => { root.open-tab(5); }
                 }
                 Rectangle { }
                 if root.game-tab == 0 && root.vcrun-missing: LinkText {
@@ -1913,33 +3328,85 @@ export component AppWindow inherits Window {
             }
 
             if root.game-tab == 0: VerticalLayout {
+            // With mods selected: what to do with them.
+            if root.selected > 0: HorizontalLayout {
+                height: 48px;
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 4px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                Text {
+                    text: root.selected == 1 ? @tr("1 mod selected") : @tr("{} mods selected", root.selected);
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                Rectangle { width: 4px; }
+                Button {
+                    text: @tr("Enable");
+                    clicked => { root.toggle-selected(true); }
+                }
+                Button {
+                    text: @tr("Disable");
+                    clicked => { root.toggle-selected(false); }
+                }
+                Button {
+                    text: @tr("Group…");
+                    clicked => { root.group-mod(""); }
+                }
+                Button {
+                    text: @tr("Remove…");
+                    clicked => { root.remove-selected(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                LinkText {
+                    text: @tr("Select all");
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    clicked => { root.select-all(true); }
+                }
+                LinkText {
+                    text: @tr("Clear selection");
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    clicked => { root.select-all(false); }
+                }
+            }
             // List bar: search, filter and count.
-            HorizontalLayout {
+            if root.selected == 0: HorizontalLayout {
+                height: 48px;
                 padding-left: 28px;
                 padding-right: 28px;
                 padding-top: 4px;
                 padding-bottom: 12px;
                 spacing: 12px;
                 SearchBox {
-                    width: 300px;
+                    min-width: 120px;
+                    preferred-width: 300px;
+                    max-width: 300px;
                     text <=> root.filter;
                     edited(t) => { root.filter-changed(t); }
                 }
                 Segmented {
+                    label: @tr("Show");
                     options: [@tr("All"), @tr("Enabled"), @tr("Disabled")];
                     current <=> root.filter-mode;
                     changed => { root.filter-changed(root.filter); }
                 }
                 Button {
                     height: 30px;
-                    text: root.checking ? @tr("Checking…") : @tr("Check for updates");
+                    text: root.narrow ? "" : root.checking ? @tr("Checking…") : @tr("Check for updates");
+                    label: @tr("Check for updates");
                     icon: @image-url("icons/refresh.svg");
                     enabled: !root.checking;
                     clicked => { root.check-updates(); }
                 }
-                if root.ts-updates > 0: Button {
+                if root.updatable > 0: Button {
                     height: 30px;
-                    text: @tr("Update all ({})", root.ts-updates);
+                    text: @tr("Update all ({})", root.updatable);
                     primary: true;
                     enabled: !root.busy;
                     clicked => { root.update-all(); }
@@ -1950,6 +3417,7 @@ export component AppWindow inherits Window {
                     color: Theme.faint;
                     font-size: 12px;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
             }
 
@@ -1968,8 +3436,9 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         height: parent.height;
                     }
-                    sort-ta := TouchArea {
-                        mouse-cursor: pointer;
+                    sort-ta := Press {
+                        room: 6px;
+                        label: root.sort-desc ? @tr("Sorted from Z to A") : @tr("Sorted from A to Z");
                         clicked => {
                             root.sort-desc = !root.sort-desc;
                             root.filter-changed(root.filter);
@@ -2040,16 +3509,31 @@ export component AppWindow inherits Window {
                     padding-right: 28px;
                     padding-top: 4px;
                     padding-bottom: 16px;
-                    for m in root.mods: ModRow {
-                        item: m;
-                        show-author: root.show-author;
-                        toggled(v) => { root.toggle-mod(m.id, v); }
-                        remove => { root.remove-mod(m.id); }
-                        open-url(u) => { root.open-url(u); }
-                        open-folder => { root.open-mod-folder(m.id); }
-                        properties => { root.show-properties(m.id); }
-                        update => { root.update-mod(m.id); }
-                        get-deps => { root.get-deps(m.id); }
+                    for m in root.mods: VerticalLayout {
+                        if m.header: GroupRow {
+                            item: m;
+                            fold => { root.fold-group(m.name); }
+                            rename => { root.rename-group(m.name); }
+                            up => { root.group-up(m.name); }
+                            down => { root.group-down(m.name); }
+                            delete => { root.delete-group(m.name); }
+                        }
+                        if !m.header: ModRow {
+                            item: m;
+                            show-author: root.show-author;
+                            toggled(v) => { root.toggle-mod(m.id, v); }
+                            remove => { root.remove-mod(m.id); }
+                            open-url(u) => { root.open-url(u); }
+                            open-folder => { root.open-mod-folder(m.id); }
+                            properties => { root.show-properties(m.id); }
+                            versions => { root.show-versions(m.id); }
+                            picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
+                            update => { root.update-mod(m.id); }
+                            get-deps => { root.get-deps(m.id); }
+                            files => { root.show-files(m.id); }
+                            group => { root.group-mod(m.id); }
+                            write-note => { root.note-mod(m.id); }
+                        }
                     }
                     if root.mods.length == 0 && root.current >= 0: Text {
                         text: root.filter != "" ? @tr("No mod with that name.")
@@ -2063,6 +3547,114 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            }
+
+            if root.game-tab == 4: HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: 24px;
+                VerticalLayout {
+                    width: 230px;
+                    spacing: 10px;
+                    SearchBox {
+                        hint: @tr("Search");
+                        text <=> root.setting-query;
+                        edited => { root.setting-search(); }
+                    }
+                    ListView {
+                        for f in root.setting-files: Rectangle {
+                            height: 32px;
+                            border-radius: Theme.radius;
+                            background: f.path == root.setting-file ? Theme.hover : (ft.has-hover ? #ffffff07 : transparent);
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                text: f.name;
+                                color: f.path == root.setting-file ? Theme.text : Theme.dim;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            ft := Press {
+                                label: f.name;
+                                key: "file " + f.path;
+                                clicked => {
+                                    root.setting-file = f.path;
+                                    root.show-setting-file();
+                                }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 10px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        height: 32px;
+                        spacing: 14px;
+                        Text {
+                            text: root.setting-file != "" ? root.setting-file : @tr("Open the game once with the mods on: they create their settings when it starts.");
+                            color: Theme.faint;
+                            font-size: 12px;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if root.setting-file != "": LinkText {
+                            text: @tr("Open the file");
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            clicked => { root.open-setting-file(); }
+                        }
+                    }
+                    if root.setting-note != "" && root.setting-file != "": Text {
+                        text: root.setting-note;
+                        color: Theme.dim;
+                        wrap: word-wrap;
+                    }
+                    ListView {
+                        for s in root.settings: SettingRow {
+                            item: s;
+                            change(v) => { root.change-setting(s.index, v); }
+                            pick => { root.pick-setting(s.index); }
+                        }
+                    }
+                }
+            }
+
+            if root.game-tab == 5: VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 8px;
+                    spacing: 14px;
+                    Text {
+                        text: @tr("Programs like xEdit, DynDOLOD or BodySlide, run in the game's Windows. The ones that come with a mod show up here. What they create becomes a mod.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: @tr("Add a program");
+                        clicked => { root.add-tool(); }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-bottom: 20px;
+                        for t[i] in root.tools: ToolRow {
+                            item: t;
+                            run => { if t.offer { root.get-tool(t.name); } else { root.run-tool(i); } }
+                            options => { root.tool-options(i); }
+                            remove => { root.remove-tool(i); }
+                        }
+                    }
+                }
             }
 
             if root.game-tab == 3: VerticalLayout {
@@ -2085,29 +3677,96 @@ export component AppWindow inherits Window {
                         clicked => { root.sort-plugins(); }
                     }
                 }
-                ScrollView {
+                plugin-view := ScrollView {
                     VerticalLayout {
                         alignment: start;
-                        padding-left: 28px;
+                        padding-left: 20px;
                         padding-right: 28px;
                         padding-bottom: 20px;
-                        for p[i] in root.plugins: PluginRow {
-                            item: p;
-                            place: i + 1;
-                            toggled(v) => { root.toggle-plugin(p.name, v); }
+                        plugin-rows := Rectangle {
+                            height: root.plugins.length * 36px;
+                            for p[i] in root.plugins: PluginRow {
+                                y: i * 36px;
+                                item: p;
+                                place: i + 1;
+                                rows: root.plugins.length;
+                                drag <=> root.drag;
+                                follow(y) => {
+                                    root.drag.gap = root.gap(y, plugin-rows.absolute-position.y, root.plugins.length);
+                                    scroll-plugins.at = y;
+                                }
+                                dropped => { if root.place() != i { root.move-plugin(p.name, root.place()); } }
+                                toggled(v) => { root.toggle-plugin(p.name, v); }
+                            }
+                            DropLine { drag: root.drag; }
+                        }
+                    }
+                    scroll-plugins := Timer {
+                        in-out property <length> at;
+                        interval: 30ms;
+                        running: root.drag.from >= 0;
+                        triggered => {
+                            if root.drag.keys { self.at = plugin-rows.absolute-position.y + root.drag.gap * 36px; }
+                            if self.at < plugin-view.absolute-position.y + 36px {
+                                plugin-view.content-y = min(0px, plugin-view.content-y + 10px);
+                            } else if self.at > plugin-view.absolute-position.y + plugin-view.height - 36px {
+                                plugin-view.content-y = max(min(0px, plugin-view.visible-height - plugin-view.content-height), plugin-view.content-y - 10px);
+                            }
                         }
                     }
                 }
             }
 
-            if root.game-tab == 2: ScrollView {
+            if root.game-tab == 2: order-view := ScrollView {
+                scroll-order := Timer {
+                    in-out property <length> at;
+                    interval: 30ms;
+                    running: root.drag.from >= 0;
+                    triggered => {
+                        if root.drag.keys { self.at = root.order-top + root.drag.gap * 36px; }
+                        if self.at < order-view.absolute-position.y + 36px {
+                            order-view.content-y = min(0px, order-view.content-y + 10px);
+                        } else if self.at > order-view.absolute-position.y + order-view.height - 36px {
+                            order-view.content-y = max(min(0px, order-view.visible-height - order-view.content-height), order-view.content-y - 10px);
+                        }
+                    }
+                }
                 VerticalLayout {
                     alignment: start;
                     padding-left: 28px;
                     padding-right: 28px;
                     padding-bottom: 20px;
                     spacing: 2px;
-                    Text {
+                    if root.order.length > 1: Text {
+                        text: @tr("When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.order.length > 1: Rectangle { height: 8px; }
+                    if root.order.length > 1: order-rows := Rectangle {
+                        height: root.order.length * 36px;
+                        property <length> top: self.absolute-position.y;
+                        changed top => { root.order-top = self.top; }
+                        init => { root.order-top = self.top; }
+                        for m[i] in root.order: OrderRow {
+                            x: -8px;
+                            width: parent.width + 8px;
+                            y: i * 36px;
+                            item: m;
+                            index: i;
+                            rows: root.order.length;
+                            drag <=> root.drag;
+                            follow(y) => {
+                                root.drag.gap = root.gap(y, order-rows.absolute-position.y, root.order.length);
+                                scroll-order.at = y;
+                            }
+                            dropped => { if root.place() != i { root.move-mod(m.id, root.place()); } }
+                        }
+                        DropLine { drag: root.drag; }
+                    }
+                    if root.order.length > 1: Rectangle { height: 18px; }
+                    if root.conflicts.length > 0: Text {
                         text: @tr("These mods have the same files. The game uses one copy; the other is kept.");
                         color: Theme.faint;
                         font-size: 12px;
@@ -2147,25 +3806,45 @@ export component AppWindow inherits Window {
                             root.browse-search();
                         }
                     }
-                    SearchBox {
-                        width: 240px;
-                        text <=> root.browse-query;
-                        edited(t) => { root.browse-query-edited(t); }
-                    }
-                    Segmented {
-                        options: [@tr("Popular"), @tr("Updated"), @tr("Name")];
-                        current <=> root.browse-sort;
-                        changed => { root.browse-search(); }
+                    if root.has-gamebanana: SourceButton {
+                        text: "GameBanana";
+                        icon: @image-url("icons/gamebanana.svg");
+                        mark: Theme.gamebanana;
+                        selected: root.browse-source == 3;
+                        clicked => {
+                            root.browse-source = 3;
+                            root.browse-search();
+                        }
                     }
                     Rectangle { }
                     LinkText {
                         text: root.browse-hidden ? @tr("Hide adult and deprecated") : @tr("Show adult and deprecated");
                         font-size: 12px;
                         vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
                         clicked => {
                             root.browse-hidden = !root.browse-hidden;
                             root.browse-search();
                         }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-bottom: 12px;
+                    spacing: 12px;
+                    alignment: start;
+                    SearchBox {
+                        width: 240px;
+                        text <=> root.browse-query;
+                        edited(t) => { root.browse-query-edited(t); }
+                    }
+                    Segmented {
+                        label: @tr("Sort by");
+                        options: [@tr("Popular"), @tr("Updated"), @tr("Name")];
+                        current <=> root.browse-sort;
+                        changed => { root.browse-search(); }
                     }
                 }
                 HorizontalLayout {
@@ -2192,10 +3871,43 @@ export component AppWindow inherits Window {
                         padding-bottom: 16px;
                         for b in root.browse-items: BrowseRow {
                             item: b;
-                            nexus: root.browse-source == 1;
+                            nexus: root.browse-source == 1 && !root.nexus-premium;
                             install => { root.browse-install(b.id); }
+                            pick => { root.browse-pick(b.id); }
                             open-url(u) => { root.open-url(u); }
                         }
+                    }
+                }
+                if root.browse-picked > 0: Rectangle {
+                    height: 1px;
+                    background: Theme.line;
+                }
+                if root.browse-picked > 0: HorizontalLayout {
+                    height: 56px;
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 16px;
+                    Text {
+                        text: root.browse-picked == 1 ? @tr("1 mod selected") : @tr("{} mods selected", root.browse-picked);
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    LinkText {
+                        text: @tr("Clear selection");
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                        clicked => { root.browse-pick-clear(); }
+                    }
+                    Button {
+                        text: @tr("Download selected");
+                        primary: true;
+                        enabled: !root.busy;
+                        clicked => { root.browse-pick-get(); }
                     }
                 }
             }
@@ -2233,12 +3945,15 @@ export component AppWindow inherits Window {
                     }
                     Text {
                         text: "×";
+                        width: self.preferred-width;
                         color: px.has-hover ? Theme.text : Theme.faint;
                         font-size: 20px;
                         horizontal-stretch: 0;
                         vertical-alignment: center;
-                        px := TouchArea {
-                            mouse-cursor: pointer;
+                        px := Press {
+                            room: 8px;
+                            over: true;
+                            label: @tr("Close");
                             clicked => { root.props-open = false; }
                         }
                     }
@@ -2325,18 +4040,379 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     Button {
+                        over: true;
                         text: @tr("Cancel");
                         clicked => { root.fomod-cancel(); }
                     }
                     Rectangle { }
                     if !root.fomod-first: Button {
+                        over: true;
                         text: @tr("Back");
                         clicked => { root.fomod-back(); }
                     }
                     Button {
+                        over: true;
                         text: root.fomod-last ? @tr("Install") : @tr("Next");
                         primary: true;
                         clicked => { root.fomod-next(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // The files of a mod.
+    if root.problems-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.problems-open = false; }
+        }
+        Rectangle {
+            width: min(720px, parent.width - 80px);
+            height: min(560px, parent.height - 60px);
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text {
+                    text: @tr("Mods with problems");
+                    color: Theme.text;
+                    font-size: 17px;
+                    font-weight: 700;
+                    vertical-stretch: 0;
+                }
+                Text {
+                    text: root.problems-note;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-stretch: 0;
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-right: 14px;
+                        for p in root.problems: HorizontalLayout {
+                            padding-top: 9px;
+                            padding-bottom: 9px;
+                            spacing: 20px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+                                Text {
+                                    text: p.name;
+                                    color: Theme.text;
+                                    font-size: 13px;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: p.text;
+                                    color: Theme.dim;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            if p.page != "": LinkText {
+                                over: true;
+                                text: @tr("Open page");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.open-url(p.page); }
+                            }
+                            if p.id != "": LinkText {
+                                over: true;
+                                text: @tr("Turn off");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.problem-off(p.id); }
+                            }
+                            if p.off: Text {
+                                text: @tr("off");
+                                color: Theme.faint;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    vertical-stretch: 0;
+                    Button {
+                        over: true;
+                        text: @tr("Open log");
+                        clicked => { root.open-log(); }
+                    }
+                    Button {
+                        over: true;
+                        text: @tr("Close");
+                        clicked => { root.problems-open = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.files-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.files-open = false; }
+        }
+        Rectangle {
+            width: min(760px, parent.width - 80px);
+            height: min(560px, parent.height - 60px);
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 20px;
+                    vertical-stretch: 0;
+                    Text {
+                        text: root.files-title;
+                        color: Theme.text;
+                        font-size: 17px;
+                        font-weight: 700;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    SearchBox {
+                        over: true;
+                        width: 220px;
+                        hint: @tr("Search files");
+                        text <=> root.files-query;
+                        edited => { root.files-search(); }
+                    }
+                }
+                Text {
+                    text: root.files-note;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-stretch: 0;
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for f in root.files: Rectangle {
+                        height: 32px;
+                        HorizontalLayout {
+                            padding-right: 14px;
+                            spacing: 14px;
+                            Text {
+                                text: f.path;
+                                color: f.on ? Theme.text : Theme.faint;
+                                font-size: 12px;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: f.note;
+                                color: Theme.faint;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                            }
+                            if !f.fixed: Rectangle {
+                                width: 32px;
+                                Toggle {
+                                    over: true;
+                                    y: (parent.height - self.height) / 2;
+                                    label: f.path;
+                                    key: f.path;
+                                    on: f.on;
+                                    toggled(v) => { root.toggle-file(f.path, v); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.pick-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.pick-open = false; }
+        }
+        Rectangle {
+            width: min(460px, parent.width - 80px);
+            height: min(96px + root.pick-items.length * 46px, parent.height - 80px);
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            VerticalLayout {
+                padding: 22px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    vertical-stretch: 0;
+                    Text {
+                        text: root.pick-title;
+                        color: Theme.text;
+                        font-size: 17px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        for p[i] in root.pick-items: Rectangle {
+                            height: 46px;
+                            border-radius: Theme.radius;
+                            background: pick-ta.has-hover && !p.current ? #ffffff0a : transparent;
+                            pick-ta := Press {
+                                enabled: !p.current;
+                                over: true;
+                                label: p.title + (p.detail != "" ? ". " + p.detail : "");
+                                clicked => { root.picked(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 14px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: p.title;
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        overflow: elide;
+                                    }
+                                    if p.detail != "": Text {
+                                        text: p.detail;
+                                        color: Theme.faint;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+                                if p.current: Text {
+                                    text: @tr("in use");
+                                    color: Theme.accent;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.hunt-open: Rectangle {
+        background: #00000070;
+        TouchArea {
+            clicked => { root.hunt-open = false; }
+        }
+        Rectangle {
+            width: min(560px, parent.width - 80px);
+            height: hunt-lay.preferred-height;
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            TouchArea { }
+            hunt-lay := VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text {
+                    text: root.hunt-title;
+                    color: Theme.text;
+                    font-size: 17px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.hunt-text;
+                    color: Theme.dim;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if root.hunt-names != "": Text {
+                    text: root.hunt-names;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 110px;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    padding-top: 6px;
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("Stop");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-stop(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("Play");
+                        icon: @image-url("icons/play.svg");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.play(); }
+                    }
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("Still there");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-answer(true); }
+                    }
+                    if root.hunt-stage == 1: Button {
+                        over: true;
+                        text: @tr("It's gone");
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-answer(false); }
+                    }
+                    if root.hunt-stage != 1: Button {
+                        over: true;
+                        text: root.hunt-stage == 0 ? @tr("Cancel") : @tr("Close");
+                        clicked => { root.hunt-open = false; }
+                    }
+                    if root.hunt-stage == 0: Button {
+                        over: true;
+                        text: @tr("Start");
+                        primary: true;
+                        enabled: !root.hunt-busy;
+                        clicked => { root.hunt-start(); }
+                    }
+                    if root.hunt-stage == 2: Button {
+                        over: true;
+                        text: @tr("Turn it off");
+                        primary: true;
+                        clicked => { root.hunt-off(); }
                     }
                 }
             }
@@ -2389,16 +4465,28 @@ export component AppWindow inherits Window {
                         font-size: 13px;
                         vertical-alignment: center;
                         single-line: true;
-                        init => { self.focus(); }
+                        init => { self.focus(); Keys.typing = true; }
+                        changed has-focus => { Keys.typing = self.has-focus; }
+                        accessible-label: root.confirm-title;
                         accepted => {
                             root.confirm-open = false;
                             root.confirm-accept();
                         }
                     }
                 }
+                if root.confirm-gallery: HorizontalLayout {
+                    alignment: start;
+                    LinkText {
+                        text: @tr("Browse the lists of Wabbajack");
+                        over: true;
+                        clicked => { root.show-gallery(); }
+                    }
+                }
                 if root.confirm-options.length > 0: HorizontalLayout {
                     alignment: start;
                     Segmented {
+                        over: true;
+                        label: root.confirm-title;
                         options: root.confirm-options;
                         current <=> root.confirm-choice;
                     }
@@ -2408,10 +4496,12 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     padding-top: 6px;
                     Button {
+                        over: true;
                         text: @tr("Cancel");
                         clicked => { root.confirm-open = false; }
                     }
                     Button {
+                        over: true;
                         text: root.confirm-button;
                         primary: true;
                         clicked => {
@@ -2424,7 +4514,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    // Arquivo sendo arrastado sobre a janela.
+    // A file being dragged over the window.
     if root.drop-hover: Rectangle {
         background: Theme.bg.transparentize(0.12);
         Rectangle {

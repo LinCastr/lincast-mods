@@ -1,8 +1,8 @@
 [package]
-name = "lincast-mods"
-version = "0.2.2"
+name = "lin-mods"
+version = "0.2.3"
 edition = "2024"
-description = "modding manager vibecoded that works like Vortex mod manager because i'm lazy to mod on linux"
+description = "Native Linux mod manager for Steam, Heroic, Lutris and Bottles games"
 license = "GPL-3.0-or-later"
 
 [dependencies]
@@ -11,13 +11,21 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
 roxmltree = "0.21"
+flate2 = "1"
+bzip2 = "0.6"
+libc = "0.2"
+lin-mods-tr = { path = "tr" }
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "frame"] }
+twox-hash = { version = "2", default-features = false, features = ["std", "xxhash64"] }
+ruzstd = "0.8"
 libloot = "0.29"
 saphyr = "0.2"
 base64 = "0.22"
 sha2 = "0.10"
+md-5 = "0.10"
 libloadorder = "18.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
-slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit-wayland", "backend-winit-x11", "renderer-femtovg", "image-default-formats", "unstable-winit-030"] }
+slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit-wayland", "backend-winit-x11", "renderer-femtovg", "image-default-formats", "unstable-winit-030", "accessibility"] }
 rfd = "0.15"
 trash = "5"
 notify-rust = "4"
@@ -25,6 +33,7 @@ png = "0.17"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 ureq = { version = "2", features = ["json"] }
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [build-dependencies]
 slint-build = "1"

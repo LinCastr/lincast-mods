@@ -1,6 +1,6 @@
 # Maintainer: LinCastr
-pkgname=lincast-mods
-pkgver=0.2.2
+pkgname=lin-mods
+pkgver=0.2.3
 pkgrel=1
 pkgdesc="Native mod manager for Steam, Heroic, Lutris and Bottles games"
 arch=(x86_64)
@@ -10,7 +10,9 @@ depends=(dbus fontconfig gcc-libs glibc xdg-utils)
 makedepends=(cargo git)
 optdepends=('7zip: .7z and .rar archives'
             'protontricks: install the Visual C++ runtime')
-source=("git+$url.git#tag=v$pkgver")
+# C code compiled for GCC's LTO (ring) doesn't link with Rust's linker.
+options=(!lto)
+source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=(SKIP)
 
 prepare() {
@@ -30,7 +32,7 @@ check() {
 
 package() {
     cd $pkgname
-    install -Dm755 target/release/lincast-mods -t "$pkgdir/usr/bin"
-    install -Dm644 packaging/lincast-mods.desktop -t "$pkgdir/usr/share/applications"
-    install -Dm644 assets/lincast-mods.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+    install -Dm755 target/release/lin-mods -t "$pkgdir/usr/bin"
+    install -Dm644 packaging/lin-mods.desktop -t "$pkgdir/usr/share/applications"
+    install -Dm644 assets/lin-mods.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
 }

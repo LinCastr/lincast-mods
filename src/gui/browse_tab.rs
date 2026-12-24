@@ -1,9 +1,11 @@
-//! "Browse" tab of a game: search the Nexus or Thunderstore and install from the results.
+//! "Browse" tab of a game: search the Nexus, Thunderstore or GameBanana and install from the results.
 
-use super::{AppWindow, BrowseItem, State, install_package, open, set_msg};
+use super::nexus_get::{self, Want};
+use super::{AppWindow, BrowseItem, State, install_package};
 use crate::browse::{self, Listing, Match, Sort};
+use crate::gamebanana;
 use crate::mods::{self, Source};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -18,9 +20,12 @@ pub struct Result {
 /// What the confirmation dialog will do.
 #[derive(Debug, Clone)]
 pub enum Pending {
-    OpenPage(String),
-    /// Download pages of missing dependencies.
-    OpenPages(Vec<String>),
+    /// A mod of the Nexus.
+    Get(Want),
+    /// Missing dependencies.
+    GetAll(Vec<Want>),
+    /// The results that are marked.
+    GetPicked,
     Install(crate::thunderstore::PackageRef),
     /// Installs (in this game) that replace files of other mods.
     Replace(u32, Vec<super::replace_prompt::Job>),
@@ -33,13 +38,29 @@ pub enum Pending {
     NewProfile,
     RenameProfile(String),
     DeleteProfile(String),
+    /// Options of a program of the "Tools" tab.
+    ToolOptions(std::path::PathBuf),
+    /// Send the profile in use to somebody.
+    Share,
+    /// Settings or saves of its own for the profile in use.
+    Own(crate::sets::What, bool),
     /// Remove a mod that other profiles use too.
     RemoveMod(String),
+    RemoveSelected,
+    /// The mods of a profile code or file.
+    Profile(Box<(crate::games::Game, crate::profile_code::Profile)>),
+    Wabbajack(Box<(crate::games::Game, crate::wabbajack::List)>),
+    /// A group for these mods.
+    NewGroup(Vec<String>),
+    RenameGroup(String),
+    /// Note on a mod.
+    Note(String),
 }
 
 fn icon_path(l: &Listing, domain: &str) -> PathBuf {
     match l.source {
         Some(Source::Nexus) => crate::meta::nexus_icon(domain, l.id.parse().unwrap_or(0)),
+        Some(Source::GameBanana) => crate::meta::nexus_icon(gamebanana::DOMAIN, l.id.parse().unwrap_or(0)),
         _ => crate::meta::icons_dir().join(format!("ts-{}.png", l.id)),
     }
 }
@@ -49,13 +70,16 @@ fn similar_note(name: &str, from: Source) -> String {
     match from {
         Source::Nexus => tr!("Similar to \"{name}\", installed from the Nexus", "Parecido com \"{name}\", instalado pelo Nexus"),
         Source::Thunderstore => tr!("Similar to \"{name}\", installed from Thunderstore", "Parecido com \"{name}\", instalado pela Thunderstore"),
+        Source::GameBanana => tr!("Similar to \"{name}\", installed from GameBanana", "Parecido com \"{name}\", instalado pelo GameBanana"),
         Source::Unknown => tr!("Similar to \"{name}\", already installed", "Parecido com \"{name}\", já instalado"),
     }
 }
 
 fn downloads(n: u64) -> String {
     match n {
-        0..1_000 => n.to_string(),
+        // GameBanana's search doesn't say.
+        0 => String::new(),
+        1..1_000 => n.to_string(),
         1_000..1_000_000 => format!("{:.1}k", n as f64 / 1e3).replace(".0k", "k"),
         _ => format!("{:.1}M", n as f64 / 1e6).replace(".0M", "M"),
     }
@@ -111,15 +135,28 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     let ts = crate::thunderstore::community_cached(&g.steam).is_some();
     ui.set_has_nexus(true);
     ui.set_has_thunderstore(ts);
+    find_on_gamebanana(ui, g);
     // BepInEx games live on Thunderstore more than on the Nexus.
     ui.set_browse_source(if ts && g.loader == crate::games::Loader::BepInEx { 2 } else { 1 });
     ui.set_browse_query(SharedString::new());
     ui.set_browse_items(ModelRc::default());
     ui.set_browse_status(SharedString::new());
     state.browse.clear();
+    state.picked.clear();
+    ui.set_browse_picked(0);
     if ui.get_game_tab() == 1 {
-        ui.invoke_browse_search();
+        search(ui, state);
     }
+}
+
+/// Shows GameBanana when the game has mods there. The site is asked once per game.
+fn find_on_gamebanana(ui: &AppWindow, g: &crate::games::Game) {
+    ui.set_has_gamebanana(gamebanana::there(g));
+    let (weak, g) = (ui.as_weak(), g.clone());
+    std::thread::spawn(move || {
+        let there = gamebanana::game_id(&g).is_ok_and(|id| id.is_some());
+        let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_gamebanana_found(g.steam.appid as i32, there));
+    });
 }
 
 pub fn search(ui: &AppWindow, state: &mut State) {
@@ -144,11 +181,12 @@ pub fn search(ui: &AppWindow, state: &mut State) {
                 Some(c) => browse::ts_search(&c, &query, sort, hidden),
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },
+            3 => gamebanana::search(&game, &query, sort, hidden),
             _ => browse::nexus_search(&domain, &query, sort, hidden),
         };
         let installed = mods::list(&game);
         let plugins = game.dir().join("BepInEx/plugins");
-        let off = game.dir().join(".lincast-disabled/BepInEx/plugins");
+        let off = game.dir().join(".lin-mods-disabled/BepInEx/plugins");
         let (json, err) = match found {
             Ok(list) => {
                 let results = classify(list, &installed, |d| plugins.join(d).exists() || off.join(d).exists());
@@ -203,6 +241,7 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
             let p = icon_path(l, &domain);
             let icon = if p.is_file() { state.icon(&p) } else { Default::default() };
             BrowseItem {
+                picked: state.picked.iter().any(|p| same(&p.listing, l)),
                 has_icon: icon.size().width > 0,
                 icon,
                 id: l.id.clone().into(),
@@ -218,6 +257,7 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
         })
         .collect();
     ui.set_browse_items(ModelRc::new(VecModel::from(items)));
+    ui.set_browse_picked(state.picked.len() as i32);
 }
 
 /// After an install: the installed/update marks change.
@@ -233,6 +273,69 @@ pub fn reclassify(ui: &AppWindow, state: &mut State) {
     refresh_items(ui, state);
 }
 
+fn want(game: &crate::games::Game, l: &Listing, site: Source, installed: &[mods::Mod]) -> Option<Want> {
+    let mod_id = l.id.parse().ok()?;
+    let domain = if site == Source::Nexus { game.nexus_domain() } else { gamebanana::DOMAIN.into() };
+    let have = installed.iter().filter_map(|m| m.nexus.as_ref()).find(|n| n.mod_id == mod_id && n.domain.eq_ignore_ascii_case(&domain)).map(|n| n.file_id);
+    Some(Want { domain, mod_id, name: l.name.clone(), have })
+}
+
+fn same(a: &Listing, b: &Listing) -> bool {
+    a.source == b.source && a.id == b.id
+}
+
+/// Marks a result to be installed with others, or takes the mark off. The marks stay in the next
+/// searches, on the other sites too.
+pub fn pick(ui: &AppWindow, state: &mut State, id: &str) {
+    let Some((at, r)) = state.browse.iter().enumerate().find(|(_, r)| r.listing.id == id) else { return };
+    match state.picked.iter().position(|p| same(&p.listing, &r.listing)) {
+        Some(i) => drop(state.picked.remove(i)),
+        None => state.picked.push(r.clone()),
+    }
+    // Only this row: a new list would take the keyboard away from it.
+    let items = ui.get_browse_items();
+    if let Some(mut row) = items.row_data(at) {
+        row.picked = !row.picked;
+        items.set_row_data(at, row);
+    }
+    ui.set_browse_picked(state.picked.len() as i32);
+}
+
+pub fn clear_picked(ui: &AppWindow, state: &mut State) {
+    state.picked.clear();
+    refresh_items(ui, state);
+}
+
+/// "Download" with several marked: asks first when there is something to say about one of them.
+pub fn ask_picked(ui: &AppWindow, state: &mut State) {
+    let notes: Vec<String> = state.picked.iter().filter(|r| !r.note.is_empty()).map(|r| format!("{}: {}.", r.listing.name, r.note)).collect();
+    if notes.is_empty() {
+        return get_picked(ui, state);
+    }
+    let title = tr!("Download {} mods?", "Baixar {} mods?", state.picked.len());
+    confirm(ui, state, &title, &notes.join("\n"), &tr!("Download", "Baixar"), Pending::GetPicked);
+}
+
+fn get_picked(ui: &AppWindow, state: &mut State) {
+    let Some(game) = state.game().cloned() else { return };
+    let picked = std::mem::take(&mut state.picked);
+    refresh_items(ui, state);
+    let installed = mods::list(&game);
+    let (mut packages, mut wants) = (Vec::new(), Vec::new());
+    for r in &picked {
+        match r.listing.source {
+            Some(site @ (Source::Nexus | Source::GameBanana)) => wants.extend(want(&game, &r.listing, site, &installed)),
+            _ => packages.extend(crate::thunderstore::PackageRef::parse(&r.listing.id).ok()),
+        }
+    }
+    if !wants.is_empty() {
+        nexus_get::many(ui, game.clone(), wants);
+    }
+    if !packages.is_empty() {
+        super::install_packages(ui, game, packages, false);
+    }
+}
+
 /// "Install" / "Download" / "Update" on a result.
 pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let Some(r) = state.browse.iter().find(|r| r.listing.id == id).cloned() else { return };
@@ -240,16 +343,11 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let l = &r.listing;
     let similar = (r.state == 3).then(|| r.note.clone());
     match l.source {
-        Some(Source::Nexus) => {
-            // Free accounts can only download through the website's button, which sends
-            // the file back here.
-            let page = l.page.clone();
+        Some(site @ (Source::Nexus | Source::GameBanana)) => {
+            let Some(want) = want(&game, l, site, &mods::list(&game)) else { return };
             match similar {
-                Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Open download page", "Abrir página de download"), Pending::OpenPage(page)),
-                None => {
-                    open(&page);
-                    set_msg(ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
-                }
+                Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Download", "Baixar"), Pending::Get(want)),
+                None => nexus_get::one(ui, game, want),
             }
         }
         _ => {
@@ -281,6 +379,7 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
     ui.set_confirm_text(text.into());
     ui.set_confirm_button(button.into());
     ui.set_confirm_input(false);
+    ui.set_confirm_gallery(false);
     ui.set_confirm_options(Default::default());
     ui.set_confirm_choice(0);
     ui.set_confirm_open(true);
@@ -288,16 +387,17 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
 
 pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
     match state.pending.take() {
-        Some(Pending::OpenPage(url)) => {
-            open(&url);
-            set_msg(ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
-        }
-        Some(Pending::OpenPages(urls)) => {
-            for u in &urls {
-                open(u);
+        Some(Pending::Get(want)) => {
+            if let Some(game) = state.game().cloned() {
+                nexus_get::one(ui, game, want);
             }
-            set_msg(ui, tr!("On each page, click \"Mod Manager Download\": they come back here and install.", "Em cada página, clique em \"Mod Manager Download\": eles voltam para cá e instalam."), false);
         }
+        Some(Pending::GetAll(wants)) => {
+            if let Some(game) = state.game().cloned() {
+                nexus_get::many(ui, game, wants);
+            }
+        }
+        Some(Pending::GetPicked) => get_picked(ui, state),
         Some(Pending::Install(pkg)) => {
             if let Some(game) = state.game().cloned() {
                 start_install(ui, state, pkg, game);
@@ -306,11 +406,20 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::Replace(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, true),
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
+        Some(Pending::Profile(p)) => super::import_list::install_profile(ui, p.0, p.1),
+        Some(Pending::Wabbajack(l)) => super::import_list::run_wabbajack(ui, l.0, l.1),
         Some(Pending::Import) => super::import_list::run(ui, state, &ui.get_confirm_value()),
         Some(Pending::NewProfile) => super::profile_menu::create(ui, state),
         Some(Pending::RenameProfile(name)) => super::profile_menu::rename(ui, state, &name),
         Some(Pending::DeleteProfile(name)) => super::profile_menu::delete(ui, state, name),
+        Some(Pending::ToolOptions(p)) => super::tools_tab::set_options(ui, state, p),
+        Some(Pending::Share) => super::profile_menu::share(ui, state),
+        Some(Pending::Own(what, on)) => super::profile_menu::own(ui, state, what, on),
         Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
+        Some(Pending::NewGroup(ids)) => super::labels_menu::create(ui, state, &ids),
+        Some(Pending::RenameGroup(name)) => super::labels_menu::rename(ui, state, &name),
+        Some(Pending::Note(id)) => super::labels_menu::note(ui, state, &id),
+        Some(Pending::RemoveSelected) => super::selection::remove_now(ui, state),
         None => {}
     }
 }

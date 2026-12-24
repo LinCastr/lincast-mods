@@ -1,0 +1,9 @@
+[package]
+name = "lin-mods-tr"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+proc-macro = true

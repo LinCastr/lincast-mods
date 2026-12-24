@@ -1,0 +1,20 @@
+name: Support a game
+description: A game that lin-mods doesn't know, or puts mods in the wrong place for
+labels: [enhancement]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game, and where you have it
+      placeholder: Name of the game, on Steam
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Where do its mods go?
+      description: >-
+        The folder, whether they need a mod loader, and links to one or two mods. Many games take only
+        a few lines: https://github.com/LinCastr/lincast-mods/blob/main/docs/games.md
+    validations:
+      required: true

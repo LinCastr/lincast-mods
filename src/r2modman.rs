@@ -210,6 +210,7 @@ pub fn import(p: &Profile) -> Result<Report> {
             thunderstore: Some(TsSource { namespace: r.namespace.clone(), name: r.name.clone(), version: e.version.clone() }),
             installed_at: records::now(),
             replaced: Default::default(),
+            hidden: Default::default(),
             off: None,
             uid: 0,
             warning: None,

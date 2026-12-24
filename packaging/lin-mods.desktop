@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=lincast-mods
+Name=lin-mods
 Comment=Mod manager for Steam, Heroic, Lutris and Bottles games
 Comment[pt_BR]=Gerenciador de mods para jogos da Steam, Heroic, Lutris e Bottles
-Exec=lincast-mods %u
-Icon=lincast-mods
+Exec=lin-mods %u
+Icon=lin-mods
 Terminal=false
 Categories=Game;Utility;
 MimeType=x-scheme-handler/nxm;x-scheme-handler/ror2mm;
-StartupWMClass=lincast-mods
+StartupWMClass=lin-mods

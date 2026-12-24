@@ -9,24 +9,39 @@ keeps a record of every file it puts there, and this page says what that record 
 - An install is one operation: if anything fails halfway, what was already copied is undone.
 - An archive can only write inside the game folder. Paths that leave it, symbolic links and special
   files are refused.
+- Some games read mods from the Windows user's folder (Documents, AppData). There is a link to it in the
+  game folder, `.lin-mods-user`, and the same rules apply to it.
 - When a file is already there and belongs to another mod, the app asks. The other mod's copy is
-  moved to `.lincast-replaced/`, not deleted, and comes back when the newer mod is removed.
+  moved to `.lin-mods-replaced/`, not deleted, and comes back when the newer mod is removed.
 - In games without a mod loader, the game's own files that a mod replaces are kept the same way.
 - Settings you edited stay when a mod is reinstalled or updated.
 - A script extender (SKSE and its siblings) has to start the game, so its loader takes the place of the
   game's launcher. The launcher is kept, and comes back when the extender is turned off or removed. To
   change the graphics settings in it, turn the extender off for a moment.
 
+- SMAPI takes the place of the script that starts Stardew Valley on Linux, as its own installer does. The
+  game's script is kept, and "Restore to vanilla" brings it back.
+
 ## Turning off and removing
 
-- A mod that is off is out of the folders that the game reads (`.lincast-disabled/`), with its files
+- A mod that is off is out of the folders that the game reads (`.lin-mods-disabled/`), with its files
   intact.
+- A single file that is off waits in the same folder, and stays off when the mod is updated.
 - Removing sends the files to the system's trash. Files that another mod also installed stay.
 - **Restore to vanilla** removes every mod the app installed, the loader if the app installed it, the
   settings and caches that the mods created in games started from the app, and puts the game's files
   back. It never takes mods you copied by hand, and it names them.
 - Saves are never touched. A mod can still write things into a save that the game doesn't like without
   the mod: back them up before removing mods from a game in progress.
+
+## Finding a broken mod
+
+- The mods are turned off and on as in a change of profile, and the list as it was is saved before
+  the first one goes off. Closing the app halfway loses nothing: the game's page has a link to go on or
+  to stop, and stopping puts everything back.
+- A mod only goes off together with the ones that need it, when the app knows about them (SMAPI,
+  Thunderstore and plugins).
+- What a mod wrote in a save isn't undone by turning it off. Use a new game, or a copy of the save.
 
 ## Profiles
 
@@ -36,17 +51,44 @@ keeps a record of every file it puts there, and this page says what that record 
   stays the same. It is refused while the game is open.
 - Installing, turning on and turning off only change the profile in use. Removing a mod takes it out of
   all of them, and the app asks first.
-- The mods' settings, their versions and your saves are the same in every profile.
+- The mods' versions are the same in every profile, and so are their settings and your saves, until you
+  give a profile its own in the menu. Those start as a copy, and wait in `.lin-mods-profiles/` (settings)
+  and `~/.local/share/lin-mods/saves/` while another profile is in use. Turn off the Steam Cloud for a
+  game whose profiles have their own saves: it would mix them.
+- Sharing a profile sends the list of mods and, if you leave it on, their settings. Thunderstore keeps
+  the codes, and whoever has one can read it.
+
+## Lists
+
+- A collection and a Wabbajack list become a new profile. They stay "not finished" until every mod has
+  arrived, and **Collections…** goes on from there. What the author chose is kept in
+  `~/.local/share/lin-mods/collections/`.
+- When a new revision of a collection leaves a mod out, that mod is turned off, not removed.
+- A Wabbajack list is made from the original archives, which stay in
+  `~/.local/share/lin-mods/downloads/wabbajack/`. Every file has to match the list. Textures keep their
+  original size. If one archive is missing, nothing is installed.
+
+## Tools
+
+- xEdit and Pandora, downloaded from the Tools tab, go to `~/.local/share/lin-mods/tools/`, one copy for every
+  game.
+- A tool runs in the game's prefix with the game's Proton. In Skyrim, Fallout and Oblivion the app writes in
+  the prefix's registry where the game is, because the tools look there. The files it creates in the game folder
+  become a mod called "Output of …".
 
 ## Outside the game folder
 
 | Where | What |
 | --- | --- |
-| `~/.local/share/lincast-mods/` | The records, one file per game. |
-| `~/.config/lincast-mods/` | Preferences, and the games you define. |
-| `~/.cache/lincast-mods/` | Icons, lists and downloads. Can be deleted. |
+| `~/.local/share/lin-mods/` | The records, one file per game; the downloads kept (you can choose another folder, or not keep them); collections; saves of profiles. |
+| `~/.config/lin-mods/` | Preferences, and the games you define. |
+| `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |
+| Dragon Age: Origins' `AddIns.xml` | The add-ins (.dazip) that are on. The other entries stay. |
+| `Morrowind.ini` | The plugins that are on, in `[Game Files]`. |
+| `re_chunk_000.pak.patch_NNN.pak` in RE Engine games | Links to the `.pak` files of the mods that are on, which are in `.lin-mods-paks/`. The numbers follow the game's own patches, and are done again when a mod or the game changes. |
+| Baldur's Gate 3's `modsettings.lsx` | The mods that are on, in order. Entries of mods from the game's own manager stay. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 
 ## Why no hardlinks, symlinks or overlay
@@ -54,6 +96,13 @@ keeps a record of every file it puts there, and this page says what that record 
 Other managers keep every mod in a folder of their own and link it into the game. Here the installed
 copy is the only one, so links would save no space. An overlay would leave the folder untouched, but
 the game would only be modded when started by the app, and not from Steam.
+
+## What it asks the internet for
+
+The Nexus, Thunderstore and GameBanana, for what you search, install and check (GameBanana is asked once per
+game, by its name, if it has mods for it); smapi.io, for SMAPI mods; GitHub, for the app, the mod loaders, the
+tools and Wabbajack lists you choose to download, LOOT's lists and the list of games (once a day, with the
+same switch as updates). There is no telemetry.
 
 ## Updates of the app
 
@@ -63,5 +112,5 @@ the old one. Settings has a switch to turn this off. Every file is built by the 
 workflow, and you can check that:
 
 ```sh
-gh attestation verify lincast-mods-x86_64.AppImage --repo LinCastr/lincast-mods
+gh attestation verify lin-mods-x86_64.AppImage --repo LinCastr/lincast-mods
 ```

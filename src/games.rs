@@ -93,7 +93,10 @@ impl Game {
     pub fn kind(&self) -> String {
         match (self.loader, self.mods_rel()) {
             (Loader::Files, "") => tr!("Game folder", "Pasta do jogo"),
-            (Loader::Files, dir) => tr!("{dir} folder", "Pasta {dir}"),
+            (Loader::Files, dir) => {
+                let dir = dir.strip_prefix(crate::deploy::USER).map_or(dir, |d| d.trim_start_matches('/'));
+                tr!("{dir} folder", "Pasta {dir}")
+            }
             (l, _) => l.label().to_string(),
         }
     }
@@ -109,8 +112,30 @@ impl Game {
         }
     }
 
+    /// What the mods that are on need and isn't in the game folder.
+    pub fn missing(&self) -> Vec<&'static crate::defs::Need> {
+        let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty()) else { return Vec::new() };
+        let mods = crate::records::load(self.steam.appid).mods;
+        let files: Vec<String> = mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files).map(|f| f.to_lowercase()).collect();
+        // In the letter case of what is there: it may not be the one of the definition.
+        let there = |n: &crate::defs::Need| n.has.iter().any(|h| crate::deploy::exists(&self.dir().join(crate::deploy::Names::new(self.dir()).fit(Path::new(h)))));
+        let used = |n: &crate::defs::Need| {
+            let k = n.mods.to_lowercase();
+            files.iter().any(|f| k.strip_prefix('*').map_or_else(|| f.starts_with(&k), |ext| f.ends_with(ext)))
+        };
+        let mut out: Vec<&crate::defs::Need> = d.needs.iter().filter(|n| used(n) && !there(n)).collect();
+        out.dedup_by(|a, b| a.name == b.name);
+        out
+    }
+
     pub fn mods_dir(&self) -> PathBuf {
         self.dir().join(self.mods_rel())
+    }
+
+    /// Where the link to the user's folder leads, for the games that have one.
+    pub fn user_dir(&self) -> Option<PathBuf> {
+        let rel = self.def.filter(|_| self.loader == Loader::Files)?.user.as_ref()?;
+        Some(crate::plugins::user_dir(self)?.join(rel))
     }
 
     /// Where disabled mods live (out of the loader's sight, never deleted).

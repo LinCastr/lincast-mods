@@ -8,14 +8,16 @@ use crate::steam::SteamGame;
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashSet;
 use std::fs;
-use std::io::{Read, Write};
 use std::path::PathBuf;
 
-const API: &str = "https://thunderstore.io/api/experimental/package";
+/// Test builds can point to a server of their own.
+pub fn site() -> String {
+    std::env::var("LINMODS_THUNDERSTORE").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "https://thunderstore.io".into())
+}
 
 /// A package as the user names it: `Namespace-Name`, `Namespace-Name-1.2.3`, a
 /// thunderstore.io page or an r2modman `ror2mm://` link.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PackageRef {
     pub namespace: String,
     pub name: String,
@@ -105,15 +107,8 @@ pub fn is_loader_pack(r: &PackageRef) -> bool {
     r.name.starts_with("BepInExPack") || r.name.eq_ignore_ascii_case("MelonLoader") || r.full_name() == "BepInEx-BepInEx"
 }
 
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .user_agent(concat!("lincast-mods/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .build()
-}
-
 fn get(url: &str) -> Result<serde_json::Value> {
-    match agent().get(url).call() {
+    match crate::fetch::agent().get(url).call() {
         Ok(r) => Ok(r.into_json()?),
         Err(ureq::Error::Status(404, _)) => bail!("{}", tr!("package not found on Thunderstore", "pacote não encontrado na Thunderstore")),
         Err(e) => Err(anyhow!(e).context(tr!("couldn't reach Thunderstore", "falha ao falar com a Thunderstore"))),
@@ -135,8 +130,8 @@ fn package_from(v: &serde_json::Value) -> Result<Package> {
 pub fn fetch(r: &PackageRef) -> Result<Package> {
     let (ns, name) = (&r.namespace, &r.name);
     match &r.version {
-        Some(v) => package_from(&get(&format!("{API}/{ns}/{name}/{v}/"))?),
-        None => package_from(&get(&format!("{API}/{ns}/{name}/"))?["latest"]),
+        Some(v) => package_from(&get(&format!("{}/api/experimental/package/{ns}/{name}/{v}/", site()))?),
+        None => package_from(&get(&format!("{}/api/experimental/package/{ns}/{name}/", site()))?["latest"]),
     }
 }
 
@@ -169,7 +164,7 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("lincast-mods/thunderstore")
+        .join("lin-mods/thunderstore")
 }
 
 /// Downloads the package zip (cached: a version never changes).
@@ -183,22 +178,7 @@ pub fn download(p: &Package, mut progress: impl FnMut(u64, u64)) -> Result<PathB
     if path.is_file() {
         return Ok(path);
     }
-    let resp = agent().get(&p.download_url).call().context(tr!("couldn't download the file", "falha ao baixar o arquivo"))?;
-    let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-    let part = path.with_extension("zip.part");
-    let mut out = fs::File::create(&part)?;
-    let (mut reader, mut buf, mut done) = (resp.into_reader(), vec![0u8; 64 * 1024], 0u64);
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n])?;
-        done += n as u64;
-        progress(done, total);
-    }
-    out.flush()?;
-    fs::rename(&part, &path)?;
+    crate::fetch::file(&p.download_url, &path, &Default::default(), &|| true, &mut progress)?;
     Ok(path)
 }
 
@@ -209,7 +189,7 @@ pub fn schema() -> Option<serde_json::Value> {
     let fresh = fs::metadata(&p)
         .and_then(|m| m.modified())
         .is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 24 * 3600));
-    if !fresh && let Ok(v) = get("https://thunderstore.io/api/experimental/schema/dev/latest/") {
+    if !fresh && let Ok(v) = get(&format!("{}/api/experimental/schema/dev/latest/", site())) {
         let _ = fs::create_dir_all(cache_dir());
         let _ = fs::write(&p, v.to_string());
         return Some(v);
@@ -263,7 +243,7 @@ pub fn in_community(community: &str, r: &PackageRef) -> bool {
         return false;
     }
     let url = format!("https://thunderstore.io/c/{community}/p/{}/{}/", r.namespace, r.name);
-    agent().head(&url).call().is_ok()
+    crate::fetch::agent().head(&url).call().is_ok()
 }
 
 fn plain_slug(s: &str) -> bool {
@@ -342,7 +322,7 @@ mod tests {
         assert_eq!(community_in(&schema, &steam(632360)).as_deref(), Some("ror2"));
         assert_eq!(community_in(&schema, &steam(1)), None);
         // From another launcher: by name.
-        let epic = crate::launchers::Launcher { name: "Heroic", run: Vec::new(), prefix: None };
+        let epic = crate::launchers::Launcher { name: "Heroic", run: Vec::new(), prefix: None, exe: None };
         assert_eq!(community_in(&schema, &SteamGame { other: Some(epic), ..steam(1) }).as_deref(), Some("other"));
     }
 

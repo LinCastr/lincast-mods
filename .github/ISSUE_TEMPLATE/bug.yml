@@ -1,0 +1,21 @@
+name: Something doesn't work
+description: A mod, a game or the app itself does the wrong thing
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The steps, the game and the mod, with its link if it has one.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: >-
+        Open the game in lin-mods, then Settings › Copy report (or `lin-mods diagnose <game>` in a
+        terminal), and paste it here. It has no name or keys of yours, but look it over.
+      render: text
+    validations:
+      required: true

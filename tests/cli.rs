@@ -16,7 +16,7 @@ impl Drop for Home {
 
 impl Home {
     fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("lincast-cli-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("lin-mods-cli-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(p.join(".local/share/Steam/steamapps/common")).unwrap();
         Home(p)
@@ -59,12 +59,14 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> (bool, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_lincast-mods"))
+        let out = Command::new(env!("CARGO_BIN_EXE_lin-mods"))
             .args(args)
             .env_clear()
             .env("HOME", &self.0)
             .env("PATH", format!("{}:{}", self.0.join("bin").display(), std::env::var("PATH").unwrap_or_default()))
             .env("LANG", "C")
+            // Nothing here talks to the real site.
+            .env("LINMODS_THUNDERSTORE", "http://127.0.0.1:9")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -73,12 +75,12 @@ impl Home {
 
     fn ok(&self, args: &[&str]) -> String {
         let (ok, text) = self.run(args);
-        assert!(ok, "lincast-mods {args:?} failed:\n{text}");
+        assert!(ok, "lin-mods {args:?} failed:\n{text}");
         text
     }
 
     fn records(&self, appid: u32) -> serde_json::Value {
-        let p = self.0.join(format!(".local/share/lincast-mods/{appid}.json"));
+        let p = self.0.join(format!(".local/share/lin-mods/{appid}.json"));
         serde_json::from_str(&fs::read_to_string(p).unwrap_or_else(|_| "{}".into())).unwrap()
     }
 
@@ -115,7 +117,7 @@ fn smapi_mod_lifecycle() {
 
     h.ok(&["disable", "413150", "CoolMod"]);
     assert!(!game.join("Mods/CoolMod").exists());
-    assert!(game.join(".lincast-disabled/Mods/CoolMod/manifest.json").is_file());
+    assert!(game.join(".lin-mods-disabled/Mods/CoolMod/manifest.json").is_file());
     assert!(h.ok(&["mods", "413150"]).contains("off  Cool Mod"));
 
     // Reinstalling a disabled mod keeps it disabled.
@@ -239,8 +241,8 @@ fn remove_ignores_record_paths_outside_the_game() {
     fs::write(&outside, "keep").unwrap();
     let files = serde_json::json!(["Mods/Bad", "..", "../Stardew Valley", outside, ""]);
     let rec = serde_json::json!({"mods": [{"name": "Bad", "files": files, "archive": "bad.zip"}]});
-    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
-    fs::write(h.0.join(".local/share/lincast-mods/413150.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lin-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lin-mods/413150.json"), rec.to_string()).unwrap();
     h.ok(&["remove", "413150", "Bad"]);
     assert!(!game.join("Mods/Bad").exists());
     assert!(game.join("StardewValley.exe").is_file(), "the game folder went to the trash");
@@ -342,7 +344,7 @@ fn shared_file_asks_and_comes_back() {
 
     h.ok(&["remove", "peak", "A.dll"]);
     assert!(!shared.exists());
-    assert!(!game.join(".lincast-replaced").exists(), "kept copies left behind");
+    assert!(!game.join(".lin-mods-replaced").exists(), "kept copies left behind");
 }
 
 #[test]
@@ -422,7 +424,7 @@ fn failed_install_leaves_no_trace() {
     assert_eq!(read(game.join("BepInEx/plugins/A.dll")), "old");
     assert_eq!(read(game.join("BepInEx/config/zz")), "in the way");
     assert!(!game.join("BepInEx/plugins/N").exists());
-    assert!(!game.join(".lincast-replaced").exists());
+    assert!(!game.join(".lin-mods-replaced").exists());
     assert!(record_names(&h.records(3527290)).is_empty());
 }
 
@@ -449,8 +451,8 @@ fn disabled_mod_stays_disabled_when_updated() {
     let v2 = h.zip("Fast.zip", &[("Fast.dll", "v2"), ("New.dll", "n")]);
     h.ok(&["install", "peak", v2.to_str().unwrap()]);
     assert!(!game.join("BepInEx/plugins/Fast").exists(), "part of a disabled mod was enabled");
-    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
-    assert!(game.join(".lincast-disabled/BepInEx/plugins/Fast/New.dll").is_file());
+    assert_eq!(read(game.join(".lin-mods-disabled/BepInEx/plugins/Fast/Fast.dll")), "v2");
+    assert!(game.join(".lin-mods-disabled/BepInEx/plugins/Fast/New.dll").is_file());
 }
 
 #[test]
@@ -468,7 +470,7 @@ fn restore_removes_installed_mods_and_names_the_rest() {
     for f in ["A.dll", "B.dll", "Shared.dll"] {
         assert!(!game.join("BepInEx/plugins").join(f).exists(), "{f} left behind");
     }
-    assert!(!game.join(".lincast-disabled").exists() && !game.join(".lincast-replaced").exists());
+    assert!(!game.join(".lin-mods-disabled").exists() && !game.join(".lin-mods-replaced").exists());
     assert!(game.join("BepInEx/plugins/ByHand.dll").is_file(), "a mod installed by hand was removed");
     assert!(game.join("PEAK.exe").is_file());
     assert!(record_names(&h.records(3527290)).is_empty());
@@ -480,15 +482,15 @@ fn restore_puts_the_game_back() {
     let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll", "winhttp.dll", "BepInEx/core/b.dll", "BepInEx/LogOutput.log", "BepInEx/config/x.cfg"]);
     // As the loader install leaves it: its files, the folders it brought and the game's own dll.
     fs::write(game.join("winhttp.dll"), "loader").unwrap();
-    fs::create_dir_all(game.join(".lincast-replaced/000001")).unwrap();
-    fs::write(game.join(".lincast-replaced/000001/winhttp.dll"), "game").unwrap();
+    fs::create_dir_all(game.join(".lin-mods-replaced/000001")).unwrap();
+    fs::write(game.join(".lin-mods-replaced/000001/winhttp.dll"), "game").unwrap();
     let rec = serde_json::json!({
         "mods": [],
         "loader": {"name": "BepInEx_win_x64_5.zip", "files": ["winhttp.dll", "BepInEx/core/b.dll", "../PEAK/PEAK.exe"], "dirs": ["BepInEx", ".."]},
-        "originals": {"winhttp.dll": ".lincast-replaced/000001/winhttp.dll"}, "kept": 1
+        "originals": {"winhttp.dll": ".lin-mods-replaced/000001/winhttp.dll"}, "kept": 1
     });
-    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
-    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lin-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lin-mods/3527290.json"), rec.to_string()).unwrap();
     let a = h.zip("ModA.zip", &[("A.dll", "BepInEx")]);
     h.ok(&["install", "peak", a.to_str().unwrap()]);
     let out = h.ok(&["restore", "peak"]);
@@ -505,7 +507,7 @@ fn r2modman_import_is_recorded_and_can_be_restored() {
     let game = h.game(3527290, "PEAK", &["PEAK.exe", "UnityPlayer.dll"]);
     let schema = serde_json::json!({"games": {"peak": {"r2modman": [{"internalFolderName": "PEAK", "distributions": [{"platform": "steam", "identifier": "3527290"}]}]}}});
     // Fresh cache: the import doesn't go to the network.
-    let find_cache = h.0.join(".cache/lincast-mods/thunderstore");
+    let find_cache = h.0.join(".cache/lin-mods/thunderstore");
     fs::create_dir_all(&find_cache).unwrap();
     fs::write(find_cache.join("schema.json"), schema.to_string()).unwrap();
     let prof = h.0.join(".config/r2modmanPlus-local/PEAK/profiles/Default");
@@ -523,8 +525,8 @@ fn r2modman_import_is_recorded_and_can_be_restored() {
     let out = h.ok(&["r2modman", "import", "peak"]);
     assert!(out.contains("2 mods imported") && out.contains("BepInEx was installed too"), "{out}");
     assert!(game.join("BepInEx/plugins/Own-On/On.dll").is_file());
-    assert_eq!(read(game.join(".lincast-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
-    assert!(!game.join(".lincast-replaced").exists());
+    assert_eq!(read(game.join(".lin-mods-disabled/BepInEx/plugins/Own-Off/Off.dll")), "off");
+    assert!(!game.join(".lin-mods-replaced").exists());
     h.ok(&["restore", "peak"]);
     let mut left: Vec<String> = fs::read_dir(&game).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
     left.sort();
@@ -567,7 +569,7 @@ fn data_from_the_old_name_moves_over() {
     file(h.0.join(".local/share/linex-mods/3527290.json"), &rec.to_string());
     file(h.0.join(".config/linex-mods/config.json"), r#"{"lang":"en"}"#);
     assert!(h.ok(&["mods", "peak"]).contains("Off"));
-    assert!(h.0.join(".config/lincast-mods/config.json").is_file() && !h.0.join(".config/linex-mods").exists());
+    assert!(h.0.join(".config/lin-mods/config.json").is_file() && !h.0.join(".config/linex-mods").exists());
     h.ok(&["remove", "peak", "S.dll"]);
     assert_eq!(read(game.join("BepInEx/plugins/S.dll")), "from A");
     // A second run changes nothing, and existing data is never overwritten.
@@ -575,6 +577,85 @@ fn data_from_the_old_name_moves_over() {
     assert_eq!(record_names(&h.records(3527290)), ["A"]);
     h.ok(&["games"]);
     assert_eq!(record_names(&h.records(3527290)), ["A"]);
+}
+
+/// Data as 0.2.2 left it, with a mod that is off and lives in the Windows user's folder, the list
+/// of downloads and a window of that version still open.
+#[test]
+fn data_of_lincast_mods_moves_over() {
+    let h = Home::new("migrate2");
+    let game = peak(&h);
+    let file = |p: PathBuf, data: &str| {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    };
+    file(game.join(".lincast-disabled/000002/.lincast-user/Mods/C.pak"), "c");
+    file(game.join(".lincast-replaced/000001/BepInEx/plugins/S.dll"), "from A");
+    file(game.join(".lincast-profiles/1/a.cfg"), "mine");
+    file(game.join("BepInEx/plugins/S.dll"), "from B");
+    // Something the new version already made isn't in the way.
+    file(game.join(".lin-mods-disabled/000009/x"), "new");
+    std::os::unix::fs::symlink("/nowhere", game.join(".lincast-user")).unwrap();
+    let rec = serde_json::json!({"mods": [
+        {"name": "A", "files": ["BepInEx/plugins/S.dll"], "archive": "", "replaced": {"BepInEx/plugins/S.dll": ".lincast-replaced/000001/BepInEx/plugins/S.dll"}},
+        {"name": "B", "files": ["BepInEx/plugins/S.dll"], "archive": ""},
+        {"name": "C", "files": [".lincast-user/Mods/C.pak"], "archive": "", "off": ".lincast-disabled/000002"}], "kept": 2});
+    let data = h.0.join(".local/share/lincast-mods");
+    file(data.join("3527290.json"), &rec.to_string());
+    file(data.join("99.json"), r#"{"mods":[{"name":"Z","files":[".lincast-user/z"],"archive":""}]}"#);
+    file(data.join("downloads.json"), &serde_json::json!({"items": [{"path": data.join("downloads/a.zip")}]}).to_string());
+    file(h.0.join(".local/state/lincast-mods/lincast-mods.log"), "before\n");
+    let run = h.0.join("run");
+    fs::create_dir_all(&run).unwrap();
+
+    // No desktop: the notice about the open window would show up on the real one.
+    let games = || {
+        let bin = env!("CARGO_BIN_EXE_lin-mods");
+        Command::new(bin).arg("games").env_clear().envs([("HOME", h.0.as_path()), ("XDG_RUNTIME_DIR", run.as_path())]).env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent").output().unwrap()
+    };
+    let window = std::os::unix::net::UnixListener::bind(run.join("lincast-mods.sock")).unwrap();
+    let out = games();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("Close its window"), "{out:?}");
+    assert!(data.join("3527290.json").is_file(), "nothing moves with the window open");
+    drop(window);
+
+    let out = games();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!data.exists());
+    let data = h.0.join(".local/share/lin-mods");
+    let text = read(data.join("3527290.json"));
+    assert!(!text.contains("lincast") && text.contains("\".lin-mods-disabled/000002\"") && text.contains("\".lin-mods-user/Mods/C.pak\""), "{text}");
+    assert_eq!(read(game.join(".lin-mods-disabled/000002/.lin-mods-user/Mods/C.pak")), "c");
+    assert_eq!(read(game.join(".lin-mods-disabled/000009/x")), "new");
+    assert_eq!(read(game.join(".lin-mods-profiles/1/a.cfg")), "mine");
+    assert!(game.join(".lin-mods-user").is_symlink());
+    assert!(fs::read_dir(&game).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("lincast")));
+    assert!(read(data.join("downloads.json")).contains(".local/share/lin-mods/downloads/a.zip"));
+    // The new log already exists here: the notice that couldn't be shown is in it.
+    assert_eq!(read(h.0.join(".local/state/lin-mods/lincast-mods.log")), "before\n");
+    // This game isn't here now: its record waits for its folder.
+    assert!(read(data.join("99.json")).contains(".lincast-user/z"));
+    h.ok(&["remove", "peak", "S.dll"]);
+    assert_eq!(read(game.join("BepInEx/plugins/S.dll")), "from A");
+}
+
+#[test]
+fn the_updater_of_0_2_2_takes_this_version() {
+    let h = Home::new("oldname");
+    let new = h.0.join(".lincast-mods-x86_64.AppImage.new");
+    fs::copy(env!("CARGO_BIN_EXE_lin-mods"), &new).unwrap();
+    // A process that another test starts during the copy holds the file open until its own exec.
+    let says = |p: &std::path::Path| {
+        for _ in 0..100 {
+            match Command::new(p).arg("--version").output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(20)),
+                out => return String::from_utf8(out.unwrap().stdout).unwrap(),
+            }
+        }
+        panic!("{} is still busy", p.display());
+    };
+    assert_eq!(says(&new).trim(), format!("lincast-mods {}", env!("CARGO_PKG_VERSION")));
+    assert_eq!(says(std::path::Path::new(env!("CARGO_BIN_EXE_lin-mods"))).trim(), format!("lin-mods {}", env!("CARGO_PKG_VERSION")));
 }
 
 /// Creates the game's Proton prefix, as the first run does.
@@ -596,11 +677,11 @@ fn proton_fix_edits_the_prefix_and_restore_undoes_it() {
     h.ok(&["fix", "peak"]);
     let reg = read(p.join("user.reg"));
     assert!(reg.contains("\"winhttp\"=\"native,builtin\"\n\"atiadlxx\"=\"disabled\""), "{reg}");
-    assert_eq!(read(p.join("user.reg.lincast-backup")), before);
+    assert_eq!(read(p.join("user.reg.lin-mods-backup")), before);
     // With the loader recorded as the app's, restoring takes the setting back too.
     let rec = serde_json::json!({"loader": {"name": "b.zip", "files": [], "dirs": ["BepInEx"]}});
-    fs::create_dir_all(h.0.join(".local/share/lincast-mods")).unwrap();
-    fs::write(h.0.join(".local/share/lincast-mods/3527290.json"), rec.to_string()).unwrap();
+    fs::create_dir_all(h.0.join(".local/share/lin-mods")).unwrap();
+    fs::write(h.0.join(".local/share/lin-mods/3527290.json"), rec.to_string()).unwrap();
     h.ok(&["restore", "peak"]);
     assert_eq!(read(p.join("user.reg")), before);
     assert!(!game.join("BepInEx").exists());
@@ -726,7 +807,7 @@ fn games_can_be_defined_by_the_user() {
     let h = Home::new("defs");
     let game = h.game(777, "My Game", &["Game.exe"]);
     assert!(!h.ok(&["games"]).contains("My Game"));
-    let dir = h.0.join(".config/lincast-mods/games");
+    let dir = h.0.join(".config/lin-mods/games");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("mine.toml"), "[[game]]\nname = \"My Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\nmarker = \"mod.info\"\n").unwrap();
     fs::write(dir.join("bad.toml"), "[[game]]\nname = \"Bad\"\nloader = \"files\"\nmods = \"../..\"\n").unwrap();
@@ -809,13 +890,19 @@ fn plugins_are_turned_on_and_sorted() {
     assert!(text.contains("[x] Skyrim.esm\n[x] Alpha.esp\n[x] Beta.esp  (needs Gone.esm)"), "{text}");
 
     // LOOT's list, as if downloaded today.
-    let loot = h.0.join(".cache/lincast-mods/loot");
+    let loot = h.0.join(".cache/lin-mods/loot");
     for (f, text) in [("skyrimse/masterlist.yaml", "plugins:\n  - name: 'Alpha.esp'\n    after: ['Beta.esp']\n"), ("prelude/prelude.yaml", "common: []\n")] {
         fs::create_dir_all(loot.join(f).parent().unwrap()).unwrap();
         fs::write(loot.join(f), text).unwrap();
     }
     h.ok(&["plugins", "skyrim", "sort"]);
     assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\n*Alpha.esp\n");
+
+    h.ok(&["plugins", "skyrim", "move", "alpha.esp", "2"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\n*Beta.esp\n");
+    // Not before the game's own master.
+    assert!(!h.run(&["plugins", "skyrim", "move", "alpha.esp", "1"]).0);
+    h.ok(&["plugins", "skyrim", "move", "Alpha.esp", "3"]);
 
     // A plugin turned off by hand stays off when its mod is updated.
     h.ok(&["plugins", "skyrim", "off", "alpha.esp"]);
@@ -838,7 +925,7 @@ fn restore_takes_what_the_mods_created() {
     fs::create_dir_all(game.join("Data/SKSE")).unwrap();
     fs::write(game.join("Data/SKSE/a.ini"), "").unwrap();
     // As the window records it after the game closes. A path outside the game is ignored.
-    let p = h.0.join(".local/share/lincast-mods/489830.json");
+    let p = h.0.join(".local/share/lin-mods/489830.json");
     let mut recs = h.records(489830);
     recs["generated"] = serde_json::json!(["Data/SKSE/a.ini", "Data/gone.ini", "../../../keep.txt"]);
     fs::write(&p, recs.to_string()).unwrap();
@@ -862,7 +949,8 @@ fn serve(files: Vec<(String, Vec<u8>)>) -> String {
             let mut lines = BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|l| !l.is_empty());
             let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_string();
             lines.for_each(drop);
-            let body = files.iter().find(|(p, _)| *p == path).map(|(_, b)| String::from_utf8_lossy(b).replace("BASE", &base).into_bytes()).unwrap_or_default();
+            let text = |b: &Vec<u8>| std::str::from_utf8(b).map_or_else(|_| b.clone(), |t| t.replace("BASE", &base).into_bytes());
+            let body = files.iter().find(|(p, _)| *p == path).map(|(_, b)| text(b)).unwrap_or_default();
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
             let _ = s.write_all(&body);
         }
@@ -874,15 +962,15 @@ fn serve(files: Vec<(String, Vec<u8>)>) -> String {
 fn the_app_replaces_itself_only_with_what_it_can_verify() {
     use std::os::unix::fs::PermissionsExt;
     let h = Home::new("update");
-    let exe = h.0.join("lincast-mods");
-    let asset = format!("lincast-mods-{}", std::env::consts::ARCH);
+    let exe = h.0.join("lin-mods");
+    let asset = format!("lin-mods-{}", std::env::consts::ARCH);
     let update = |new: &str, sum: &str| -> (bool, String) {
-        fs::copy(env!("CARGO_BIN_EXE_lincast-mods"), &exe).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_lin-mods"), &exe).unwrap();
         fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
         let latest = format!(r#"{{"tag_name":"v9.9.9","assets":[{{"name":"{asset}","browser_download_url":"BASE/file","digest":"sha256:{sum}"}}]}}"#);
         let server = serve(vec![("/latest".into(), latest.into_bytes()), ("/file".into(), new.as_bytes().to_vec())]);
         let mut cmd = Command::new(&exe);
-        cmd.arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINCAST_UPDATE_SERVER", server);
+        cmd.arg("update").env_clear().env("HOME", &h.0).env("LANG", "C").env("PATH", std::env::var("PATH").unwrap()).env("LINMODS_UPDATE_SERVER", server);
         // "Text file busy": a program started by another test may hold the copy open for an instant.
         let out = loop {
             match cmd.output() {
@@ -897,8 +985,8 @@ fn the_app_replaces_itself_only_with_what_it_can_verify() {
         fs::write(&p, s).unwrap();
         String::from_utf8(Command::new("sha256sum").arg(p).output().unwrap().stdout).unwrap()[..64].to_string()
     };
-    let same = |exe: &Path| fs::read(exe).unwrap() == fs::read(env!("CARGO_BIN_EXE_lincast-mods")).unwrap();
-    let good = "#!/bin/sh\necho lincast-mods 9.9.9\n";
+    let same = |exe: &Path| fs::read(exe).unwrap() == fs::read(env!("CARGO_BIN_EXE_lin-mods")).unwrap();
+    let good = "#!/bin/sh\necho lin-mods 9.9.9\n";
 
     let (ok, text) = update(good, &"0".repeat(64));
     assert!(!ok && text.contains("damaged") && same(&exe), "{text}");
@@ -908,7 +996,7 @@ fn the_app_replaces_itself_only_with_what_it_can_verify() {
     let (ok, text) = update(good, &sum(good));
     assert!(ok && text.contains("9.9.9 was installed"), "{text}");
     assert_eq!(read(exe.clone()), good);
-    assert!(!h.0.join(".lincast-mods.new").exists());
+    assert!(!h.0.join(".lin-mods.new").exists());
 }
 
 #[test]
@@ -1002,7 +1090,7 @@ fn loose_files_are_allowed_while_a_mod_needs_them() {
 
 /// The folder without the copies kept aside, which get new numbers.
 fn in_use(dir: &Path) -> Vec<(PathBuf, String)> {
-    tree(dir).into_iter().filter(|(p, _)| !p.to_string_lossy().contains(".lincast-")).collect()
+    tree(dir).into_iter().filter(|(p, _)| !p.to_string_lossy().contains(".lin-mods-")).collect()
 }
 
 #[test]
@@ -1025,6 +1113,8 @@ fn profiles_come_back_as_they_were() {
     assert_eq!(in_use(&game), vanilla, "nothing on");
     h.ok(&["enable", "skyrim", "C"]);
     h.ok(&["enable", "skyrim", "A"]);
+    assert_eq!(read(shared.clone()), "C", "A comes before C");
+    h.ok(&["order", "skyrim", "A", "3"]);
     let second = in_use(&game);
     assert_eq!(read(shared.clone()), "A");
     for _ in 0..2 {
@@ -1058,6 +1148,73 @@ fn profiles_come_back_as_they_were() {
     assert_eq!(tree(&game), vanilla);
 }
 
+/// The search turns mods off and on, and leaves the folder as it was.
+#[test]
+fn the_mod_that_breaks_the_game_is_found() {
+    let h = Home::new("hunt");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm", "Data/textures/shared.dds"]);
+    let names = ["A", "B", "C", "D", "E", "F"];
+    for m in names {
+        let z = h.zip(&format!("{m}.zip"), &[("textures/shared.dds", m), (&format!("textures/{m}.dds"), m)]);
+        h.ok(&["install", "--replace", "skyrim", z.to_str().unwrap()]);
+    }
+    h.ok(&["prefer", "skyrim", "B", "F"]);
+    h.ok(&["disable", "skyrim", "E"]);
+    let before = in_use(&game);
+    let on = |m: &str| game.join(format!("Data/textures/{m}.dds")).exists();
+    for bad in names.iter().filter(|m| **m != "E") {
+        let mut text = h.ok(&["hunt", "skyrim"]);
+        for _ in 0..6 {
+            if !text.contains("Suspects") {
+                break;
+            }
+            assert!(!on("E"), "one that was off stays off");
+            text = h.ok(&["hunt", "skyrim", if on(bad) { "yes" } else { "no" }]);
+        }
+        assert!(text.contains(&format!("goes away without {bad}.")), "{bad}: {text}");
+        assert_eq!(in_use(&game), before);
+    }
+    // Stopping halfway, with a mod installed and another removed meanwhile.
+    h.ok(&["hunt", "skyrim"]);
+    assert!(!h.run(&["hunt", "skyrim", "maybe"]).0);
+    let z = h.zip("New.zip", &[("textures/New.dds", "New")]);
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    h.ok(&["remove", "skyrim", "C"]);
+    h.ok(&["hunt", "skyrim", "stop"]);
+    assert!(on("New") && on("A") && on("B") && on("D") && on("F") && !on("C") && !on("E"));
+    assert!(!h.run(&["hunt", "skyrim", "yes"]).0, "nothing to answer");
+
+    // In another profile the list of the first one still goes back.
+    h.ok(&["hunt", "skyrim"]);
+    h.ok(&["profiles", "skyrim", "new", "--empty", "Clean"]);
+    assert!(!h.run(&["hunt", "skyrim", "yes"]).0);
+    h.ok(&["hunt", "skyrim", "stop"]);
+    assert!(!on("A"));
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert!(on("New") && on("A") && on("B") && on("D") && on("F"));
+}
+
+/// A library goes off only with the mods that need it.
+#[test]
+fn the_search_knows_what_mods_need() {
+    let h = Home::new("huntsmapi");
+    let game = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "StardewValley"]);
+    for (n, deps) in [("Lib", ""), ("Uses", r#"{"UniqueID":"x.Lib"}"#), ("Other", ""), ("More", "")] {
+        fs::create_dir_all(game.join("Mods").join(n)).unwrap();
+        fs::write(game.join("Mods").join(n).join("manifest.json"), format!(r#"{{"Name":"{n}","UniqueID":"x.{n}","Version":"1.0.0","Dependencies":[{deps}]}}"#)).unwrap();
+    }
+    let on = |m: &str| game.join("Mods").join(m).exists();
+    for bad in ["Lib", "Uses", "Other", "More"] {
+        let mut text = h.ok(&["hunt", "stardew"]);
+        while text.contains("Suspects") {
+            assert!(on("Lib") || !on("Uses"), "{text}");
+            text = h.ok(&["hunt", "stardew", if on(bad) { "yes" } else { "no" }]);
+        }
+        assert!(text.contains(&format!("goes away without {bad}.")), "{bad}: {text}");
+        assert!(["Lib", "Uses", "Other", "More"].iter().all(|m| on(m)));
+    }
+}
+
 #[test]
 fn a_profile_change_that_fails_changes_nothing() {
     let h = Home::new("profiles-undo");
@@ -1068,13 +1225,13 @@ fn a_profile_change_that_fails_changes_nothing() {
     }
     let all = tree(&game);
     h.ok(&["profiles", "stardew", "new", "--empty", "None"]);
-    assert!(!game.join("Mods/A").exists() && game.join(".lincast-disabled/Mods/C").is_dir());
+    assert!(!game.join("Mods/A").exists() && game.join(".lin-mods-disabled/Mods/C").is_dir());
     h.ok(&["profiles", "stardew", "use", "Default"]);
     assert_eq!(tree(&game), all);
 
     // Something with C's name is already where it would go.
-    fs::create_dir_all(game.join(".lincast-disabled/Mods/C")).unwrap();
-    fs::write(game.join(".lincast-disabled/Mods/C/x"), "").unwrap();
+    fs::create_dir_all(game.join(".lin-mods-disabled/Mods/C")).unwrap();
+    fs::write(game.join(".lin-mods-disabled/Mods/C/x"), "").unwrap();
     let before = tree(&game);
     let out = h.run(&["profiles", "stardew", "use", "None"]);
     assert!(!out.0);
@@ -1121,4 +1278,998 @@ fn profiles_keep_the_plugin_order() {
     h.ok(&["install", "skyrim", z.to_str().unwrap()]);
     h.ok(&["profiles", "skyrim", "use", "Default"]);
     assert_eq!(list(), "*A2.esm\n*A.esp\nB.esp\n*C.esp\n*A3.esp\n");
+}
+
+#[test]
+fn the_report_has_the_game_and_no_personal_paths() {
+    let h = Home::new("diagnose");
+    h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let zip = h.zip("Cool Mod.zip", &[("CoolMod/manifest.json", r#"{"Name":"Cool Mod","Version":"1.2.0"}"#)]);
+    h.ok(&["install", "413150", zip.to_str().unwrap()]);
+    let log = h.0.join(".local/state/lin-mods/lin-mods.log");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    fs::write(&log, format!("1 opened {}/x\n", h.0.display())).unwrap();
+    let out = h.ok(&["diagnose", "stardew"]);
+    assert!(out.contains("Stardew Valley (413150") && out.contains("[x] Cool Mod 1.2.0") && out.contains("opened ~/x"), "{out}");
+    assert!(!out.contains(h.0.to_str().unwrap()), "{out}");
+}
+
+#[test]
+fn another_version_leaves_nothing_of_the_old_one() {
+    let h = Home::new("clean");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let other = h.zip("Other.zip", &[("textures/shared.dds", "other")]);
+    let v1 = h.zip("Mod-5-1-0.zip", &[("textures/a.dds", "1"), ("textures/shared.dds", "mod"), ("textures/old/x.dds", "1"), ("SKSE/Plugins/mod.ini", "mine")]);
+    let v2 = h.zip("Mod-5-2-0.zip", &[("textures/a.dds", "2")]);
+    h.ok(&["install", "489830", other.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "489830", v1.to_str().unwrap()]);
+    h.ok(&["install", "--clean", "489830", v2.to_str().unwrap()]);
+    let read = |p: &str| fs::read_to_string(g.join("Data").join(p)).unwrap_or_default();
+    assert_eq!((read("textures/a.dds"), read("textures/shared.dds"), read("SKSE/Plugins/mod.ini")), ("2".into(), "other".into(), "mine".into()));
+    assert!(!g.join("Data/textures/old").exists() && !g.join(".lin-mods-replaced").exists());
+    // A loose BepInEx mod has a folder of its own.
+    let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
+    let v1 = h.zip("Cool-7-1-0.zip", &[("Cool.dll", "1"), ("CoolOld.dll", "1")]);
+    let v2 = h.zip("Cool-7-2-0.zip", &[("Cool.dll", "2")]);
+    h.ok(&["install", "3527290", v1.to_str().unwrap()]);
+    fs::write(g.join("BepInEx/plugins/Cool/settings.json"), "mine").unwrap();
+    h.ok(&["install", "--clean", "3527290", v2.to_str().unwrap()]);
+    let dir = g.join("BepInEx/plugins/Cool");
+    assert!(dir.join("settings.json").exists() && !dir.join("CoolOld.dll").exists());
+    assert_eq!(fs::read_to_string(dir.join("Cool.dll")).unwrap(), "2");
+}
+
+#[test]
+fn lists_the_versions_of_a_package() {
+    let h = Home::new("versions");
+    let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
+    let dir = g.join("BepInEx/plugins/Owner-Cool_Mod");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("manifest.json"), r#"{"name":"Cool_Mod","version_number":"1.1.0","dependencies":[]}"#).unwrap();
+    let cache = h.0.join(".cache/lin-mods/thunderstore");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("schema.json"), r#"{"games":{"peak":{"distributions":[{"platform":"steam","identifier":"3527290"}]}}}"#).unwrap();
+    let page = r#"[{"owner":"Owner","name":"Cool_Mod","categories":[],"versions":[{"version_number":"1.2.0","date_created":"2026-02-01"},{"version_number":"1.1.0","date_created":"2026-01-01"}]}]"#;
+    fs::write(cache.join("peak-packages.json"), page).unwrap();
+    let out = h.ok(&["versions", "peak", "Owner-Cool_Mod"]);
+    let lines: Vec<&str> = out.lines().map(str::trim).collect();
+    assert_eq!(lines, ["1.2.0", "* 1.1.0"], "{out}");
+}
+
+/// One file off: the one it had replaced comes back, and it stays off through an update,
+/// a pause of the mod and the file being asked for again.
+#[test]
+fn single_files_can_be_turned_off() {
+    let h = Home::new("files");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    fs::create_dir_all(g.join("Data/textures")).unwrap();
+    fs::write(g.join("Data/textures/x.dds"), "game").unwrap();
+    let read = |p: &str| fs::read_to_string(g.join("Data").join(p)).unwrap_or_default();
+    let a = h.zip("A.zip", &[("textures/x.dds", "A"), ("textures/a.dds", "A")]);
+    let b = h.zip("B.zip", &[("textures/x.dds", "B"), ("textures/b.dds", "B")]);
+    h.ok(&["install", "489830", a.to_str().unwrap()]);
+    h.ok(&["install", "--replace", "489830", b.to_str().unwrap()]);
+    let x = "Data/textures/x.dds";
+    h.ok(&["files", "489830", "B", "off", x]);
+    assert_eq!(read("textures/x.dds"), "A");
+    assert!(h.ok(&["files", "489830", "B"]).contains(&format!("off  {x}")));
+    let b2 = h.zip("B.zip", &[("textures/x.dds", "B2"), ("textures/b.dds", "B2")]);
+    h.ok(&["install", "489830", b2.to_str().unwrap()]);
+    assert_eq!((read("textures/x.dds"), read("textures/b.dds")), ("A".into(), "B2".into()));
+    for cmd in ["disable", "enable"] {
+        h.ok(&[cmd, "489830", "B"]);
+        assert_eq!(read("textures/x.dds"), "A");
+    }
+    h.ok(&["files", "489830", "A", "off", x]);
+    assert_eq!(read("textures/x.dds"), "game");
+    h.ok(&["files", "489830", "B", "on", x]);
+    assert_eq!(read("textures/x.dds"), "B2");
+    h.ok(&["files", "489830", "A", "on", x]);
+    assert_eq!(read("textures/x.dds"), "A");
+    h.ok(&["files", "489830", "A", "off", x]);
+    assert!(!h.run(&["files", "489830", "A", "off", "../x"]).0);
+    h.ok(&["restore", "489830"]);
+    assert_eq!(read("textures/x.dds"), "game");
+    assert!(!g.join(".lin-mods-replaced").exists() && !g.join(".lin-mods-disabled").exists() && !g.join("Data/textures/a.dds").exists());
+
+    // A mod that is a folder: the file inside stays off when a new version replaces the folder.
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let z = |v: &str| h.zip("Cool.zip", &[("Cool/manifest.json", &format!(r#"{{"Name":"Cool","Version":"{v}"}}"#)), ("Cool/extra.dll", v)]);
+    h.ok(&["install", "413150", z("1").to_str().unwrap()]);
+    h.ok(&["files", "413150", "Cool", "off", "Mods/Cool/extra.dll"]);
+    h.ok(&["install", "413150", z("2").to_str().unwrap()]);
+    assert!(!g.join("Mods/Cool/extra.dll").exists());
+    h.ok(&["files", "413150", "Cool", "on", "Mods/Cool/extra.dll"]);
+    assert_eq!(fs::read_to_string(g.join("Mods/Cool/extra.dll")).unwrap(), "2");
+    h.ok(&["files", "413150", "Cool", "off", "Mods/Cool/extra.dll"]);
+    h.ok(&["remove", "413150", "Cool"]);
+    assert!(!g.join(".lin-mods-replaced").exists());
+}
+
+/// The last mod of the list wins: when it is moved, turned on again or updated.
+#[test]
+fn the_order_says_which_mod_wins() {
+    let h = Home::new("order");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let read = |p: &str| fs::read_to_string(g.join("Data/textures").join(p)).unwrap_or_default();
+    let z = |n: &str, v: &str| h.zip(&format!("{n}.zip"), &[("textures/x.dds", v), (&format!("textures/{n}.dds"), v)]);
+    for n in ["A", "B", "C"] {
+        h.ok(&["install", "--replace", "489830", z(n, n).to_str().unwrap()]);
+    }
+    assert_eq!(h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), "1A2B3C");
+    h.ok(&["order", "489830", "A", "3"]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    h.ok(&["disable", "489830", "A"]);
+    assert_eq!(read("x.dds"), "C");
+    h.ok(&["disable", "489830", "B"]);
+    h.ok(&["enable", "489830", "B"]);
+    assert_eq!(read("x.dds"), "C", "a mod that is on again took the place of one after it");
+    h.ok(&["install", "489830", z("B", "B2").to_str().unwrap()]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds"), read("B.dds")), ("1B2C3A".into(), "C".into(), "B2".into()));
+    h.ok(&["enable", "489830", "A"]);
+    assert_eq!(read("x.dds"), "A");
+    // Each profile has its own order.
+    h.ok(&["profiles", "489830", "new", "Other"]);
+    h.ok(&["order", "489830", "A", "1"]);
+    assert_eq!(read("x.dds"), "C");
+    h.ok(&["profiles", "489830", "use", "Default"]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    h.ok(&["restore", "489830"]);
+    assert!(!g.join("Data/textures").exists() && !g.join(".lin-mods-replaced").exists());
+}
+
+#[test]
+fn a_profile_can_have_its_own_settings_and_saves() {
+    let h = Home::new("own");
+    let g = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let docs = prefix(&h, 489830).join("drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition");
+    fs::create_dir_all(docs.join("Saves")).unwrap();
+    let (save, ini) = (docs.join("Saves/1.ess"), docs.join("Skyrim.ini"));
+    fs::write(&save, "main").unwrap();
+    fs::write(&ini, "main").unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    fs::File::options().write(true).open(&save).unwrap().set_modified(old).unwrap();
+
+    h.ok(&["profiles", "skyrim", "new", "Hard"]);
+    h.ok(&["profiles", "skyrim", "own", "saves", "on"]);
+    h.ok(&["profiles", "skyrim", "own", "settings", "on"]);
+    assert_eq!((read(save.clone()), read(ini.clone())), ("main".into(), "main".into()));
+    fs::write(&save, "hard").unwrap();
+    fs::write(docs.join("Saves/2.ess"), "hard 2").unwrap();
+    fs::write(&ini, "hard").unwrap();
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert_eq!((read(save.clone()), read(ini.clone()), docs.join("Saves/2.ess").exists()), ("main".into(), "main".into(), false));
+    assert_eq!(fs::metadata(&save).unwrap().modified().unwrap(), old, "the date of the save changed");
+    h.ok(&["profiles", "skyrim", "use", "Hard"]);
+    assert_eq!((read(save.clone()), read(ini.clone()), docs.join("Saves/2.ess").exists()), ("hard".into(), "hard".into(), true));
+    // The mods of another profile come without its settings and saves.
+    for m in ["A", "B"] {
+        let z = h.zip(&format!("{m}.zip"), &[(&format!("textures/{m}.dds"), m)]);
+        h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    }
+    let there = |m: &str| g.join(format!("Data/textures/{m}.dds")).exists();
+    h.ok(&["disable", "skyrim", "A"]);
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert!(!there("A") && !there("B"));
+    h.ok(&["enable", "skyrim", "A"]);
+    h.ok(&["profiles", "skyrim", "use", "Hard"]);
+    h.ok(&["profiles", "skyrim", "merge", "Default"]);
+    assert!(there("A") && there("B") && h.ok(&["profiles", "skyrim"]).starts_with("* Hard\n  Default\n"));
+    assert_eq!((read(save.clone()), read(ini.clone())), ("hard".into(), "hard".into()));
+    assert!(!h.run(&["profiles", "skyrim", "merge", "Hard"]).0);
+    // A new profile starts with the shared ones; deleting it changes nobody's.
+    h.ok(&["profiles", "skyrim", "new", "Third"]);
+    assert_eq!(read(save.clone()), "main");
+    h.ok(&["profiles", "skyrim", "delete", "Third"]);
+    h.ok(&["profiles", "skyrim", "use", "Hard"]);
+    assert_eq!(read(save.clone()), "hard");
+    h.ok(&["profiles", "skyrim", "own", "settings", "off"]);
+    assert_eq!((read(save.clone()), read(ini.clone())), ("hard".into(), "main".into()));
+    h.ok(&["restore", "skyrim"]);
+    assert_eq!((read(save), read(ini), g.join(".lin-mods-profiles").exists()), ("main".into(), "main".into(), false));
+
+    // SMAPI mods keep their settings in their folders, also when they are off.
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let z = h.zip("Cool.zip", &[("Cool/manifest.json", r#"{"Name":"Cool","Version":"1"}"#)]);
+    h.ok(&["install", "stardew", z.to_str().unwrap()]);
+    let config = g.join("Mods/Cool/config.json");
+    fs::write(&config, "1").unwrap();
+    h.ok(&["profiles", "stardew", "new", "Two"]);
+    h.ok(&["profiles", "stardew", "own", "settings", "on"]);
+    fs::write(&config, "2").unwrap();
+    h.ok(&["disable", "stardew", "Cool"]);
+    h.ok(&["profiles", "stardew", "use", "Default"]);
+    assert_eq!(read(config.clone()), "1");
+    h.ok(&["profiles", "stardew", "use", "Two"]);
+    assert_eq!(read(g.join(".lin-mods-disabled/Mods/Cool/config.json")), "2");
+    h.ok(&["enable", "stardew", "Cool"]);
+    assert_eq!(read(config), "2");
+}
+
+/// A profile file goes to a new profile: the mods that are there are turned on, the settings
+/// in the file are only for it.
+#[test]
+fn a_list_goes_to_a_new_profile() {
+    let h = Home::new("list");
+    let g = peak(&h);
+    for m in ["Cool", "Other"] {
+        fs::create_dir_all(g.join(format!("BepInEx/plugins/Owner-{m}"))).unwrap();
+        fs::write(g.join(format!("BepInEx/plugins/Owner-{m}/{m}.dll")), m).unwrap();
+    }
+    let rec = |m: &str| format!(r#"{{"name":"{m}","files":["BepInEx/plugins/Owner-{m}"],"archive":"","thunderstore":{{"namespace":"Owner","name":"{m}","version":"1.0.0"}},"installed_at":1}}"#);
+    let data = h.0.join(".local/share/lin-mods");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("3527290.json"), format!(r#"{{"mods":[{},{}]}}"#, rec("Cool"), rec("Other"))).unwrap();
+    let cfg = g.join("BepInEx/config/cool.cfg");
+    fs::write(&cfg, "mine").unwrap();
+    let list = "profileName: Friends\nmods:\n  - name: Owner-Cool\n    version:\n      major: 1\n      minor: 0\n      patch: 0\n    enabled: true\n";
+    let z = h.zip("Friends.r2z", &[("export.r2x", list), ("config/cool.cfg", "theirs")]);
+    h.ok(&["profile", "peak", z.to_str().unwrap(), "--new"]);
+    assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends\n"));
+    assert_eq!((g.join("BepInEx/plugins/Owner-Cool").exists(), g.join("BepInEx/plugins/Owner-Other").exists(), read(cfg.clone())), (true, false, "theirs".into()));
+    h.ok(&["profiles", "peak", "use", "Default"]);
+    assert_eq!((g.join("BepInEx/plugins/Owner-Other").exists(), read(cfg)), (true, "mine".into()));
+    h.ok(&["profile", "peak", z.to_str().unwrap(), "--new"]);
+    assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends 2\n"));
+
+    // What this profile shares is the same list, with its settings.
+    let out = h.0.join("mine.r2z");
+    h.ok(&["share", "peak", out.to_str().unwrap()]);
+    h.ok(&["profiles", "peak", "use", "Default"]);
+    h.ok(&["profile", "peak", out.to_str().unwrap(), "--new"]);
+    assert!(h.ok(&["profiles", "peak"]).starts_with("* Friends 2 2\n"));
+    assert_eq!((g.join("BepInEx/plugins/Owner-Other").exists(), read(g.join("BepInEx/config/cool.cfg"))), (false, "theirs".into()));
+    let s = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    assert!(!h.run(&["profile", "skyrim", out.to_str().unwrap()]).0, "a list of another game");
+    drop(s);
+}
+
+/// A .pak of Baldur's Gate 3 with a meta.lsx, in the format of version 18.
+fn pak(folder: &str, uuid: &str) -> Vec<u8> {
+    let meta = format!(
+        "<?xml version=\"1.0\"?><save><region id=\"Config\"><node id=\"root\"><children><node id=\"ModuleInfo\"><attribute id=\"Folder\" type=\"LSString\" value=\"{folder}\"/><attribute id=\"Name\" type=\"LSString\" value=\"{folder}\"/><attribute id=\"UUID\" type=\"FixedString\" value=\"{uuid}\"/></node></children></node></region></save>"
+    );
+    let packed = lz4_flex::block::compress(meta.as_bytes());
+    let mut entry = format!("Mods/{folder}/meta.lsx").into_bytes();
+    entry.resize(256, 0);
+    entry.extend(40u32.to_le_bytes());
+    entry.extend([0, 0, 0, 2]);
+    entry.extend((packed.len() as u32).to_le_bytes());
+    entry.extend((meta.len() as u32).to_le_bytes());
+    let list = lz4_flex::block::compress(&entry);
+    let mut out = b"LSPK".to_vec();
+    out.extend(18u32.to_le_bytes());
+    out.extend((40 + packed.len() as u64).to_le_bytes());
+    out.extend((list.len() as u32 + 8).to_le_bytes());
+    out.resize(40, 0);
+    out.extend(packed);
+    out.extend(1u32.to_le_bytes());
+    out.extend((list.len() as u32).to_le_bytes());
+    out.extend(list);
+    out
+}
+
+/// The .pak goes to the Windows user's folder and to the game's list, and leaves both.
+#[test]
+fn baldurs_gate_3_mods_go_in_the_games_list() {
+    let h = Home::new("bg3");
+    let g = h.game(1086940, "Baldurs Gate 3", &["bin/bg3.exe", "Data/Gustav.pak"]);
+    let zip = |name: &str, uuid: &str| {
+        let p = h.0.join(format!("{name}.zip"));
+        let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        for (f, d) in [(format!("{name}.pak"), pak(name, uuid)), ("info.json".into(), b"{}".to_vec())] {
+            z.start_file(f, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(&d).unwrap();
+        }
+        z.finish().unwrap();
+        p.to_str().unwrap().to_string()
+    };
+    let (a, b) = (zip("Alpha", "11111111-1111-1111-1111-111111111111"), zip("Beta", "22222222-2222-2222-2222-222222222222"));
+    let (ok, out) = h.run(&["install", "1086940", &a]);
+    assert!(!ok && out.contains("open Baldurs Gate 3 once"), "{out}");
+
+    let user = prefix(&h, 1086940).join("drive_c/users/steamuser/AppData/Local/Larian Studios/Baldur's Gate 3");
+    let list = user.join("PlayerProfiles/Public/modsettings.lsx");
+    fs::create_dir_all(list.parent().unwrap()).unwrap();
+    let vanilla = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<save>\n    <region id=\"ModuleSettings\">\n        <node id=\"root\">\n            <children>\n                <node id=\"Mods\">\n                    <children>\n                        <node id=\"ModuleShortDesc\">\n                            <attribute id=\"Name\" type=\"LSString\" value=\"GustavX\"/>\n                            <attribute id=\"UUID\" type=\"guid\" value=\"cb555efe-2d9e-131f-8195-a89329d218ea\"/>\n                        </node>\n                    </children>\n                </node>\n            </children>\n        </node>\n    </region>\n</save>\n";
+    fs::write(&list, vanilla).unwrap();
+    h.ok(&["install", "1086940", &a]);
+    h.ok(&["install", "1086940", &b]);
+    assert!(user.join("Mods/Alpha.pak").is_file() && !user.join("Mods/info.json").exists());
+    let at = |name: &str| read(list.clone()).find(&format!("value=\"{name}\""));
+    assert!(at("GustavX") < at("Alpha") && at("Alpha") < at("Beta"));
+    h.ok(&["order", "1086940", "Beta", "1"]);
+    assert!(at("GustavX") < at("Beta") && at("Beta") < at("Alpha"));
+    h.ok(&["disable", "1086940", "Beta"]);
+    assert!(at("Beta").is_none() && at("Alpha").is_some() && !user.join("Mods/Beta.pak").exists());
+    h.ok(&["enable", "1086940", "Beta"]);
+    assert!(at("Beta").is_some());
+    h.ok(&["restore", "1086940"]);
+    assert_eq!(read(list), vanilla);
+    assert!(!g.join(".lin-mods-user").exists() && !user.join("Mods/Alpha.pak").exists());
+}
+
+/// Elden Ring: each kind of mod goes to the folder of what loads it.
+#[test]
+fn elden_ring_mods_go_beside_their_loader() {
+    let h = Home::new("elden");
+    let g = h.game(1245620, "ELDEN RING", &["Game/eldenring.exe", "Game/start_protected_game.exe", "Game/regulation.bin"]);
+    let put = |name: &str, files: &[(&str, &str)]| {
+        let z = h.zip(name, files);
+        h.ok(&["install", "1245620", z.to_str().unwrap()]);
+    };
+    put("Loader.zip", &[("dinput8.dll", "l"), ("mod_loader_config.ini", "c"), ("mods/readme.txt", "r")]);
+    put("Fps.zip", &[("Fps/Fps.dll", "d"), ("Fps/Fps/config.ini", "c")]);
+    put("Armor.zip", &[("Armor 1.2/parts/a.partsbnd.dcx", "p"), ("Armor 1.2/regulation.bin", "mod")]);
+    for f in ["dinput8.dll", "mod_loader_config.ini", "mods/Fps.dll", "mods/Fps/config.ini", "mod/parts/a.partsbnd.dcx", "mod/regulation.bin"] {
+        assert!(g.join("Game").join(f).is_file(), "{f}");
+    }
+    assert_eq!(read(g.join("Game/regulation.bin")), "", "the game's own file stays");
+    let out = h.ok(&["diagnose", "1245620"]);
+    assert!(out.contains("exec \"${@/%start_protected_game.exe/eldenring.exe}\""), "{out}");
+}
+
+/// RE Engine: loose files over the game folder, and an archive with two versions asks which.
+#[test]
+fn an_archive_with_several_versions_asks() {
+    let h = Home::new("re4");
+    let g = h.game(2050650, "RESIDENT EVIL 4  BIOHAZARD RE4", &["re4.exe"]);
+    let z = h.zip("REFramework.zip", &[("dinput8.dll", "x"), ("reframework/autorun/a.lua", "a")]);
+    h.ok(&["install", "2050650", z.to_str().unwrap()]);
+    assert!(g.join("dinput8.dll").is_file() && g.join("reframework/autorun/a.lua").is_file());
+    let file = "natives/STM/a.tex";
+    let ini = "name=Long hair\ndescription=Down to here\nscreenshot=a.jpg\n";
+    let z = h.zip("Hair.zip", &[(&format!("Short/{file}"), "short"), ("Long/modinfo.ini", ini), (&format!("Long/{file}"), "long")]);
+    // The command line takes the first one unless told otherwise.
+    let out = h.ok(&["install", "2050650", z.to_str().unwrap()]);
+    assert!(out.contains("What to install=Long hair"), "{out}");
+    assert_eq!(read(g.join(file)), "long");
+    h.ok(&["install", "--option", "What to install=Short", "2050650", z.to_str().unwrap()]);
+    assert_eq!(read(g.join(file)), "short");
+    assert!(!g.join("modinfo.ini").exists());
+}
+
+/// Red Dead Redemption 2: the parts of one archive go to different places, what is missing for
+/// them is said, and versions of the same file ask.
+#[test]
+fn red_dead_mods_go_by_their_kind() {
+    let h = Home::new("rdr2");
+    let g = h.game(1174180, "Red Dead Redemption 2", &["RDR2.exe", "x64/a.rpf"]);
+    let put = |name: &str, files: &[(&str, &str)]| {
+        let z = h.zip(name, files);
+        h.ok(&["install", "1174180", z.to_str().unwrap()])
+    };
+    put("Camp.zip", &[("Camp/Camp.asi", "a"), ("Camp/Camp.ini", "i"), ("Camp/lml/stream/girl.ymt", "y"), ("Camp/readme.txt", "r")]);
+    let out = put("Brawl.zip", &[("Brawl/install.xml", "<x/>"), ("Brawl/a.meta", "a"), ("Hard (Optional)/a.meta", "b")]);
+    assert!(out.contains("Hard (Optional)"), "{out}");
+    for f in ["Camp.asi", "Camp.ini", "lml/stream/girl.ymt", "lml/Brawl/install.xml", "lml/Brawl/a.meta"] {
+        assert!(g.join(f).is_file(), "{f}");
+    }
+    assert!(!g.join("readme.txt").exists());
+    let missing = h.ok(&["mods", "1174180"]);
+    assert!(missing.contains("ScriptHookRDR2 is missing") && missing.contains("Lenny's Mod Loader is missing"), "{missing}");
+    put("Hook.zip", &[("Hook/ScriptHookRDR2.dll", "h"), ("Hook/dinput8.dll", "d"), ("Hook/sdk/a.lib", "l")]);
+    put("Loader.zip", &[("ModLoader/vfs.asi", "v"), ("ModLoader/ModManager.Core.dll", "m")]);
+    assert!(g.join("ScriptHookRDR2.dll").is_file() && g.join("vfs.asi").is_file() && !g.join("sdk").exists());
+    assert!(!h.ok(&["mods", "1174180"]).contains("missing"));
+
+    let z = h.zip("Damage.zip", &[("Light/P.asi", "light"), ("Light/P.ini", "l"), ("Heavy/P.asi", "heavy"), ("Heavy/P.ini", "h")]);
+    let out = h.ok(&["install", "--option", "What to install=Heavy", "1174180", z.to_str().unwrap()]);
+    assert_eq!((read(g.join("P.asi")).as_str(), read(g.join("P.ini")).as_str()), ("heavy", "h"), "{out}");
+
+    let z = h.zip("Save.zip", &[("640DD797/SRDR30000", "s")]);
+    let (ok, out) = h.run(&["install", "1174180", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("saved game"), "{out}");
+    let z = h.zip("Pack.zip", &[("Pack/a.rar", "r"), ("Pack/b.rar", "r")]);
+    let (ok, out) = h.run(&["install", "1174180", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("other archives"), "{out}");
+
+    h.ok(&["remove", "1174180", "Camp"]);
+    assert!(!g.join("Camp.asi").exists() && !g.join("lml/stream").exists() && g.join("lml/Brawl/a.meta").is_file());
+}
+
+/// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.
+#[test]
+fn mods_packed_in_odd_ways_find_their_place() {
+    let h = Home::new("odd");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let z = h.zip("HUD.zip", &[
+        ("modHUD/content/scripts/a.ws", "a"), ("modHUD/bin/config/r4game/user_config_matrix/pc/hud.xml", "x"),
+        ("__MACOSX/modHUD/content/scripts/._a.ws", "junk"), ("modHUD/content/.DS_Store", "junk"),
+    ]);
+    h.ok(&["install", "292030", z.to_str().unwrap()]);
+    assert!(w.join("Mods/modHUD/content/scripts/a.ws").is_file() && w.join("bin/config/r4game/user_config_matrix/pc/hud.xml").is_file());
+    assert!(!w.join("content/scripts").exists() && !w.join("Mods/modHUD/content/.DS_Store").exists());
+    let z = h.zip("Merger.zip", &[("WitcherScriptMerger.exe", "m"), ("Tools/bin/x64/wcc_lite.exe", "w")]);
+    let (ok, out) = h.run(&["install", "292030", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("is a program, not a mod"), "{out}");
+
+    let e = h.game(1245620, "ELDEN RING", &["Game/eldenring.exe"]);
+    let z = h.zip("Coop.zip", &[("ersc_launcher.exe", "l"), ("SeamlessCoop/ersc.dll", "d")]);
+    h.ok(&["install", "1245620", z.to_str().unwrap()]);
+    assert!(e.join("Game/ersc_launcher.exe").is_file() && e.join("Game/SeamlessCoop/ersc.dll").is_file());
+    let z = h.zip("Starter.zip", &[("ER0000.sl2", "s")]);
+    let (ok, out) = h.run(&["install", "1245620", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("saved game"), "{out}");
+    let z = h.zip("Fps.zip", &[("Fps.dll", "f")]);
+    h.ok(&["install", "1245620", z.to_str().unwrap()]);
+    assert!(h.ok(&["mods", "1245620"]).contains("Elden Mod Loader is missing"));
+
+    let f = h.game(22380, "Fallout New Vegas", &["FalloutNV.exe", "Data/FalloutNV.esm"]);
+    let inner = h.zip("inner.zip", &[("textures/a.dds", "t")]);
+    let outer = h.0.join("Twice.zip");
+    let mut out = zip::ZipWriter::new(fs::File::create(&outer).unwrap());
+    for (name, bytes) in [("Readme.txt", b"r".to_vec()), ("Twice.zip", fs::read(&inner).unwrap())] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &bytes).unwrap();
+    }
+    out.finish().unwrap();
+    h.ok(&["install", "22380", outer.to_str().unwrap()]);
+    assert!(f.join("Data/textures/a.dds").is_file());
+    let z = h.zip("Rifle.zip", &[("Core/meshes/a.kf", "core"), ("Slow/meshes/a.kf", "slow")]);
+    h.ok(&["install", "--option", "What to install=Slow", "22380", z.to_str().unwrap()]);
+    assert_eq!(read(f.join("Data/meshes/a.kf")), "slow");
+}
+
+/// Games where each mod is a folder: found by the file that marks it, or named by the app.
+#[test]
+fn mods_that_are_folders_stay_whole() {
+    let h = Home::new("folders");
+    let b = h.game(261550, "Bannerlord", &["bin/Win64_Shipping_Client/Bannerlord.exe", "Modules/Native/SubModule.xml"]);
+    let z = h.zip("Garrisons.zip", &[("Garrisons/SubModule.xml", "x"), ("Garrisons/bin/Win64_Shipping_Client/G.dll", "d"), ("Garrisons/GUI/a.xml", "g")]);
+    h.ok(&["install", "261550", z.to_str().unwrap()]);
+    assert!(b.join("Modules/Garrisons/bin/Win64_Shipping_Client/G.dll").is_file() && !b.join("GUI").exists());
+
+    let d = h.game(251570, "7 Days To Die", &["7DaysToDie.exe"]);
+    let z = h.zip("Hud.zip", &[("Hud/ModInfo.xml", "m"), ("Hud/.Colors/Red/ModInfo.xml", "r")]);
+    h.ok(&["install", "251570", z.to_str().unwrap()]);
+    assert!(d.join("Mods/Hud/.Colors/Red/ModInfo.xml").is_file() && !d.join("Mods/Red").exists());
+    let z = h.zip("Bag.zip", &[("Small/Bag/ModInfo.XML", "small"), ("Big/Bag/ModInfo.XML", "big")]);
+    h.ok(&["install", "--option", "What to install=Small/Bag", "251570", z.to_str().unwrap()]);
+    assert_eq!(read(d.join("Mods/Bag/ModInfo.XML")), "small");
+
+    let n = h.game(275850, "No Man's Sky", &["Binaries/NMS.exe"]);
+    let z = h.zip("Clouds.zip", &[("Notes.txt", "n"), ("TEXTURES/a.dds", "t")]);
+    h.ok(&["install", "275850", z.to_str().unwrap()]);
+    assert!(n.join("GAMEDATA/MODS/Clouds/TEXTURES/a.dds").is_file());
+}
+
+/// Dragon Age: Origins reads loose files from the user's folder, and add-ins from a list there.
+#[test]
+fn dragon_age_add_ins_go_to_its_list() {
+    let h = Home::new("dao");
+    h.game(47810, "Dragon Age Ultimate Edition", &["bin_ship/daorigins.exe"]);
+    let user = prefix(&h, 47810).join("drive_c/users/steamuser/Documents/BioWare/Dragon Age");
+    fs::create_dir_all(user.join("Settings")).unwrap();
+    let before = "<?xml version=\"1.0\"?>\n<AddInsList>\n  <AddInItem UID=\"dlc\" Enabled=\"1\"/>\n</AddInsList>\n";
+    fs::write(user.join("Settings/AddIns.xml"), before).unwrap();
+    let manifest = "<Manifest Type=\"AddIn\"><AddInsList><AddInItem UID=\"DOG\" Enabled=\"0\"><Title DefaultText=\"Dog\"/></AddInItem></AddInsList></Manifest>";
+    let inner = h.zip("dog.dazip", &[("Manifest.xml", manifest), ("Contents/addins/DOG/core/data/dog.erf", "e"), ("Contents/packages/core/data/p.erf", "p")]);
+    let outer = h.0.join("Two parts.zip");
+    let mut out = zip::ZipWriter::new(fs::File::create(&outer).unwrap());
+    for (name, bytes) in [("dog.dazip", fs::read(&inner).unwrap()), ("Hair/hair.msh", b"h".to_vec())] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &bytes).unwrap();
+    }
+    out.finish().unwrap();
+    h.ok(&["install", "47810", outer.to_str().unwrap()]);
+    let list = || read(user.join("Settings/AddIns.xml"));
+    assert!(user.join("addins/DOG/core/data/dog.erf").is_file() && user.join("packages/core/data/p.erf").is_file() && user.join("packages/core/override/hair.msh").is_file());
+    assert!(list().contains("UID=\"dlc\"") && list().contains("Enabled=\"1\" State=\"2\" UID=\"DOG\""), "{}", list());
+    h.ok(&["disable", "47810", "Two parts"]);
+    assert!(!list().contains("DOG") && !user.join("addins/DOG/core/data/dog.erf").exists());
+    h.ok(&["enable", "47810", "Two parts"]);
+    assert!(list().contains("DOG"));
+    h.ok(&["remove", "47810", "Two parts"]);
+    assert_eq!(list(), before);
+}
+
+/// Morrowind keeps the list of plugins in Morrowind.ini, in its own folder.
+#[test]
+fn morrowind_plugins_go_to_its_ini() {
+    let h = Home::new("morrowind");
+    let g = h.game(22320, "Morrowind", &["Morrowind.exe"]);
+    let plugin = |name: &str| {
+        let mut b = b"TES3".to_vec();
+        b.extend((308u32).to_le_bytes());
+        b.extend([0; 8]);
+        b.extend(b"HEDR");
+        b.extend((300u32).to_le_bytes());
+        b.extend((1.3f32).to_le_bytes());
+        b.extend((u32::from(name.ends_with(".esm"))).to_le_bytes());
+        b.extend([0; 292]);
+        b
+    };
+    fs::create_dir_all(g.join("Data Files")).unwrap();
+    fs::write(g.join("Data Files/Morrowind.esm"), plugin("Morrowind.esm")).unwrap();
+    fs::write(g.join("Morrowind.ini"), "[General]\r\nA=1\r\n\r\n[Game Files]\r\nGameFile0=Morrowind.esm\r\n").unwrap();
+    let z = h.0.join("House.zip");
+    let mut out = zip::ZipWriter::new(fs::File::create(&z).unwrap());
+    for (name, bytes) in [("00 Core/House.esp", plugin("House.esp")), ("00 Core/House.toml", b"t".to_vec()), ("01 Green/Textures/a.dds", b"g".to_vec())] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &bytes).unwrap();
+    }
+    out.finish().unwrap();
+    h.ok(&["install", "--option", "What to install=00 Core", "22320", z.to_str().unwrap()]);
+    assert!(g.join("Data Files/House.esp").is_file() && g.join("Data Files/House.toml").is_file() && !g.join("Data Files/Textures").exists());
+    let ini = read(g.join("Morrowind.ini"));
+    assert!(ini.starts_with("[General]\r\nA=1") && ini.contains("Morrowind.esm") && ini.contains("House.esp"), "{ini}");
+    h.ok(&["remove", "22320", "House"]);
+    assert!(!read(g.join("Morrowind.ini")).contains("House.esp"));
+}
+
+/// Unreal: plugins are folders, and .pak files in several folders are a choice.
+#[test]
+fn unreal_plugins_and_versions_of_paks() {
+    let h = Home::new("uplugin");
+    let g = h.game(2909400, "Rebirth", &["End/Content/Paks/a.pak"]);
+    let z = h.zip("Suit.zip", &[("Suit/Suit.uplugin", "u"), ("Suit/Content/Paks/WindowsNoEditor/s.pak", "s")]);
+    h.ok(&["install", "2909400", z.to_str().unwrap()]);
+    assert!(g.join("End/Mods/Suit/Content/Paks/WindowsNoEditor/s.pak").is_file());
+    let z = h.zip("Dress.zip", &[("Red/red.pak", "r"), ("Red/red.utoc", "r"), ("Blue/blue.pak", "b")]);
+    h.ok(&["install", "--option", "What to install=Red", "2909400", z.to_str().unwrap()]);
+    let mods = g.join("End/Content/Paks/~mods");
+    assert!(mods.join("red.pak").is_file() && mods.join("red.utoc").is_file() && !mods.join("blue.pak").exists());
+}
+
+/// The RE Engine reads a .pak only under the next free number of its own patches.
+#[test]
+fn re_engine_paks_get_the_next_numbers() {
+    let h = Home::new("repak");
+    let g = h.game(2050650, "RESIDENT EVIL 4", &["re4.exe", "re_chunk_000.pak"]);
+    fs::write(g.join("re_chunk_000.pak.patch_001.pak"), "game").unwrap();
+    for name in ["One", "Two"] {
+        let z = h.zip(&format!("{name}.zip"), &[("modinfo.ini", "name=x"), (&format!("{name}.pak"), name)]);
+        h.ok(&["install", "2050650", z.to_str().unwrap()]);
+    }
+    let patch = |n: u32| g.join(format!("re_chunk_000.pak.patch_{n:03}.pak"));
+    assert_eq!((read(patch(1)), read(patch(2)), read(patch(3))), ("game".into(), "One".into(), "Two".into()));
+    // No number may be missing.
+    h.ok(&["disable", "2050650", "One"]);
+    assert!(read(patch(2)) == "Two" && fs::symlink_metadata(patch(3)).is_err());
+    // An update of the game takes the number.
+    fs::remove_file(patch(2)).unwrap();
+    fs::write(patch(2), "update").unwrap();
+    h.ok(&["enable", "2050650", "One"]);
+    assert_eq!((read(patch(2)), read(patch(4))), ("update".into(), "Two".into()));
+    h.ok(&["remove", "2050650", "One"]);
+    h.ok(&["remove", "2050650", "Two"]);
+    assert!(read(patch(2)) == "update" && fs::symlink_metadata(patch(3)).is_err());
+}
+
+#[test]
+fn rimworld_mods_are_folders() {
+    let h = Home::new("rimworld");
+    let g = h.game(294100, "RimWorld", &["RimWorldLinux", "Mods/Place mods here.txt"]);
+    let z = h.zip("Cool-12-1-0.zip", &[("CoolMod/About/About.xml", "<a/>"), ("CoolMod/1.6/Assemblies/a.dll", "x")]);
+    h.ok(&["install", "294100", z.to_str().unwrap()]);
+    let z = h.zip("Flat Mod.zip", &[("About/About.xml", "<a/>"), ("Defs/a.xml", "x")]);
+    h.ok(&["install", "294100", z.to_str().unwrap()]);
+    assert!(g.join("Mods/CoolMod/1.6/Assemblies/a.dll").is_file() && g.join("Mods/FlatMod/Defs/a.xml").is_file());
+}
+
+#[test]
+fn the_sims_4_mods_go_to_documents() {
+    let h = Home::new("sims");
+    let g = h.game(1222670, "The Sims 4", &["Game/Bin/TS4_x64.exe"]);
+    let docs = prefix(&h, 1222670).join("drive_c/users/steamuser/Documents/Electronic Arts/The Sims 4");
+    fs::create_dir_all(docs.join("Mods")).unwrap();
+    fs::write(docs.join("Mods/Resource.cfg"), "game").unwrap();
+    let z = h.zip("Cool.zip", &[("Cool/a.package", "p"), ("Cool/a.ts4script", "s"), ("Cool/house.trayitem", "t")]);
+    h.ok(&["install", "1222670", z.to_str().unwrap()]);
+    assert!(docs.join("Mods/a.package").is_file() && docs.join("Mods/a.ts4script").is_file() && docs.join("Tray/house.trayitem").is_file());
+    h.ok(&["restore", "1222670"]);
+    assert!(!docs.join("Mods/a.package").exists() && docs.join("Mods/Resource.cfg").is_file() && !g.join(".lin-mods-user").is_symlink());
+}
+
+/// Unreal Engine: the folders come from the game itself, known or added by the user.
+#[test]
+fn unreal_games_find_their_folders() {
+    let h = Home::new("unreal");
+    let known = h.game(1623730, "Palworld", &["Palworld.exe", "Engine/Content/", "Pal/Content/Paks/Pal.pak", "Pal/Binaries/Win64/Pal.exe"]);
+    let other = h.game(999, "Some Game", &["Some.exe", "Some/Content/Paks/Some.pak", "Some/Binaries/Win64/Some.exe"]);
+    assert!(!h.ok(&["games"]).contains("Some Game"));
+    h.ok(&["add", "some game"]);
+    assert!(h.ok(&["games"]).contains("Some Game"));
+    for (id, g, p) in [("1623730", known, "Pal"), ("999", other, "Some")] {
+        let put = |name: &str, files: &[(&str, &str)]| {
+            let z = h.zip(name, files);
+            h.ok(&["install", id, z.to_str().unwrap()]);
+        };
+        put("Paks.zip", &[("Red/red_P.pak", "x"), ("Red/red_P.ucas", "x"), ("Red/red_P.utoc", "x")]);
+        put("UE4SS.zip", &[("dwmapi.dll", "x"), ("ue4ss/UE4SS.dll", "x"), ("ue4ss/Mods/Keybinds/Scripts/main.lua", "x")]);
+        put("Lua.zip", &[("Fly/Scripts/main.lua", "x"), ("Fly/enabled.txt", "")]);
+        put("Logic.zip", &[("LogicMods/map.pak", "x")]);
+        for f in ["Content/Paks/~mods/red_P.utoc", "Binaries/Win64/dwmapi.dll", "Binaries/Win64/ue4ss/Mods/Fly/Scripts/main.lua", "Content/Paks/LogicMods/map.pak"] {
+            assert!(g.join(p).join(f).is_file(), "{p}/{f}");
+        }
+    }
+    assert!(!h.run(&["add", "nothing"]).0);
+}
+
+/// Oblivion Remastered: plugins inside an Unreal game, with their order beside them.
+#[test]
+fn oblivion_remastered_has_plugins_and_paks() {
+    let h = Home::new("remastered");
+    let data = "OblivionRemastered/Content/Dev/ObvData/Data";
+    let g = h.game(2623190, "Oblivion Remastered", &["OblivionRemastered.exe", "OblivionRemastered/Content/Paks/a.pak", "OblivionRemastered/Binaries/Win64/x.exe"]);
+    fs::create_dir_all(g.join(data)).unwrap();
+    let list = g.join(data).join("Plugins.txt");
+    fs::write(g.join(data).join("Oblivion.esm"), old_plugin(true)).unwrap();
+    fs::write(&list, "Oblivion.esm\r\n").unwrap();
+    fs::create_dir_all(prefix(&h, 2623190).join("drive_c/users/steamuser/AppData/Local/Oblivion Remastered")).unwrap();
+    let p = h.0.join("Swords.zip");
+    let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+    z.start_file("Swords.esp", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(&old_plugin(false)).unwrap();
+    z.finish().unwrap();
+    h.ok(&["install", "2623190", p.to_str().unwrap()]);
+    let lines = || read(list.clone()).lines().map(String::from).collect::<Vec<_>>();
+    assert_eq!(lines(), ["Oblivion.esm", "Swords.esp"]);
+    h.ok(&["plugins", "2623190", "off", "Swords.esp"]);
+    assert_eq!(lines(), ["Oblivion.esm"]);
+    let z = h.zip("Pak.zip", &[("x_P.pak", "x")]);
+    h.ok(&["install", "2623190", z.to_str().unwrap()]);
+    assert!(g.join("OblivionRemastered/Content/Paks/~mods/x_P.pak").is_file());
+    let z = h.zip("OBSE.zip", &[("obse64_loader.exe", "x"), ("obse64_0_411_140.dll", "x")]);
+    h.ok(&["install", "2623190", z.to_str().unwrap()]);
+    assert!(h.ok(&["diagnose", "2623190"]).contains("${@/%OblivionRemastered.exe/OblivionRemastered/Binaries/Win64/obse64_loader.exe}"));
+}
+
+/// A plugin of Oblivion, whose header is shorter than the ones of the later games.
+fn old_plugin(master: bool) -> Vec<u8> {
+    let sub = b"HEDR\x0c\0\0\0\x80\x3f\0\0\0\0\0\0\0\0";
+    let mut b = b"TES4".to_vec();
+    b.extend((sub.len() as u32).to_le_bytes());
+    b.extend((master as u32).to_le_bytes());
+    b.extend([0; 8]);
+    b.extend(sub);
+    b
+}
+
+/// The list of games comes from the server, and a broken one changes nothing.
+#[test]
+fn the_list_of_games_updates() {
+    let h = Home::new("defs");
+    h.game(777, "New Game", &["new.exe"]);
+    let get = |list: &str| {
+        let server = serve(vec![("/games.toml".into(), list.as_bytes().to_vec())]);
+        let out = Command::new(env!("CARGO_BIN_EXE_lin-mods")).args(["games", "update"]).env_clear().env("HOME", &h.0).env("LINMODS_UPDATE_SERVER", server).output().unwrap();
+        (out.status.success(), h.ok(&["games"]).contains("New Game"))
+    };
+    assert_eq!(get("<html>"), (false, false));
+    assert_eq!(get("[[game]]\nname = \"New Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\n"), (true, true));
+    assert_eq!(get(""), (false, true));
+}
+
+/// Runs the app against a fake Nexus with these files on its CDN: (mod, file, name, bytes).
+fn with_nexus(h: &Home, revision: u64, files: &[(u64, u64, &str, Vec<u8>)], list: Vec<u8>, args: &[&str]) -> String {
+    let d = "skyrimspecialedition";
+    let mods: Vec<String> = files.iter().map(|(m, f, n, _)| format!(r#"{{"fileId":{f},"optional":false,"file":{{"modId":{m},"mod":{{"name":"{n}","game":{{"domainName":"{d}"}}}}}}}}"#)).collect();
+    let rev = format!(r#"{{"data":{{"collectionRevision":{{"revisionNumber":{revision},"downloadLink":"/v2/collections/1/revisions/{revision}/download_link","collection":{{"name":"Friends"}},"modFiles":[{}],"externalResources":[]}}}}}}"#, mods.join(","));
+    let mut at = vec![
+        ("/graphql".to_string(), rev.into_bytes()),
+        (format!("/v2/collections/1/revisions/{revision}/download_link"), br#"{"download_links":[{"URI":"BASE/list.zip?key=secret"}]}"#.to_vec()),
+        ("/list.zip?key=secret".into(), list),
+    ];
+    for (m, f, n, b) in files {
+        at.push((format!("/games/{d}/mods/{m}.json"), format!(r#"{{"name":"{n}"}}"#).into_bytes()));
+        at.push((format!("/games/{d}/mods/{m}/files/{f}.json"), format!(r#"{{"file_name":"{n}-{f}.zip","version":"1"}}"#).into_bytes()));
+        at.push((format!("/games/{d}/mods/{m}/files/{f}/download_link.json"), format!(r#"[{{"URI":"BASE/cdn/{f}"}}]"#).into_bytes()));
+        at.push((format!("/cdn/{f}"), b.clone()));
+    }
+    let (ok, text) = online(h, at, args);
+    assert!(ok, "{text}");
+    text
+}
+
+/// Runs the app with these answers in the place of the Nexus.
+fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String) {
+    let key = h.0.join(".config/lin-mods/nexus-key");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(key, "key").unwrap();
+    let at_all = serve(at);
+    let out = Command::new(env!("CARGO_BIN_EXE_lin-mods"))
+        .args(args)
+        .env_clear()
+        .env("HOME", &h.0)
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("LANG", "C")
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB"].map(|k| (k, at_all.clone())))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    (out.status.success(), text)
+}
+
+#[test]
+fn a_collection_goes_in_as_its_author_made_it() {
+    let h = Home::new("collection");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let xml = r#"<config><moduleName>Sky</moduleName><installSteps><installStep name="S"><optionalFileGroups><group name="Size" type="SelectExactlyOne"><plugins order="Explicit">
+        <plugin name="Small"><files><folder source="small" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        <plugin name="Big"><files><folder source="big" destination="Textures"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+      </plugins></group></optionalFileGroups></installStep></installSteps></config>"#;
+    let bytes = |name: &str, e: &[(&str, &str)]| fs::read(h.zip(name, e)).unwrap();
+    let sky = bytes("a.zip", &[("fomod/ModuleConfig.xml", xml), ("small/sky.dds", "small"), ("big/sky.dds", "big"), ("big/old.dds", "o")]);
+    let over = bytes("b.zip", &[("textures/sky.dds", "over"), ("textures/over.dds", "x")]);
+
+    // "big" becomes "BIG!".
+    let mut crc = flate2::Crc::new();
+    crc.update(b"big");
+    let int = |n: i64| n.to_le_bytes();
+    let mut z = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+    z.write_all(&[int(3), int(1), int(0)].concat()).unwrap();
+    z.write_all(&[224, 224, 224, b'!']).unwrap();
+    let patch = [b"ENDSLEY/BSDIFF43".as_slice(), &int(4), &z.finish().unwrap()].concat();
+    let manifest = format!(r#"{{"info":{{"domainName":"skyrimspecialedition"}},"mods":[
+        {{"name":"Sky","source":{{"type":"nexus","modId":1,"fileId":10,"tag":"s"}},"patches":{{"Textures\\sky.dds":"{:08X}"}},
+          "choices":{{"type":"fomod","options":[{{"name":"S","groups":[{{"name":"Size","choices":[{{"name":"Big","idx":1}}]}}]}}]}}}},
+        {{"name":"Over","source":{{"type":"nexus","modId":2,"fileId":20,"tag":"o"}}}},
+        {{"name":"Mine","source":{{"type":"bundle","fileExpression":"Mine files"}}}}],
+        "modRules":[{{"type":"after","source":{{"tag":"s"}},"reference":{{"tag":"o"}}}}]}}"#, crc.sum());
+    let list = |m: &str| {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, b) in [("collection.json", m.as_bytes()), ("patches/Sky/Textures/sky.dds.diff", &patch), ("bundled/Mine files/textures/mine.dds", b"mine")] {
+            z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    };
+    let args = ["collection", "skyrim", "https://next.nexusmods.com/skyrimspecialedition/collections/abc", "install"];
+    let text = with_nexus(&h, 1, &[(1, 10, "Sky", sky.clone()), (2, 20, "Over", over.clone())], list(&manifest), &args);
+    assert!(!text.contains("secret"), "{text}");
+    let data = |f: &str| read(game.join("Data").join(f));
+    // The options, the patch, the order of the rules and the author's own files.
+    assert_eq!((data("textures/sky.dds"), data("textures/over.dds"), data("textures/mine.dds")), ("BIG!".into(), "x".into(), "mine".into()), "{text}");
+    let c = h.records(489830)["collections"][0].clone();
+    assert_eq!((c["revision"].as_u64(), c["pending"].as_bool()), (Some(1), Some(false)));
+
+    // The next revision has another file of Sky and no Over.
+    let sky2 = bytes("c.zip", &[("fomod/ModuleConfig.xml", xml), ("small/sky.dds", "small"), ("big/sky.dds", "big")]);
+    let m2 = manifest.replace(":10,", ":11,").replace("\"modId\":2,\"fileId\":20", "\"modId\":3,\"fileId\":30");
+    let new = bytes("d.zip", &[("textures/new.dds", "new")]);
+    let text = with_nexus(&h, 2, &[(1, 11, "Sky", sky2), (3, 30, "New", new)], list(&m2), &args);
+    assert_eq!((data("textures/sky.dds"), data("textures/new.dds")), ("BIG!".into(), "new".into()), "{text}");
+    assert!(!game.join("Data/textures/over.dds").exists() && !game.join("Data/textures/old.dds").exists(), "{text}");
+    assert_eq!(h.records(489830)["collections"].as_array().unwrap().len(), 1);
+    // Everything goes away again.
+    h.ok(&["restore", "skyrim"]);
+    assert!(!game.join("Data/textures").exists());
+}
+
+#[test]
+fn programs_run_in_the_games_windows() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("tools");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let z = h.zip("SSEEdit.zip", &[("Data/Tools/SSEEdit.exe", "a"), ("Data/Tools/SSEEdit64.exe", "b"), ("Data/Tools/readme.dds", "r")]);
+    let alone = h.zip("Alone.zip", &[("SSEEdit/SSEEdit64.exe", "b")]);
+    assert!(h.run(&["install", "skyrim", alone.to_str().unwrap()]).1.contains("Tools tab"));
+    h.ok(&["install", "skyrim", z.to_str().unwrap()]);
+    let list = h.ok(&["tools", "skyrim"]);
+    assert!(list.starts_with("SSEEdit  ") && list.contains("SSEEdit64.exe") && list.matches("SSEEdit  ").count() == 1, "{list}");
+    assert!(h.run(&["tools", "skyrim", "run", "SSEEdit"]).1.contains("open Skyrim"), "no prefix yet");
+
+    // A Proton that writes what the program would, and what it was called with.
+    let p = prefix(&h, 489830);
+    fs::write(p.join("system.reg"), "WINE REGISTRY Version 2\n").unwrap();
+    let proton = h.0.join("Proton X");
+    fs::create_dir_all(proton.join("files/share/fonts")).unwrap();
+    let script = format!("#!/bin/sh\necho \"$@\" > '{0}/called'\necho \"$STEAM_COMPAT_DATA_PATH\" >> '{0}/called'\necho new > '{1}/Data/Patch.txt'\necho log > \"$PWD/edit.log\"\n", h.0.display(), game.display());
+    fs::write(proton.join("proton"), script).unwrap();
+    fs::set_permissions(proton.join("proton"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(p.parent().unwrap().join("config_info"), format!("X-1\n{}/files/share/fonts/\n", proton.display())).unwrap();
+
+    let out = h.ok(&["tools", "skyrim", "run", "SSEEdit"]);
+    assert_eq!(out, "  → Data/Patch.txt\n");
+    let called = read(h.0.join("called"));
+    assert!(called.starts_with("runinprefix ") && called.contains("SSEEdit64.exe\n") && called.ends_with("compatdata/489830\n"), "{called}");
+    let reg = read(p.join("system.reg"));
+    assert!(reg.contains(r"[Software\\Wow6432Node\\Bethesda Softworks\\Skyrim Special Edition]") && reg.contains(r#""Installed Path"="Z:\\"#), "{reg}");
+    assert_eq!(record_names(&h.records(489830)), ["SSEEdit", "Output of SSEEdit"]);
+
+    // The same name again, and a program of the user's own.
+    let mine = h.0.join("dyndolodx64.exe");
+    fs::write(&mine, "").unwrap();
+    assert_eq!(h.ok(&["tools", "skyrim", "add", mine.to_str().unwrap()]), "added: DynDOLOD\n");
+    assert!(h.ok(&["tools", "skyrim"]).contains("-sse"));
+    h.ok(&["tools", "skyrim", "run", "dyndolod"]);
+    assert!(read(h.0.join("called")).contains("dyndolodx64.exe -sse"));
+    h.ok(&["tools", "skyrim", "remove", "DynDOLOD"]);
+    assert!(mine.exists() && !h.ok(&["tools", "skyrim"]).contains("DynDOLOD"));
+    h.ok(&["remove", "skyrim", "Output of SSEEdit"]);
+    assert!(!game.join("Data/Patch.txt").exists());
+}
+
+/// A .bsa of Skyrim SE with one file, not compressed.
+fn bsa(dir: &str, file: &str, data: &[u8]) -> Vec<u8> {
+    let at = 36 + 24 + 1 + dir.len() + 1 + 16 + file.len() + 1;
+    let head = [105, 36, 3, 1, 1, dir.len() as u32 + 1, file.len() as u32 + 1, 0u32];
+    let mut b = [b"BSA\0".to_vec(), head.into_iter().flat_map(u32::to_le_bytes).collect()].concat();
+    b.extend([[0; 8].as_slice(), &1u32.to_le_bytes(), &[0; 12]].concat());
+    b.push(dir.len() as u8 + 1);
+    b.extend(dir.bytes().chain([0; 9]));
+    b.extend([(data.len() as u32).to_le_bytes(), (at as u32).to_le_bytes()].concat());
+    b.extend(file.bytes().chain([0]));
+    b.extend(data);
+    b
+}
+
+#[test]
+fn a_wabbajack_list_becomes_a_profile() {
+    let h = Home::new("wabbajack");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    fs::write(game.join("Data/Update.esm"), "update").unwrap();
+    let hash = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, twox_hash::XxHash64::oneshot(0, b).to_le_bytes());
+    let zipped = |e: &[(&str, &[u8])]| {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, b) in e {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    };
+    let inner = zipped(&[("deep/x.txt", b"deep")]);
+    let textures = bsa("textures\\sky", "a.dds", b"from a bsa");
+    let one = zipped(&[("Pack/A.dds", b"one"), ("Pack/inner.zip", &inner), ("Pack/T.bsa", &textures)]);
+    let two = zipped(&[("b.dds", b"two"), ("skse64_loader.exe", b"loader")]);
+    let hand = zipped(&[("c.dds", b"hand")]);
+    // "update" → "updated!"
+    let patch = [b"OCTODELTA\x01\x04SHA1".to_vec(), vec![0; 4], b">>>".to_vec(), vec![0x60], vec![0; 8], 6i64.to_le_bytes().to_vec(), vec![0x80], 2i64.to_le_bytes().to_vec(), b"d!".to_vec()].concat();
+    let ini = r"path={--||MO2_PATH_MAGIC_BACK||--}\mods\First\textures;{--||GAME_PATH_MAGIC_FORWARD||--}/x";
+    let modlist = "# Mod Organizer\n+Second\n+First\n-Off\n*DLC: x\n+Order_separator\n";
+    let from = |to: &str, archive: &[u8], path: &[&str], out: &[u8]| serde_json::json!({"$type": "FromArchive", "Hash": hash(out), "Size": out.len(), "To": to, "ArchiveHashPath": std::iter::once(hash(archive)).chain(path.iter().map(|p| p.to_string())).collect::<Vec<_>>()});
+    let inline = |kind: &str, to: &str, id: &str, b: &[u8]| serde_json::json!({"$type": kind, "Hash": hash(b), "Size": b.len(), "To": to, "SourceDataID": id});
+    let mut patched = from(r"mods\First\Update.esm", b"update", &[], b"updated!");
+    patched["$type"] = "PatchedFromArchive".into();
+    patched["PatchID"] = "p1".into();
+    let list = serde_json::json!({"Name": "Big List", "Author": "Somebody", "Version": "1.2", "GameType": "SkyrimSpecialEdition",
+        "Archives": [
+            {"Hash": hash(&one), "Name": "one.zip", "Size": one.len(), "State": {"$type": "NexusDownloader, Wabbajack.Lib", "GameName": "SkyrimSpecialEdition", "ModID": 1, "FileID": 10}},
+            {"Hash": hash(&two), "Name": "two.zip", "Size": two.len(), "State": {"$type": "WabbajackCDNDownloader+State, Wabbajack.Lib", "Url": "BASE/two"}},
+            {"Hash": hash(&hand), "Name": "hand.zip", "Size": hand.len(), "State": {"$type": "MegaDownloader, Wabbajack.Lib", "Url": "https://mega.example/file"}},
+            {"Hash": hash(b"update"), "Name": "Update.esm", "Size": 6, "State": {"$type": "GameFileSourceDownloader, Wabbajack.Lib", "Game": "SkyrimSpecialEdition", "GameFile": "Data\\Update.esm"}},
+            {"Hash": hash(b"mo2"), "Name": "mo2.7z", "Size": 3, "State": {"$type": "HttpDownloader, Wabbajack.Lib", "Url": "BASE/never"}}],
+        "Directives": [
+            inline("InlineFile", r"profiles\Main\modlist.txt", "m1", modlist.as_bytes()),
+            inline("RemappedInlineFile", r"mods\First\tool.ini", "m2", ini.as_bytes()),
+            from(r"mods\First\textures\a.dds", &one, &[r"Pack\A.dds"], b"one"),
+            from(r"mods\Second\Textures\A.dds", &two, &["b.dds"], b"two"),
+            from(r"mods\Second\Root\skse64_loader.exe", &two, &["skse64_loader.exe"], b"loader"),
+            from(r"mods\First\deep.txt", &one, &[r"Pack\inner.zip", r"deep\x.txt"], b"deep"),
+            from(r"mods\First\sky.dds", &one, &[r"Pack\T.bsa", r"textures\sky\a.dds"], b"from a bsa"),
+            from(r"TEMP_BSA_FILES\77\textures\a.dds", &hand, &["c.dds"], b"hand"),
+            from(r"TEMP_BSA_FILES\77\textures\c.dds", &hand, &["c.dds"], b"hand"),
+            {"$type": "CreateBSA", "To": r"mods\Second\Second.bsa", "TempID": "77", "Hash": "", "Size": 0, "State": {}, "FileStates": []},
+            from(r"mods\Off\off.dds", &two, &["b.dds"], b"two"),
+            from("ModOrganizer.exe", b"mo2", &["x.exe"], b"x"),
+            patched]});
+    let file = h.0.join("big.wabbajack");
+    fs::write(&file, "x").unwrap();
+    let part = format!(r#"{{"Parts":[{{"Index":0,"Offset":0,"Size":20,"Hash":"{}"}},{{"Index":1,"Offset":20,"Size":{},"Hash":"{}"}}]}}"#, hash(&two[..20]), two.len() - 20, hash(&two[20..]));
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gz.write_all(part.as_bytes()).unwrap();
+    let base = serve(vec![("/two/definition.json.gz".into(), gz.finish().unwrap()), ("/two/parts/0".into(), two[..20].to_vec()), ("/two/parts/1".into(), two[20..].to_vec())]);
+    let text = list.to_string().replace("BASE", &base);
+    fs::write(&file, zipped(&[("modlist", text.as_bytes()), ("m1", modlist.as_bytes()), ("m2", ini.as_bytes()), ("p1", &patch)])).unwrap();
+    let nexus = || {
+        let d = "/games/skyrimspecialedition/mods/1/files/10";
+        vec![("/users/validate.json".to_string(), br#"{"name":"t","is_premium":true}"#.to_vec()), (format!("{d}/download_link.json"), br#"[{"URI":"BASE/cdn"}]"#.to_vec()), ("/cdn".into(), one.clone())]
+    };
+    let args = ["wabbajack", "skyrim", file.to_str().unwrap(), "install"];
+
+    // One of the files only comes through a browser: nothing changes until it is there.
+    let (ok, text) = online(&h, nexus(), &args);
+    assert!(!ok && text.contains("hand.zip") && text.contains("https://mega.example/file") && !text.contains("never"), "{text}");
+    assert!(!game.join("Data/textures").exists() && !game.join("Data/Textures").exists());
+    let store = h.0.join(".local/share/lin-mods/downloads/wabbajack");
+    fs::write(store.join("renamed by the site.zip"), &hand).unwrap();
+    let (ok, text) = online(&h, vec![], &args);
+    assert!(ok, "{text}");
+    let data = |f: &str| read(game.join("Data").join(f));
+    assert_eq!((data("textures/a.dds"), data("textures/c.dds"), data("deep.txt"), data("sky.dds"), data("Update.esm")), ("two".into(), "hand".into(), "deep".into(), "from a bsa".into(), "updated!".into()));
+    let (z, plain) = (format!("Z:{}", game.display()).replace('/', "\\"), format!("Z:{}", game.display()));
+    assert_eq!(data("tool.ini"), format!(r"path={z}\Data\textures;{plain}/x"));
+    assert!(game.join("skse64_loader.exe").is_file() && !game.join("Data/off.dds").exists());
+    assert_eq!(record_names(&h.records(489830)), ["Second (archives)", "First", "Second"]);
+    assert!(h.ok(&["profiles", "skyrim"]).starts_with("* Big List\n"));
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert_eq!(data("Update.esm"), "update");
+    assert!(!game.join("Data/deep.txt").exists());
+
+    // Another game version: it stops before changing anything.
+    h.ok(&["restore", "skyrim"]);
+    fs::write(game.join("Data/Update.esm"), "newer").unwrap();
+    let (ok, text) = online(&h, vec![], &args);
+    assert!(!ok && text.contains("Update.esm") && !game.join("Data/deep.txt").exists(), "{text}");
+}
+
+#[test]
+fn gamebanana_installs_checks_and_updates() {
+    let h = Home::new("gamebanana");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let zip = |text: &str| fs::read(h.zip(text, &[("textures/hat.dds", text)])).unwrap();
+    let all = "_csvProperties=_idRow%2C_sName%2C_sVersion%2C_aFiles%2C_bIsTrashed%2C_bIsWithheld%2C_aPreviewMedia";
+    // The files on the page: number, archived, its MD5 (none: not said).
+    let page = |version: &str, files: &[(u64, bool, &str)]| {
+        let files: Vec<String> = files.iter().map(|(id, old, md5)| format!(r#"{{"_idRow":{id},"_sFile":"hat-{id}.zip","_bIsArchived":{old},"_tsDateAdded":{id},"_sMd5Checksum":"{md5}","_sDownloadUrl":"BASE/dl/{id}","_sAvState":"done","_sAvResult":"clean"}}"#)).collect();
+        let body = format!(r#"[{{"_idRow":7,"_sName":"Hat","_sVersion":"{version}","_aFiles":[{}]}}]"#, files.join(","));
+        vec![(format!("/Mod/Multi?_csvRowIds=7&{all}"), body.into_bytes()), ("/dl/1".to_string(), zip("one")), ("/dl/2".to_string(), zip("two")), ("/dl/3".to_string(), zip("three"))]
+    };
+    let hat = || fs::read_to_string(game.join("Data/textures/hat.dds")).unwrap_or_default();
+    let install = ["gb", "install", "skyrim", "https://gamebanana.com/mods/7"];
+
+    let (ok, text) = online(&h, page("1.0", &[(1, false, &"0".repeat(32))]), &install);
+    assert!(!ok && text.contains("MD5"), "{text}");
+    assert_eq!(hat(), "");
+    let (ok, text) = online(&h, page("1.0", &[(1, false, "")]), &install);
+    assert!(ok, "{text}");
+    assert_eq!(hat(), "one");
+    let updates = |v: &str, f: &[(u64, bool, &str)]| online(&h, page(v, f), &["updates", "skyrim"]).1;
+    assert!(updates("1.0", &[(1, false, "")]).contains("up to date"));
+    let two = [(1, true, ""), (2, false, "")];
+    assert!(updates("1.1", &two).contains("1.0 → 1.1"));
+    let (ok, text) = online(&h, page("1.1", &two), &install);
+    assert!(ok, "{text}");
+    assert_eq!(hat(), "two", "the archived file is not the one to get");
+    assert!(updates("1.1", &two).contains("up to date"));
+
+    let (ok, text) = online(&h, page("1.1", &[(2, false, ""), (3, false, "")]), &install);
+    assert!(!ok && text.contains("choose the file"), "{text}");
+    let mut third = install.to_vec();
+    third.push("3");
+    assert!(online(&h, page("1.1", &[(2, false, ""), (3, false, "")]), &third).0);
+    assert_eq!(hat(), "three");
+}
+
+#[test]
+fn gets_the_programs_it_knows() {
+    let h = Home::new("get-tool");
+    h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let list = r#"{"assets":[
+        {"name":"Pandora_Behaviour_Engine_v5_win-x64_net.zip","browser_download_url":"BASE/wrong"},
+        {"name":"Pandora_Behaviour_Engine_v5.zip","browser_download_url":"BASE/right"}]}"#;
+    let at = |inside: &str| {
+        let zip = fs::read(h.zip("p.zip", &[(inside, "x"), ("readme.txt", "x")])).unwrap();
+        vec![("/repos/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/latest".to_string(), list.as_bytes().to_vec()), ("/right".to_string(), zip)]
+    };
+    let (ok, text) = online(&h, at("other.exe"), &["tools", "skyrim", "get", "pandora"]);
+    assert!(!ok && text.contains("isn't in the file"), "{text}");
+    let dir = h.0.join(".local/share/lin-mods/tools");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0, "nothing is left behind");
+    let (ok, text) = online(&h, at("Pandora Behaviour Engine+.exe"), &["tools", "skyrim", "get", "pandora"]);
+    assert!(ok, "{text}");
+    assert!(dir.join("Pandora/Pandora Behaviour Engine+.exe").is_file());
+    let (_, text) = online(&h, vec![], &["tools", "skyrim"]);
+    assert!(text.contains("Pandora  /") && !text.contains("get Pandora") && text.contains("get xEdit"), "{text}");
+}
+
+#[test]
+fn lists_of_the_gallery_download_and_are_checked() {
+    let h = Home::new("gallery");
+    h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let file = fs::read(h.zip("a.zip", &[("modlist", "{}")])).unwrap();
+    let at = |hash: &str| {
+        let one = format!(r#"[{{"title":"My List","author":"Ann","version":"2","game":"skyrimspecialedition","links":{{"download":"BASE/file"}},"download_metadata":{{"Hash":"{hash}","Size":{}}}}},
+            {{"title":"Other","game":"fallout4","links":{{"download":"BASE/other"}},"download_metadata":{{"Hash":"{hash}","Size":1}}}}]"#, file.len());
+        vec![
+            ("/repositories.json".to_string(), br#"{"a":"BASE/one.json","b":"BASE/broken.json"}"#.to_vec()),
+            ("/one.json".to_string(), one.into_bytes()),
+            ("/broken.json".to_string(), b"[{},]".to_vec()),
+            ("/file".to_string(), file.clone()),
+        ]
+    };
+    let (ok, text) = online(&h, at("AAAAAAAAAAA="), &["lists", "skyrim"]);
+    assert!(ok && text.contains("My List  (Ann · 2)") && !text.contains("Other"), "{text}");
+    let get = ["lists", "skyrim", "my", "list", "get"];
+    let (ok, text) = online(&h, at("AAAAAAAAAAA="), &get);
+    assert!(!ok, "the hash is another one: {text}");
+    let h = Home::new("gallery-good");
+    h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    let hash = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, twox_hash::XxHash64::oneshot(0, &file).to_le_bytes());
+    let (ok, text) = online(&h, at(&hash), &get);
+    assert!(ok, "{text}");
+    assert_eq!(fs::read(text.trim()).unwrap(), file);
 }
