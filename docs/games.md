@@ -47,6 +47,8 @@ And these say where things go:
 | `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
 | `settings` | The game's settings files, in the same way. |
 | `launch` | Programs that have to start in the place of the game's: `{ name, has, program, with, args }`. When the file `has` is in the game folder, the app shows the launch option that starts `with` instead of `program`. |
+| `needs` | What some mods don't work without: `{ name, mods, has, page }`. When a mod that is on has files like `mods` (`"folder/"` or `"*.ext"`) and none of the files of `has` is in the game folder, the app says so, with a link to `page`. |
+| `lml` | `true` for Red Dead Redemption 2, whose archives mix several kinds of mod. The other keys about where files go aren't used. |
 | `dlls` | DLLs that Proton has to load from the game folder, when a mod brings them. |
 
 ```toml

@@ -112,6 +112,19 @@ impl Game {
         }
     }
 
+    /// What the mods that are on need and isn't in the game folder.
+    pub fn missing(&self) -> Vec<&'static crate::defs::Need> {
+        let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty()) else { return Vec::new() };
+        let mods = crate::records::load(self.steam.appid).mods;
+        let files: Vec<String> = mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files).map(|f| f.to_lowercase()).collect();
+        let there = |n: &crate::defs::Need| n.has.iter().any(|h| self.dir().join(h).is_file());
+        let used = |n: &crate::defs::Need| {
+            let k = n.mods.to_lowercase();
+            files.iter().any(|f| k.strip_prefix('*').map_or_else(|| f.starts_with(&k), |ext| f.ends_with(ext)))
+        };
+        d.needs.iter().filter(|n| !there(n) && used(n)).collect()
+    }
+
     pub fn mods_dir(&self) -> PathBuf {
         self.dir().join(self.mods_rel())
     }

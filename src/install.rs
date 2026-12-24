@@ -173,6 +173,8 @@ struct Plan {
     configs: Vec<(PathBuf, PathBuf)>,
     /// Folder that holds loose files and is recorded instead of them.
     group: Option<PathBuf>,
+    /// Files that the app couldn't tell where to put.
+    left: Vec<PathBuf>,
     /// Are the configs part of the mod (removed with it)?
     own_configs: bool,
 }
@@ -549,6 +551,41 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
     Some(fomod::folders(stem, found.into_iter().map(folder).collect()))
 }
 
+/// Where the files of an archive go in Red Dead Redemption 2.
+fn rdr2_layout(game: &Game, root: &Path, stem: &str) -> crate::rdr2::Layout {
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    files.sort();
+    let files: Vec<PathBuf> = files.iter().filter_map(|f| Some(f.strip_prefix(root).ok()?.to_path_buf())).collect();
+    let there: Vec<String> = records::load(game.steam.appid).mods.into_iter().flat_map(|r| r.files).collect();
+    crate::rdr2::layout(&files, stem, &there)
+}
+
+/// The question for an archive that has the same file of Red Dead Redemption 2 in versions.
+fn rdr2_versions(game: &Game, root: &Path, stem: &str) -> Option<Result<fomod::Module>> {
+    let Some(v) = crate::rdr2::versions(&rdr2_layout(game, root, stem).files) else {
+        return Some(Err(anyhow::anyhow!("{}", tr!("this archive has too many versions of the same files: extract it and install the ones you want", "este arquivo tem versões demais dos mesmos arquivos: extraia e instale as que você quiser"))));
+    };
+    let items = |f: crate::rdr2::Files| f.into_iter().map(|(s, to)| (text(&s), text(&to))).collect::<Vec<_>>();
+    let groups = v.groups.into_iter().map(|(top, o)| (text(&top), o.into_iter().map(|(n, f)| (n, items(f))).collect())).collect::<Vec<_>>();
+    (!groups.is_empty()).then(|| Ok(fomod::versions(stem, items(v.always), groups)))
+}
+
+/// Nothing in the archive could be placed: says why, when it is something known.
+fn nothing_here(def: &GameDef, files: &[PathBuf]) -> anyhow::Error {
+    let ext = |f: &Path| f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if let Some(tool) = files.iter().find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy())) {
+        return anyhow::anyhow!("{}", tr!("{tool} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{tool} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas"));
+    }
+    if let Some(exe) = files.iter().find(|f| ext(f) == "exe" && !name_of(f).to_lowercase().starts_with("unins")) {
+        return anyhow::anyhow!("{}", tr!("{} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas", name_of(exe)));
+    }
+    if files.iter().any(|f| ["zip", "7z", "rar"].contains(&ext(f).as_str())) {
+        return anyhow::anyhow!("{}", tr!("this archive only has other archives inside: extract it and install the ones you want", "este arquivo só tem outros arquivos compactados dentro: extraia e instale os que você quiser"));
+    }
+    anyhow::anyhow!("{}", tr!("nothing in this archive looks like a mod for {}", "nada neste arquivo parece um mod para {}", def.name))
+}
+
 /// Games without a loader: finds what the archive has that the game knows (see docs/games.md)
 /// and lays it over the game folder. Every file is recorded.
 fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
@@ -659,12 +696,41 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         }
     }
     if plan.files.is_empty() {
-        if let Some(tool) = files.iter().find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy())) {
-            bail!("{}", tr!("{tool} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{tool} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas"));
-        }
-        bail!("{}", tr!("nothing in this archive looks like a mod for {}", "nada neste arquivo parece um mod para {}", def.name));
+        return Err(nothing_here(def, &files));
     }
     Ok(plan)
+}
+
+fn plan_rdr2(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
+    let l = rdr2_layout(game, root, stem);
+    if l.files.is_empty() {
+        let mut all = Vec::new();
+        walk(root, &mut all);
+        if crate::rdr2::is_save(&all) {
+            bail!("{}", tr!("this is a saved game, not a mod: copy it to the game's folder of saves", "isto é um jogo salvo, não um mod: copie para a pasta de saves do jogo"));
+        }
+        let known = |f: &&PathBuf| !f.extension().is_some_and(|e| ["exe", "zip", "7z", "rar"].iter().any(|x| e.eq_ignore_ascii_case(x)));
+        if let Some(f) = l.left.first().filter(|_| l.left.iter().all(|f| known(&f))) {
+            bail!("{}", tr!("this looks like a change to another mod, and nothing says where it goes ({}): the mod's page should", "isto parece uma alteração para outro mod, e nada diz onde vai ({}): a página do mod deve explicar", text(f)));
+        }
+        return Err(nothing_here(game.def.context("game definition")?, &all));
+    }
+    Ok(Plan { files: l.files.into_iter().map(|(f, to)| (root.join(f), to)).collect(), left: l.left, ..Default::default() })
+}
+
+/// What to say about the files that stayed out: the folders they are in, or their names.
+fn left_out(left: &[PathBuf]) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    for f in left {
+        let n = text(f.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(f));
+        if !names.contains(&n) {
+            names.push(n);
+        }
+    }
+    let more = names.len().saturating_sub(3);
+    names.truncate(3);
+    let list = names.join(", ") + &if more > 0 { format!(" (+{more})") } else { String::new() };
+    (!left.is_empty()).then(|| tr!("part of the archive was not installed, as it is optional or doesn't say where it goes: {list}", "parte do arquivo não foi instalada, por ser opcional ou não dizer onde vai: {list}"))
 }
 
 /// What an installer (FOMOD) laid out is already where the game wants it: relative to the mods
@@ -786,7 +852,11 @@ fn install_from(
     let mut tmp = tmp;
     let mut staged = false;
     if game.loader != Loader::Smapi
-        && let Some((base, module)) = fomod::find(&tmp.0).or_else(|| Some((tmp.0.clone(), Ok(variants(game.def.filter(|_| game.loader == Loader::Files)?, &tmp.0, &stem)?))))
+        && let Some((base, module)) = fomod::find(&tmp.0).or_else(|| {
+            let def = game.def.filter(|_| game.loader == Loader::Files)?;
+            let m = if def.lml { rdr2_versions(game, &tmp.0, &stem) } else { variants(def, &tmp.0, &stem).map(Ok) };
+            Some((tmp.0.clone(), m?))
+        })
     {
         let module = module?;
         let has = |f: &str| has_file(game, f);
@@ -813,9 +883,10 @@ fn install_from(
         Loader::Smapi => plan_smapi(game, &tmp.0, &stem),
         Loader::MelonLoader | Loader::BepInEx => plan_unity(game, &tmp.0, &stem),
         Loader::Files if staged => plan_staged(game.def.context("game definition")?, &tmp.0),
+        Loader::Files if game.def.is_some_and(|d| d.lml) => plan_rdr2(game, &tmp.0, &stem),
         Loader::Files => plan_files(game.def.context("game definition")?, &tmp.0, &stem),
     }?;
-    let warning = warning.or(crate::bethesda::add_launcher(game, &mut plan.files));
+    let warning = warning.or(crate::bethesda::add_launcher(game, &mut plan.files)).or_else(|| left_out(&plan.left));
     let rec = Record {
         name: name.unwrap_or(stem),
         files: Vec::new(),

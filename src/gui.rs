@@ -104,6 +104,11 @@ fn status_of(g: &Game) -> (String, bool, String, bool) {
     if let Some((name, opt)) = crate::bethesda::missing_option(g).or_else(|| loaders::missing_option(g)) {
         return (tr!("The game starts without {name}: it needs a launch option on Steam.", "O jogo abre sem o {name}: falta uma opção de inicialização na Steam."), true, opt, false);
     }
+    let missing = g.missing();
+    if !missing.is_empty() {
+        let names = missing.iter().map(|n| n.name.as_str()).collect::<Vec<_>>().join(", ");
+        return (tr!("Missing, and some mods need it: {names}.", "Falta, e alguns mods precisam: {names}."), true, String::new(), false);
+    }
     let from = match &g.steam.other {
         Some(l) => format!(" · {}", l.name),
         None if g.steam.uses_proton() => " · Proton".into(),
@@ -246,8 +251,11 @@ fn show_status(ui: &AppWindow, g: &Game) {
     let (status, warn, fix, can_fix) = status_of(g);
     ui.set_game_status(status.into());
     ui.set_game_warning(warn);
-    ui.set_game_fix(fix.into());
+    ui.set_game_fix(fix.clone().into());
     ui.set_game_can_fix(can_fix);
+    // Only when that is what the line says: the other warnings come first.
+    let get = g.missing().first().map(|n| n.page.clone()).filter(|_| warn && fix.is_empty() && !can_fix && g.installed_loader.is_some());
+    ui.set_game_get(get.unwrap_or_default().into());
 }
 
 fn select(ui: &AppWindow, state: &mut State, i: usize) {

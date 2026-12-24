@@ -1583,3 +1583,36 @@ msgstr "Automático"
 
 msgid "{name} is now {NEW}. Close its window and open the app again."
 msgstr "{name} ahora es {NEW}. Cierra su ventana y abre la app de nuevo."
+
+msgid "{} is missing, and some mods need it: {}"
+msgstr "Falta {}, y algunos mods lo necesitan: {}"
+
+msgid "Missing, and some mods need it: {names}."
+msgstr "Falta, y algunos mods lo necesitan: {names}."
+
+msgid "invalid `needs`: {}"
+msgstr "`needs` no válido: {}"
+
+msgid "Main version"
+msgstr "Versión principal"
+
+msgid "this archive only has other archives inside: extract it and install the ones you want"
+msgstr "este archivo solo tiene otros archivos comprimidos dentro: extráelo e instala los que quieras"
+
+msgid "this is a saved game, not a mod: copy it to the game's folder of saves"
+msgstr "esto es una partida guardada, no un mod: cópiala a la carpeta de partidas del juego"
+
+msgid "this looks like a change to another mod, and nothing says where it goes ({}): the mod's page should"
+msgstr "esto parece un cambio para otro mod, y nada dice dónde va ({}): la página del mod debería explicarlo"
+
+msgid "part of the archive was not installed, as it is optional or doesn't say where it goes: {list}"
+msgstr "parte del archivo no se instaló, por ser opcional o no decir dónde va: {list}"
+
+msgid "this archive has too many versions of the same files: extract it and install the ones you want"
+msgstr "este archivo tiene demasiadas versiones de los mismos archivos: extráelo e instala las que quieras"
+
+msgid "{} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab"
+msgstr "{} es un programa, no un mod: extráelo en una carpeta tuya y añádelo en la pestaña Herramientas"
+
+msgid "None of these"
+msgstr "Ninguna de estas"

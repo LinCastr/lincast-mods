@@ -38,6 +38,7 @@ mod profile_code;
 mod profiles;
 mod proton;
 mod r2modman;
+mod rdr2;
 mod records;
 mod sets;
 mod steam;
@@ -173,6 +174,9 @@ fn run(args: &[String]) -> Result<()> {
             let list = mods::list(&g);
             if list.is_empty() {
                 println!("{}", tr!("No mods installed.", "Nenhum mod instalado."));
+            }
+            for n in g.missing() {
+                println!("{}", tr!("{} is missing, and some mods need it: {}", "Falta o {}, e alguns mods precisam dele: {}", n.name, n.page));
             }
             for m in list {
                 let on = if m.enabled { "on " } else { "off" };

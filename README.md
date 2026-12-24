@@ -120,6 +120,7 @@ Games without a loader work too when the app knows where their mods go:
   May Cry 5**, **Dragon's Dogma 2**, **Street Fighter 6**
 - **Hogwarts Legacy**, **Palworld**, **S.T.A.L.K.E.R. 2**, **Clair Obscur: Expedition 33**, **Black Myth:
   Wukong**, **TEKKEN 8**, **Ready or Not**, and other Unreal Engine games through **Add game**
+- **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
 - **RimWorld**, **The Sims 4**
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the

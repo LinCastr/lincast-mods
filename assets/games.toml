@@ -198,6 +198,23 @@ launch = [
 "sound/" = "Game/mod"
 "*.dll" = "Game/mods"
 
+[[game]]
+name = "Red Dead Redemption 2"
+steam = [1174180]
+loader = "files"
+nexus = "reddeadredemption2"
+lml = true
+roots = ["lml", "scripts"]
+dlls = ["dinput8.dll", "version.dll", "dxgi.dll"]
+saves = ["Documents/Rockstar Games/Red Dead Redemption 2/Profiles"]
+settings = ["Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml"]
+needs = [
+    { name = "ScriptHookRDR2", mods = "*.asi", has = ["ScriptHookRDR2.dll"], page = "https://www.nexusmods.com/reddeadredemption2/mods/1472" },
+    { name = "ASI Loader", mods = "*.asi", has = ["dinput8.dll", "version.dll"], page = "https://www.nexusmods.com/reddeadredemption2/mods/1472?tab=files" },
+    { name = "Lenny's Mod Loader", mods = "lml/", has = ["vfs.asi", "ModManager.Core.dll"], page = "https://www.rdr2mods.com/downloads/rdr2/tools/76-lennys-mod-loader-rdr/" },
+    { name = "ScriptHookRDR2 .NET", mods = "scripts/", has = ["ScriptHookRDRDotNet.asi", "ScriptHookRDRNetAPI.dll"], page = "https://www.nexusmods.com/reddeadredemption2/mods/70" },
+]
+
 # Capcom's RE Engine: REFramework (dinput8.dll) makes the games read loose files from "natives".
 
 [[game]]

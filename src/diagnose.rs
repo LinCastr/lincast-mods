@@ -54,6 +54,9 @@ pub fn report(game: Option<&Game>) -> String {
         if let Some((name, option)) = crate::bethesda::missing_option(g).or_else(|| crate::loaders::missing_option(g)) {
             let _ = writeln!(t, "Launch option missing for {name}: {option}");
         }
+        for n in g.missing() {
+            let _ = writeln!(t, "Missing for some mods: {}", n.name);
+        }
         let list = mods::list(g);
         let _ = writeln!(t, "Mods: {}, conflicts: {}, profiles: {}", list.len(), mods::contests(g).len(), crate::profiles::names(g).len());
         for m in &list {

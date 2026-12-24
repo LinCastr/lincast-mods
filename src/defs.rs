@@ -95,6 +95,12 @@ pub struct GameDef {
     /// An Unreal Engine game: fills in what they all have in common (see `expand`).
     #[serde(default)]
     pub unreal: bool,
+    /// Red Dead Redemption 2: its mods come in kinds that these keys can't tell (see `rdr2`).
+    #[serde(default)]
+    pub lml: bool,
+    /// What some of the mods don't work without, and the player has to get.
+    #[serde(default)]
+    pub needs: Vec<Need>,
     /// Programs that have to start in the place of the game's: the first one that is there.
     #[serde(default)]
     pub launch: Vec<Launch>,
@@ -113,6 +119,17 @@ pub struct GameDef {
     pub settings: Vec<String>,
     #[serde(default)]
     pub saves: Vec<String>,
+}
+
+/// Mods with files like `mods` ("folder/" or "*.ext") need `name`, which is there when one of
+/// the files of `has` is.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Need {
+    pub name: String,
+    pub mods: String,
+    pub has: Vec<String>,
+    pub page: String,
 }
 
 /// With `has` in the game folder, Steam must start `with` instead of `program`.
@@ -155,6 +172,11 @@ fn check(games: Vec<GameDef>) -> Result<Vec<GameDef>> {
             let plain = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/ ".contains(c));
             if !is_safe(&l.has) || !is_safe(&l.with) || l.program.is_empty() || l.program.contains('/') || ![&l.program, &l.with, &l.args].into_iter().all(|s| plain(s)) {
                 bail!("{}: {}", g.name, tr!("invalid `launch`: {}", "`launch` inválido: {}", l.name));
+            }
+        }
+        for n in &g.needs {
+            if n.has.is_empty() || !n.has.iter().all(|h| is_safe(h)) || !n.page.starts_with("https://") || !(n.mods.starts_with("*.") || n.mods.ends_with('/')) {
+                bail!("{}: {}", g.name, tr!("invalid `needs`: {}", "`needs` inválido: {}", n.name));
             }
         }
         if let Some(n) = &g.nexus

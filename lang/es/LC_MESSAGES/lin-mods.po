@@ -518,3 +518,6 @@ msgstr "Mostrar"
 
 msgid "Sort by"
 msgstr "Ordenar por"
+
+msgid "Get it"
+msgstr "Descargar"

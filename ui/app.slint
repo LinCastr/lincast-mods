@@ -2664,6 +2664,8 @@ export component AppWindow inherits Window {
     in property <bool> game-warning;
     in property <string> game-fix;
     in property <bool> game-can-fix;
+    // Page of what is missing for the mods to work.
+    in property <string> game-get;
     in property <bool> game-on-steam: true;
     in property <bool> vcrun-missing;
     in property <string> game-missing-loader;
@@ -3093,6 +3095,12 @@ export component AppWindow inherits Window {
                                 vertical-alignment: center;
                                 horizontal-stretch: 0;
                                 clicked => { root.apply-fix(); }
+                            }
+                            if root.game-get != "": LinkText {
+                                text: @tr("Get it");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => { root.open-url(root.game-get); }
                             }
                             if root.game-fix != "" && root.game-on-steam: LinkText {
                                 text: @tr("Copy option");

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
+  Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
+  versions the app asks which, and it says when ScriptHookRDR2 or Lenny's Mod Loader is missing.
 - A [guide](docs/guide.md) with pictures, from the first mod to profiles, lists and the Steam Deck.
 - **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
   Nexus key and the menu entry move over by themselves the first time it opens. The command is

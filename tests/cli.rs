@@ -1553,6 +1553,45 @@ fn an_archive_with_several_versions_asks() {
     assert!(!g.join("modinfo.ini").exists());
 }
 
+/// Red Dead Redemption 2: the parts of one archive go to different places, what is missing for
+/// them is said, and versions of the same file ask.
+#[test]
+fn red_dead_mods_go_by_their_kind() {
+    let h = Home::new("rdr2");
+    let g = h.game(1174180, "Red Dead Redemption 2", &["RDR2.exe", "x64/a.rpf"]);
+    let put = |name: &str, files: &[(&str, &str)]| {
+        let z = h.zip(name, files);
+        h.ok(&["install", "1174180", z.to_str().unwrap()])
+    };
+    put("Camp.zip", &[("Camp/Camp.asi", "a"), ("Camp/Camp.ini", "i"), ("Camp/lml/stream/girl.ymt", "y"), ("Camp/readme.txt", "r")]);
+    let out = put("Brawl.zip", &[("Brawl/install.xml", "<x/>"), ("Brawl/a.meta", "a"), ("Hard (Optional)/a.meta", "b")]);
+    assert!(out.contains("Hard (Optional)"), "{out}");
+    for f in ["Camp.asi", "Camp.ini", "lml/stream/girl.ymt", "lml/Brawl/install.xml", "lml/Brawl/a.meta"] {
+        assert!(g.join(f).is_file(), "{f}");
+    }
+    assert!(!g.join("readme.txt").exists());
+    let missing = h.ok(&["mods", "1174180"]);
+    assert!(missing.contains("ScriptHookRDR2 is missing") && missing.contains("Lenny's Mod Loader is missing"), "{missing}");
+    put("Hook.zip", &[("Hook/ScriptHookRDR2.dll", "h"), ("Hook/dinput8.dll", "d"), ("Hook/sdk/a.lib", "l")]);
+    put("Loader.zip", &[("ModLoader/vfs.asi", "v"), ("ModLoader/ModManager.Core.dll", "m")]);
+    assert!(g.join("ScriptHookRDR2.dll").is_file() && g.join("vfs.asi").is_file() && !g.join("sdk").exists());
+    assert!(!h.ok(&["mods", "1174180"]).contains("missing"));
+
+    let z = h.zip("Damage.zip", &[("Light/P.asi", "light"), ("Light/P.ini", "l"), ("Heavy/P.asi", "heavy"), ("Heavy/P.ini", "h")]);
+    let out = h.ok(&["install", "--option", "What to install=Heavy", "1174180", z.to_str().unwrap()]);
+    assert_eq!((read(g.join("P.asi")).as_str(), read(g.join("P.ini")).as_str()), ("heavy", "h"), "{out}");
+
+    let z = h.zip("Save.zip", &[("640DD797/SRDR30000", "s")]);
+    let (ok, out) = h.run(&["install", "1174180", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("saved game"), "{out}");
+    let z = h.zip("Pack.zip", &[("Pack/a.rar", "r"), ("Pack/b.rar", "r")]);
+    let (ok, out) = h.run(&["install", "1174180", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("other archives"), "{out}");
+
+    h.ok(&["remove", "1174180", "Camp"]);
+    assert!(!g.join("Camp.asi").exists() && !g.join("lml/stream").exists() && g.join("lml/Brawl/a.meta").is_file());
+}
+
 #[test]
 fn rimworld_mods_are_folders() {
     let h = Home::new("rimworld");
