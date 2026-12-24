@@ -113,13 +113,15 @@ sideloaded), Lutris or Bottles that has, or can get, one of:
 
 Games without a loader work too when the app knows where their mods go:
 
-- **Skyrim**, **Fallout** 3, New Vegas and 4, **Oblivion** (and Remastered), **Starfield**
+- **Skyrim**, **Fallout** 3, New Vegas and 4, **Morrowind**, **Oblivion** (and Remastered), **Starfield**
+- **Mount & Blade II: Bannerlord**, **Blade and Sorcery**, **7 Days to Die**, **No Man's Sky**, **Dragon
+  Age: Origins**, **Sekiro**, **Dark Souls III**
 - **Baldur's Gate 3**, **Elden Ring**, **Cyberpunk 2077**, **The Witcher 3**, **Kingdom Come:
   Deliverance** I and II
 - **Resident Evil** 2, 3, 4, 7, Village and Requiem, **Monster Hunter** Rise, Wilds and World, **Devil
   May Cry 5**, **Dragon's Dogma 2**, **Street Fighter 6**
 - **Hogwarts Legacy**, **Palworld**, **S.T.A.L.K.E.R. 2**, **Clair Obscur: Expedition 33**, **Black Myth:
-  Wukong**, **TEKKEN 8**, **Ready or Not**, and other Unreal Engine games through **Add game**
+  Wukong**, **TEKKEN 8**, **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
 - **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
 - **RimWorld**, **The Sims 4**
 

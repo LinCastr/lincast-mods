@@ -95,6 +95,16 @@ pub struct GameDef {
     /// An Unreal Engine game: fills in what they all have in common (see `expand`).
     #[serde(default)]
     pub unreal: bool,
+    /// The game wants each mod in a folder of its own in `mods`: the one that has something of
+    /// `inside`.
+    #[serde(default)]
+    pub wrap: bool,
+    /// Where an Unreal game reads plugins (folders with an .uplugin); `expand` fills it in.
+    #[serde(skip)]
+    pub uplugins: Option<String>,
+    /// Dragon Age: Origins' list of add-ins, in the Windows user's folder (see `dragonage`).
+    #[serde(default)]
+    pub addins: Option<String>,
     /// Red Dead Redemption 2: its mods come in kinds that these keys can't tell (see `rdr2`).
     #[serde(default)]
     pub lml: bool,
@@ -161,7 +171,7 @@ fn check(games: Vec<GameDef>) -> Result<Vec<GameDef>> {
                 bail!("{}: {}", g.name, tr!("{d:?} has to be a path inside the game folder", "{d:?} tem que ser um caminho dentro da pasta do jogo"));
             }
         }
-        for p in g.settings.iter().chain(&g.saves).chain(&g.user).chain(&g.modsettings) {
+        for p in g.settings.iter().chain(&g.saves).chain(&g.user).chain(&g.modsettings).chain(&g.addins) {
             let rel = p.strip_prefix("~/").unwrap_or(p);
             if rel.is_empty() || !is_safe(rel) {
                 bail!("{}: {}", g.name, tr!("{p:?} has to be a path inside the user's folder", "{p:?} tem que ser um caminho dentro da pasta do usuário"));
@@ -266,6 +276,13 @@ fn expand(d: &'static GameDef, dir: &Path) -> &'static GameDef {
     for (k, to) in [("LogicMods/", &paks), ("~mods/", &paks), ("Paks/", &format!("{p}/Content")), ("Content/", &p), ("Binaries/", &p), ("dwmapi.dll", &bin), ("ue4ss/", &bin)] {
         n.beside.entry(k.into()).or_insert_with(|| to.clone());
     }
+    n.uplugins = Some(format!("{p}/Mods"));
+    // DLLs that load others, under names that the game asks Windows for.
+    for dll in ["xinput1_3.dll", "dsound.dll", "version.dll", "winmm.dll", "dxgi.dll"] {
+        n.beside.entry(dll.into()).or_insert_with(|| bin.clone());
+        n.dlls.push(format!("{bin}/{dll}"));
+    }
+    n.beside.entry("*.asi".into()).or_insert_with(|| bin.clone());
     for ext in ["pak", "ucas", "utoc"] {
         n.loose.entry(ext.into()).or_insert_with(|| format!("{paks}/~mods"));
     }

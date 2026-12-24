@@ -1635,6 +1635,107 @@ fn mods_packed_in_odd_ways_find_their_place() {
     assert_eq!(read(f.join("Data/meshes/a.kf")), "slow");
 }
 
+/// Games where each mod is a folder: found by the file that marks it, or named by the app.
+#[test]
+fn mods_that_are_folders_stay_whole() {
+    let h = Home::new("folders");
+    let b = h.game(261550, "Bannerlord", &["bin/Win64_Shipping_Client/Bannerlord.exe", "Modules/Native/SubModule.xml"]);
+    let z = h.zip("Garrisons.zip", &[("Garrisons/SubModule.xml", "x"), ("Garrisons/bin/Win64_Shipping_Client/G.dll", "d"), ("Garrisons/GUI/a.xml", "g")]);
+    h.ok(&["install", "261550", z.to_str().unwrap()]);
+    assert!(b.join("Modules/Garrisons/bin/Win64_Shipping_Client/G.dll").is_file() && !b.join("GUI").exists());
+
+    let d = h.game(251570, "7 Days To Die", &["7DaysToDie.exe"]);
+    let z = h.zip("Hud.zip", &[("Hud/ModInfo.xml", "m"), ("Hud/.Colors/Red/ModInfo.xml", "r")]);
+    h.ok(&["install", "251570", z.to_str().unwrap()]);
+    assert!(d.join("Mods/Hud/.Colors/Red/ModInfo.xml").is_file() && !d.join("Mods/Red").exists());
+    let z = h.zip("Bag.zip", &[("Small/Bag/ModInfo.XML", "small"), ("Big/Bag/ModInfo.XML", "big")]);
+    h.ok(&["install", "--option", "What to install=Small/Bag", "251570", z.to_str().unwrap()]);
+    assert_eq!(read(d.join("Mods/Bag/ModInfo.XML")), "small");
+
+    let n = h.game(275850, "No Man's Sky", &["Binaries/NMS.exe"]);
+    let z = h.zip("Clouds.zip", &[("Notes.txt", "n"), ("TEXTURES/a.dds", "t")]);
+    h.ok(&["install", "275850", z.to_str().unwrap()]);
+    assert!(n.join("GAMEDATA/MODS/Clouds/TEXTURES/a.dds").is_file());
+}
+
+/// Dragon Age: Origins reads loose files from the user's folder, and add-ins from a list there.
+#[test]
+fn dragon_age_add_ins_go_to_its_list() {
+    let h = Home::new("dao");
+    h.game(47810, "Dragon Age Ultimate Edition", &["bin_ship/daorigins.exe"]);
+    let user = prefix(&h, 47810).join("drive_c/users/steamuser/Documents/BioWare/Dragon Age");
+    fs::create_dir_all(user.join("Settings")).unwrap();
+    let before = "<?xml version=\"1.0\"?>\n<AddInsList>\n  <AddInItem UID=\"dlc\" Enabled=\"1\"/>\n</AddInsList>\n";
+    fs::write(user.join("Settings/AddIns.xml"), before).unwrap();
+    let manifest = "<Manifest Type=\"AddIn\"><AddInsList><AddInItem UID=\"DOG\" Enabled=\"0\"><Title DefaultText=\"Dog\"/></AddInItem></AddInsList></Manifest>";
+    let inner = h.zip("dog.dazip", &[("Manifest.xml", manifest), ("Contents/addins/DOG/core/data/dog.erf", "e"), ("Contents/packages/core/data/p.erf", "p")]);
+    let outer = h.0.join("Two parts.zip");
+    let mut out = zip::ZipWriter::new(fs::File::create(&outer).unwrap());
+    for (name, bytes) in [("dog.dazip", fs::read(&inner).unwrap()), ("Hair/hair.msh", b"h".to_vec())] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &bytes).unwrap();
+    }
+    out.finish().unwrap();
+    h.ok(&["install", "47810", outer.to_str().unwrap()]);
+    let list = || read(user.join("Settings/AddIns.xml"));
+    assert!(user.join("addins/DOG/core/data/dog.erf").is_file() && user.join("packages/core/data/p.erf").is_file() && user.join("packages/core/override/hair.msh").is_file());
+    assert!(list().contains("UID=\"dlc\"") && list().contains("Enabled=\"1\" State=\"2\" UID=\"DOG\""), "{}", list());
+    h.ok(&["disable", "47810", "Two parts"]);
+    assert!(!list().contains("DOG") && !user.join("addins/DOG/core/data/dog.erf").exists());
+    h.ok(&["enable", "47810", "Two parts"]);
+    assert!(list().contains("DOG"));
+    h.ok(&["remove", "47810", "Two parts"]);
+    assert_eq!(list(), before);
+}
+
+/// Morrowind keeps the list of plugins in Morrowind.ini, in its own folder.
+#[test]
+fn morrowind_plugins_go_to_its_ini() {
+    let h = Home::new("morrowind");
+    let g = h.game(22320, "Morrowind", &["Morrowind.exe"]);
+    let plugin = |name: &str| {
+        let mut b = b"TES3".to_vec();
+        b.extend((308u32).to_le_bytes());
+        b.extend([0; 8]);
+        b.extend(b"HEDR");
+        b.extend((300u32).to_le_bytes());
+        b.extend((1.3f32).to_le_bytes());
+        b.extend((u32::from(name.ends_with(".esm"))).to_le_bytes());
+        b.extend([0; 292]);
+        b
+    };
+    fs::create_dir_all(g.join("Data Files")).unwrap();
+    fs::write(g.join("Data Files/Morrowind.esm"), plugin("Morrowind.esm")).unwrap();
+    fs::write(g.join("Morrowind.ini"), "[General]\r\nA=1\r\n\r\n[Game Files]\r\nGameFile0=Morrowind.esm\r\n").unwrap();
+    let z = h.0.join("House.zip");
+    let mut out = zip::ZipWriter::new(fs::File::create(&z).unwrap());
+    for (name, bytes) in [("00 Core/House.esp", plugin("House.esp")), ("00 Core/House.toml", b"t".to_vec()), ("01 Green/Textures/a.dds", b"g".to_vec())] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &bytes).unwrap();
+    }
+    out.finish().unwrap();
+    h.ok(&["install", "--option", "What to install=00 Core", "22320", z.to_str().unwrap()]);
+    assert!(g.join("Data Files/House.esp").is_file() && g.join("Data Files/House.toml").is_file() && !g.join("Data Files/Textures").exists());
+    let ini = read(g.join("Morrowind.ini"));
+    assert!(ini.starts_with("[General]\r\nA=1") && ini.contains("Morrowind.esm") && ini.contains("House.esp"), "{ini}");
+    h.ok(&["remove", "22320", "House"]);
+    assert!(!read(g.join("Morrowind.ini")).contains("House.esp"));
+}
+
+/// Unreal: plugins are folders, and .pak files in several folders are a choice.
+#[test]
+fn unreal_plugins_and_versions_of_paks() {
+    let h = Home::new("uplugin");
+    let g = h.game(2909400, "Rebirth", &["End/Content/Paks/a.pak"]);
+    let z = h.zip("Suit.zip", &[("Suit/Suit.uplugin", "u"), ("Suit/Content/Paks/WindowsNoEditor/s.pak", "s")]);
+    h.ok(&["install", "2909400", z.to_str().unwrap()]);
+    assert!(g.join("End/Mods/Suit/Content/Paks/WindowsNoEditor/s.pak").is_file());
+    let z = h.zip("Dress.zip", &[("Red/red.pak", "r"), ("Red/red.utoc", "r"), ("Blue/blue.pak", "b")]);
+    h.ok(&["install", "--option", "What to install=Red", "2909400", z.to_str().unwrap()]);
+    let mods = g.join("End/Content/Paks/~mods");
+    assert!(mods.join("red.pak").is_file() && mods.join("red.utoc").is_file() && !mods.join("blue.pak").exists());
+}
+
 #[test]
 fn rimworld_mods_are_folders() {
     let h = Home::new("rimworld");

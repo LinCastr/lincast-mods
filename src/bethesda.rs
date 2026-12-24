@@ -32,6 +32,8 @@ pub fn extender(k: Kind) -> Extender {
         Kind::Starfield => ("SFSE", "sfse_loader.exe", &[]),
         // Its place and its launch option are in the game's definition.
         Kind::OblivionRemastered => ("OBSE64", "", &[]),
+        // It loads by itself, with MGE XE.
+        Kind::Morrowind => ("MWSE", "", &[]),
     };
     Extender { name, loader, launchers }
 }
@@ -48,6 +50,7 @@ fn my_games(g: &Game, k: Kind) -> Option<PathBuf> {
         Kind::Fallout4 => &["Fallout4", "Fallout4 GOG", "Fallout4 EPIC"],
         Kind::Starfield => &["Starfield"],
         Kind::OblivionRemastered => &["Oblivion Remastered"],
+        Kind::Morrowind => return None,
     };
     let user = crate::plugins::user_dir(g)?;
     let docs = ["Documents", "My Documents"].map(|d| user.join(d).join("My Games"));
@@ -127,6 +130,9 @@ pub fn sync(g: &Game) -> Result<()> {
     if crate::larian::applies(g) {
         return crate::larian::sync(g);
     }
+    if crate::dragonage::applies(g) {
+        return crate::dragonage::sync(g);
+    }
     let Some(k) = kind(g) else { return Ok(()) };
     let mut recs = records::load(g.steam.appid);
     let swap = to_swap(g, &recs);
@@ -167,7 +173,7 @@ pub fn tidy(g: &Game) {
 
 /// `sync` for who doesn't hold the lock.
 pub fn prepare(g: &Game) -> Result<()> {
-    if kind(g).is_none() && !crate::larian::applies(g) {
+    if kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;
@@ -203,7 +209,7 @@ fn rules(k: Kind) -> Option<Rules> {
     const NEW: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("sResourceDataDirsFinal", "")];
     const OLD: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("SInvalidationFile", "")];
     Some(match k {
-        Kind::Skyrim | Kind::SkyrimSe | Kind::OblivionRemastered => return None,
+        Kind::Morrowind | Kind::Skyrim | Kind::SkyrimSe | Kind::OblivionRemastered => return None,
         Kind::Fallout4 => Rules { ini: "Fallout4Custom.ini", default: None, keys: NEW, archive: None },
         Kind::Starfield => Rules { ini: "StarfieldCustom.ini", default: None, keys: NEW, archive: None },
         Kind::Fallout3 | Kind::FalloutNv => Rules { ini: "Fallout.ini", default: Some("Fallout_default.ini"), keys: OLD, archive: Some(("Fallout - Invalidation.bsa", 0x68)) },

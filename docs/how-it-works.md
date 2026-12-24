@@ -71,6 +71,8 @@ keeps a record of every file it puts there, and this page says what that record 
 | `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |
+| Dragon Age: Origins' `AddIns.xml` | The add-ins (.dazip) that are on. The other entries stay. |
+| `Morrowind.ini` | The plugins that are on, in `[Game Files]`. |
 | Baldur's Gate 3's `modsettings.lsx` | The mods that are on, in order. Entries of mods from the game's own manager stay. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 

@@ -86,7 +86,7 @@ fn args_for(g: &Game, file: &str) -> Vec<String> {
         Some(Kind::FalloutNv) => "-fnv",
         Some(Kind::Fallout4) => "-fo4",
         Some(Kind::Starfield) => "-sf1",
-        Some(Kind::OblivionRemastered) | None => return Vec::new(),
+        Some(Kind::Morrowind | Kind::OblivionRemastered) | None => return Vec::new(),
     };
     vec![mode.into()]
 }

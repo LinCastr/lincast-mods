@@ -2,6 +2,7 @@
 //! loads and in what order. The order files are read and written by libloadorder and sorted by
 //! libloot, the libraries of LOOT itself, with LOOT's own lists.
 
+use crate::deploy::exists;
 use crate::games::Game;
 use anyhow::{Context, Result, anyhow, bail};
 use loadorder::{GameId, GameSettings, WritableLoadOrder};
@@ -15,6 +16,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    Morrowind,
     Oblivion,
     Skyrim,
     SkyrimSe,
@@ -28,6 +30,7 @@ pub enum Kind {
 impl Kind {
     fn ids(self) -> (GameId, GameType, &'static str) {
         match self {
+            Kind::Morrowind => (GameId::Morrowind, GameType::Morrowind, "morrowind"),
             Kind::Oblivion => (GameId::Oblivion, GameType::Oblivion, "oblivion"),
             Kind::Skyrim => (GameId::Skyrim, GameType::Skyrim, "skyrim"),
             Kind::SkyrimSe => (GameId::SkyrimSE, GameType::SkyrimSE, "skyrimse"),
@@ -48,7 +51,7 @@ impl Kind {
             Kind::Fallout3 => "Fallout3",
             Kind::FalloutNv => "FalloutNV",
             Kind::Fallout4 => "Fallout4",
-            Kind::Starfield | Kind::OblivionRemastered => return None,
+            Kind::Morrowind | Kind::Starfield | Kind::OblivionRemastered => return None,
         })
     }
 
@@ -64,6 +67,7 @@ impl Kind {
             Kind::Starfield => &["Starfield"],
             // It keeps the order beside the plugins.
             Kind::OblivionRemastered => &["Oblivion Remastered"],
+            Kind::Morrowind => &[],
         }
     }
 }
@@ -99,6 +103,13 @@ pub fn user_dir(g: &Game) -> Option<PathBuf> {
 
 /// Where the game keeps its order: AppData/Local/<game> in the prefix.
 fn local_dir(g: &Game, kind: Kind) -> Result<PathBuf> {
+    // The list is in the game's own settings, and without them there is nothing to write it in.
+    if kind == Kind::Morrowind {
+        if !exists(&g.dir().join("Morrowind.ini")) {
+            bail!("{}", tr!("open {} once so it writes its settings, then try again", "abra {} uma vez para ele criar as configurações e tente de novo", g.steam.name));
+        }
+        return Ok(g.dir().to_path_buf());
+    }
     let Some(user) = user_dir(g) else {
         bail!("{}", tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.steam.name));
     };
@@ -173,7 +184,7 @@ pub fn turn_on_new(g: &Game, before: &BTreeSet<String>) -> Result<()> {
 /// The load order and which plugins are on, for a profile. None before the game was opened.
 pub fn order(g: &Game) -> Option<Vec<(String, bool)>> {
     let k = kind(g)?;
-    if !crate::proton::prefix(&g.steam).is_some_and(|_| local_dir(g, k).is_ok_and(|d| d.is_dir())) {
+    if !local_dir(g, k).is_ok_and(|d| d.is_dir()) {
         return None;
     }
     match open(g) {
@@ -237,7 +248,6 @@ pub fn move_to(g: &Game, name: &str, to: usize) -> Result<()> {
 pub fn tidy(g: &Game) {
     let run = || -> Result<()> {
         if let Some(k) = kind(g)
-            && crate::proton::prefix(&g.steam).is_some()
             && local_dir(g, k)?.is_dir()
         {
             open(g)?.save()?;

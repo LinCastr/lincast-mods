@@ -107,7 +107,7 @@ pub fn extract(archive: &Path, dest: &Path) -> Result<()> {
             fs::copy(&f, &to)?;
         }
         Ok(())
-    } else if ext == "zip" {
+    } else if ext == "zip" || ext == "dazip" {
         extract_zip(archive, dest)
     } else {
         extract_external(archive, dest)
@@ -134,6 +134,17 @@ fn unwrap(dir: TempDir) -> Result<TempDir> {
     let out = TempDir::new()?;
     extract(inner, &out.0)?;
     Ok(out)
+}
+
+/// Dragon Age: Origins' add-ins, which are archives, extracted where they are.
+fn open_dazips(dir: &Path) -> Result<()> {
+    let mut files = Vec::new();
+    walk(dir, &mut files);
+    for f in files.iter().filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("dazip"))) {
+        extract(f, &f.with_extension(""))?;
+        fs::remove_file(f)?;
+    }
+    Ok(())
 }
 
 /// Regular files under `dir`. Symlinks and special files are skipped: bsdtar extracts
@@ -548,6 +559,35 @@ fn plan_unity(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
     Ok(plan)
 }
 
+/// The folders that have `marker`. One inside another is part of it.
+fn marked(marker: &str, files: &[PathBuf]) -> Vec<PathBuf> {
+    let at = |r: &PathBuf| r.components().position(|c| c.as_os_str().eq_ignore_ascii_case(marker)).map(|i| r.components().take(i).collect::<PathBuf>());
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for d in files.iter().filter_map(at) {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    let all = dirs.clone();
+    dirs.retain(|d| !all.iter().any(|a| a != d && d.starts_with(a)));
+    dirs
+}
+
+/// Folders that are a mod whole, whatever they have inside. A mod folder of The Witcher 3 may
+/// also have what it changes in the game's.
+fn whole_mods(def: &GameDef, files: &[PathBuf]) -> Vec<PathBuf> {
+    let marker = def.marker.as_ref().filter(|_| def.prefix.is_empty());
+    marker.map(|m| marked(m, files)).unwrap_or_default()
+}
+
+/// Where a file goes by its extension alone.
+fn loose(def: &GameDef, file: &Path) -> Option<PathBuf> {
+    let name = name_of(file).to_lowercase();
+    // "partsbnd.dcx" says more than "dcx".
+    let hit = def.loose.iter().filter(|(ext, _)| name.ends_with(&format!(".{}", ext.to_lowercase())));
+    hit.max_by_key(|(ext, _)| ext.len()).map(|(_, dir)| Path::new(dir).join(name_of(file)))
+}
+
 /// Is this one of the things a mod has directly in the folder of mods?
 fn is_inside(def: &GameDef, name: &str, deep: bool) -> bool {
     let name = name.to_lowercase();
@@ -578,8 +618,47 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
         found
     };
     let mut found = find(&|name, deep| deep && def.roots.iter().any(|x| x.eq_ignore_ascii_case(name)), "");
-    if found.is_empty() {
+    let whole = whole_mods(def, &rels);
+    found.retain(|d, _| !whole.iter().any(|w| d.starts_with(w)));
+    let mods = Path::new(&def.mods);
+    if found.is_empty() && def.wrap {
+        found = find(&|name, deep| is_inside(def, name, deep), "");
+        for (dir, tops) in found.iter_mut().filter(|(d, _)| !d.as_os_str().is_empty()) {
+            *tops = BTreeMap::from([(String::new(), text(&mods.join(name_of(dir))))]);
+        }
+    } else if found.is_empty() && def.marker.is_none() {
         found = find(&|name, deep| is_inside(def, name, deep), &def.mods);
+        // The rest of each folder goes along with what was recognised.
+        for r in &rels {
+            if let Some((dir, tops)) = found.iter_mut().find(|(d, _)| r.starts_with(d))
+                && let Some(top) = r.strip_prefix(dir).ok().and_then(|r| r.components().next()).map(|c| c.as_os_str().to_string_lossy().to_string())
+                && (r.strip_prefix(dir).is_ok_and(|r| r.components().count() > 1) || !is_leaflet(r))
+            {
+                tops.insert(top.clone(), text(&mods.join(&top)));
+            }
+        }
+    } else if let Some(marker) = def.marker.as_ref().filter(|_| found.is_empty()) {
+        // The same mod folder more than once: versions of it.
+        let dirs = marked(marker, &rels);
+        let names: Vec<String> = dirs.iter().map(|d| name_of(d).to_lowercase()).collect();
+        if (1..names.len()).any(|i| names[..i].contains(&names[i])) {
+            found = dirs.into_iter().map(|d| (d.clone(), BTreeMap::from([(String::new(), text(&mods.join(name_of(&d))))]))).collect();
+        }
+    }
+    // Loose files in several folders: versions, or parts the player may not want.
+    let has_place = |c: std::path::Component| {
+        let c = c.as_os_str();
+        let mut keys = def.beside.keys().map(|k| k.trim_end_matches('/')).chain(def.roots.iter().map(String::as_str)).chain(def.marker.as_deref());
+        keys.any(|k: &str| c.eq_ignore_ascii_case(k)) || Path::new(c).extension().is_some_and(|e| e == "uplugin")
+    };
+    if found.is_empty() && !rels.iter().any(|r| r.components().any(has_place)) {
+        for r in &rels {
+            if let Some(to) = loose(def, r) {
+                found.entry(r.parent().unwrap_or(Path::new("")).to_path_buf()).or_default().insert(name_of(r), text(&to));
+            }
+        }
+        // What lies outside the folders goes with none of them.
+        found.retain(|d, _| !d.as_os_str().is_empty());
     }
     if found.len() < 2 || found.contains_key(Path::new("")) {
         return None;
@@ -604,6 +683,9 @@ fn rdr2_layout(game: &Game, root: &Path, stem: &str) -> crate::rdr2::Layout {
     walk(root, &mut files);
     files.sort();
     let files: Vec<PathBuf> = files.iter().filter_map(|f| Some(f.strip_prefix(root).ok()?.to_path_buf())).collect();
+    if game.def.is_some_and(|d| d.addins.is_some()) {
+        return crate::dragonage::layout(root, &files);
+    }
     let there: Vec<String> = records::load(game.steam.appid).mods.into_iter().flat_map(|r| r.files).collect();
     crate::rdr2::layout(&files, stem, &there)
 }
@@ -664,6 +746,8 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
             })
             .min_by_key(|a| a.components().count())
     };
+    let rels: Vec<PathBuf> = files.iter().map(|f| rel(f)).collect();
+    let whole = whole_mods(def, &rels);
     let first = |r: &Path| r.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
     // A script extender may come without a Data folder: its loader goes beside the game.
     let is_loader = |r: &Path| def.plugins.is_some_and(|k| r.as_os_str().eq_ignore_ascii_case(crate::bethesda::extender(k).loader));
@@ -671,7 +755,7 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
     let is_inside = |r: &Path| is_inside(def, &first(r), r.components().count() > 1);
     // Script Merger and the like come with folders of the game inside.
     let tool = files.iter().filter(|f| rel(f).components().count() <= 2).find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy()));
-    if let Some(b) = base(&is_root).filter(|_| tool.is_none()) {
+    if let Some(b) = base(&is_root).filter(|b| tool.is_none() && !whole.iter().any(|w| b.starts_with(w))) {
         // Extenders and their plugins bring their source code along.
         let has_source = def.plugins.is_some();
         // The Witcher 3: a folder with the mod and what it changes in the game's.
@@ -687,6 +771,18 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         }
         return Ok(plan);
     }
+    if let Some(to) = &def.uplugins {
+        for p in rels.iter().filter(|r| r.extension().is_some_and(|e| e.eq_ignore_ascii_case("uplugin"))) {
+            let d = p.parent().unwrap_or(Path::new(""));
+            let name = if d.as_os_str().is_empty() { p.file_stem().unwrap_or_default().to_string_lossy().to_string() } else { name_of(d) };
+            plan.files.extend(files.iter().filter_map(|f| Some((f.clone(), Path::new(to).join(&name).join(rel(f).strip_prefix(d).ok()?)))));
+        }
+        if !plan.files.is_empty() {
+            return Ok(plan);
+        }
+    }
+    // A program that brings what it changes in the game, some folders below.
+    let of_a_program = |b: &Path| rels.iter().any(|r| r.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && r.parent().is_some_and(|d| d != b && b.starts_with(d)));
     // By name first: a loader comes with .dlls like the ones of its mods.
     let is_beside = |k: &str, r: &Path| {
         let (name, deep) = (first(r).to_lowercase(), r.components().count() > 1);
@@ -698,7 +794,7 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
     };
     let beside = |exact: bool| {
         let keys = def.beside.iter().filter(move |(k, _)| k.starts_with("*.") != exact);
-        keys.filter_map(|(k, to)| Some((base(&|r| is_beside(k, r))?, to))).min_by_key(|(b, _)| b.components().count())
+        keys.filter_map(|(k, to)| Some((base(&|r| is_beside(k, r))?, to))).filter(|(b, _)| !of_a_program(b)).min_by_key(|(b, _)| b.components().count())
     };
     if let Some((b, to)) = beside(true).or_else(|| beside(false)) {
         for f in &files {
@@ -711,17 +807,7 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         return Ok(plan);
     }
     if let Some(marker) = &def.marker {
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        for f in &files {
-            let r = rel(f);
-            let comps: Vec<_> = r.components().collect();
-            if let Some(i) = comps.iter().position(|c| c.as_os_str().eq_ignore_ascii_case(marker)) {
-                let d: PathBuf = comps[..i].iter().collect();
-                if !dirs.contains(&d) {
-                    dirs.push(d);
-                }
-            }
-        }
+        let dirs = marked(marker, &files.iter().map(|f| rel(f)).collect::<Vec<_>>());
         for d in &dirs {
             let name = if d.as_os_str().is_empty() { format!("{}{}", def.prefix, stem.replace(' ', "")) } else { name_of(d) };
             let to = def.folders.iter().find(|(p, _)| name.to_lowercase().starts_with(&p.to_lowercase())).map_or(mods, |(_, dir)| Path::new(dir));
@@ -736,6 +822,8 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         }
     }
     if let Some(b) = base(&is_inside) {
+        let own = if b.as_os_str().is_empty() { stem.to_string() } else { name_of(&b) };
+        let mods = if def.wrap { mods.join(own) } else { mods.to_path_buf() };
         for f in &files {
             if let Ok(r) = rel(f).strip_prefix(&b)
                 && !top_doc(r)
@@ -746,9 +834,8 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         return Ok(plan);
     }
     for f in &files {
-        let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if let Some(dir) = def.loose.get(&ext) {
-            plan.files.push((f.clone(), Path::new(dir).join(name_of(f))));
+        if let Some(to) = loose(def, f) {
+            plan.files.push((f.clone(), to));
         }
     }
     if plan.files.is_empty() {
@@ -794,9 +881,10 @@ fn left_out(left: &[PathBuf]) -> Option<String> {
 fn plan_staged(def: &GameDef, root: &Path) -> Result<Plan> {
     let mut files = Vec::new();
     walk(root, &mut files);
+    let own = |r: &Path| r.to_string_lossy().starts_with(".lin-mods-");
     let from_root = files.iter().filter_map(|f| f.strip_prefix(root).ok()).any(|r| {
         let first = r.components().next().map(|c| c.as_os_str().to_os_string()).unwrap_or_default();
-        r.components().count() > 1 && def.roots.iter().any(|x| first.eq_ignore_ascii_case(x))
+        own(r) || r.components().count() > 1 && def.roots.iter().any(|x| first.eq_ignore_ascii_case(x))
     });
     let base = if from_root { Path::new("") } else { Path::new(&def.mods) };
     let mut plan = Plan::default();
@@ -877,6 +965,9 @@ fn install_from(
     let tmp = TempDir::new()?;
     extract(archive, &tmp.0)?;
     let tmp = unwrap(tmp)?;
+    if game.def.is_some_and(|d| d.addins.is_some()) {
+        open_dazips(&tmp.0)?;
+    }
     let stem = clean_stem(archive);
     // The stem becomes a folder name under Mods/: "..zip" would make it "." or "..",
     // and replacing that folder deletes the mods folder or the whole game.
@@ -911,7 +1002,7 @@ fn install_from(
     if game.loader != Loader::Smapi
         && let Some((base, module)) = fomod::find(&tmp.0).or_else(|| {
             let def = game.def.filter(|_| game.loader == Loader::Files)?;
-            let m = if def.lml { rdr2_versions(game, &tmp.0, &stem) } else { variants(def, &tmp.0, &stem).map(Ok) };
+            let m = if def.lml || def.addins.is_some() { rdr2_versions(game, &tmp.0, &stem) } else { variants(def, &tmp.0, &stem).map(Ok) };
             Some((tmp.0.clone(), m?))
         })
     {
@@ -940,7 +1031,7 @@ fn install_from(
         Loader::Smapi => plan_smapi(game, &tmp.0, &stem),
         Loader::MelonLoader | Loader::BepInEx => plan_unity(game, &tmp.0, &stem),
         Loader::Files if staged => plan_staged(game.def.context("game definition")?, &tmp.0),
-        Loader::Files if game.def.is_some_and(|d| d.lml) => plan_rdr2(game, &tmp.0, &stem),
+        Loader::Files if game.def.is_some_and(|d| d.lml || d.addins.is_some()) => plan_rdr2(game, &tmp.0, &stem),
         Loader::Files => plan_files(game.def.context("game definition")?, &tmp.0, &stem),
     }?;
     let warning = warning.or(crate::bethesda::add_launcher(game, &mut plan.files)).or_else(|| left_out(&plan.left));

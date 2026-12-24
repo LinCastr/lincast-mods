@@ -33,22 +33,24 @@ for the first of these that it finds:
 | `marker` | A file or folder every mod has. The folder holding it is the mod, and goes to `mods`. |
 | `inside` | What a mod puts directly in `mods`: folder names, or `"*.ext"`. |
 | `beside` | A file, a folder (`"Name/"`) or `"*.ext"`, and where the folder of the archive that has it goes. Names come before `"*.ext"`. |
-| `loose` | Loose files by extension, and the folder each goes to. |
+| `loose` | Loose files by extension (`pak`, or a longer `"partsbnd.dcx"`), and the folder each goes to. When they come in several folders, the app asks which. |
 
 And these say where things go:
 
 | Key | Meaning |
 | --- | --- |
 | `mods` | Where mods go. `""` is the game folder itself. |
+| `wrap` | `true` when the game wants each mod in a folder of its own in `mods`: the one that has something of `inside`, or one with the archive's name. |
 | `prefix` | Put before a mod folder's name when the archive doesn't name it. |
 | `folders` | Mod folders whose name starts with the key go to another folder. |
 | `user` | A folder of the Windows user where the game reads mods. The other keys call it `.lin-mods-user`, the name of the link that the app makes to it in the game folder. |
-| `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion`, `oblivionremastered` or `starfield`. |
+| `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion`, `oblivionremastered`, `morrowind` or `starfield`. |
 | `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
 | `settings` | The game's settings files, in the same way. |
 | `launch` | Programs that have to start in the place of the game's: `{ name, has, program, with, args }`. When the file `has` is in the game folder, the app shows the launch option that starts `with` instead of `program`. |
 | `needs` | What some mods don't work without: `{ name, mods, has, page }`. When a mod that is on has files like `mods` (`"folder/"` or `"*.ext"`) and none of the files of `has` is in the game folder, the app says so, with a link to `page`. |
 | `lml` | `true` for Red Dead Redemption 2, whose archives mix several kinds of mod. The other keys about where files go aren't used. |
+| `addins` | Dragon Age: Origins' `AddIns.xml`, in the Windows user's folder. |
 | `dlls` | DLLs that Proton has to load from the game folder, when a mod brings them. |
 
 ```toml

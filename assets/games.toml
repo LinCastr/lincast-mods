@@ -164,6 +164,18 @@ needs = [
 ]
 
 [[game]]
+name = "The Elder Scrolls III: Morrowind"
+steam = [22320]
+loader = "files"
+nexus = "morrowind"
+mods = "Data Files"
+plugins = "morrowind"
+roots = ["Data Files"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "icons", "bookart", "fonts", "sound", "music", "splash", "video", "mwse", "shaders", "distantland"]
+beside = { "MWSE.dll" = "", "MGEXEgui.exe" = "" }
+dlls = ["d3d8.dll", "dinput8.dll"]
+
+[[game]]
 name = "The Elder Scrolls IV: Oblivion"
 steam = [22330]
 loader = "files"
@@ -452,6 +464,145 @@ beside = { "Mods/" = ".lin-mods-user", "Tray/" = ".lin-mods-user" }
 loose = { package = ".lin-mods-user/Mods", ts4script = ".lin-mods-user/Mods", trayitem = ".lin-mods-user/Tray", blueprint = ".lin-mods-user/Tray", bpi = ".lin-mods-user/Tray", householdbinary = ".lin-mods-user/Tray", hhi = ".lin-mods-user/Tray", sgi = ".lin-mods-user/Tray", room = ".lin-mods-user/Tray", rmi = ".lin-mods-user/Tray" }
 saves = ["Documents/Electronic Arts/The Sims 4/saves"]
 
+[[game]]
+name = "Mount & Blade II: Bannerlord"
+steam = [261550]
+loader = "files"
+nexus = "mountandblade2bannerlord"
+mods = "Modules"
+marker = "SubModule.xml"
+roots = ["Modules", "bin"]
+launch = [{ name = "BLSE", has = "bin/Win64_Shipping_Client/Bannerlord.BLSE.Launcher.exe", program = "TaleWorlds.MountAndBlade.Launcher.exe", with = "Bannerlord.BLSE.Launcher.exe" }]
+settings = ["Documents/Mount and Blade II Bannerlord/Configs/LauncherData.xml", "Documents/Mount and Blade II Bannerlord/Configs/BannerlordConfig.txt", "Documents/Mount and Blade II Bannerlord/Configs/engine_config.txt"]
+saves = ["Documents/Mount and Blade II Bannerlord/Game Saves"]
+
+[[game]]
+name = "Blade and Sorcery"
+steam = [629730]
+loader = "files"
+nexus = "bladeandsorcery"
+mods = "BladeAndSorcery_Data/StreamingAssets/Mods"
+marker = "manifest.json"
+roots = ["BladeAndSorcery_Data"]
+
+[[game]]
+name = "7 Days to Die"
+steam = [251570]
+loader = "files"
+nexus = "7daystodie"
+mods = "Mods"
+marker = "ModInfo.xml"
+roots = ["Mods", "7DaysToDie_Data", "Data"]
+
+[[game]]
+name = "No Man's Sky"
+steam = [275850]
+loader = "files"
+nexus = "nomanssky"
+mods = "GAMEDATA/MODS"
+wrap = true
+inside = ["audio", "fonts", "globals", "input", "language", "materials", "metadata", "models", "music", "pipelines", "scenes", "shaders", "textures", "ui"]
+roots = ["GAMEDATA", "Binaries"]
+
+[[game]]
+name = "Dragon Age: Origins"
+steam = [47810, 17450]
+loader = "files"
+nexus = "dragonage"
+user = "Documents/BioWare/Dragon Age"
+mods = ".lin-mods-user/packages/core/override"
+addins = "Documents/BioWare/Dragon Age/Settings/AddIns.xml"
+settings = ["Documents/BioWare/Dragon Age/Settings/DragonAge.ini", "Documents/BioWare/Dragon Age/Settings/KeyBindings.ini"]
+saves = ["Documents/BioWare/Dragon Age/Characters"]
+
+[[game]]
+name = "Sekiro: Shadows Die Twice"
+steam = [814380]
+loader = "files"
+nexus = "sekiro"
+# Mod Engine reads the files of mods from "mods".
+mods = "mods"
+dlls = ["dinput8.dll", "d3d11.dll"]
+needs = [{ name = "Mod Engine", mods = "mods/", has = ["dinput8.dll"], page = "https://www.nexusmods.com/sekiro/mods/6" }]
+
+[game.loose]
+"partsbnd.dcx" = "mods/parts"
+"fsb" = "mods/sound"
+"parambnd.dcx" = "mods/param/gameparam"
+
+[game.beside]
+"dinput8.dll" = ""
+"d3d11.dll" = ""
+"reshade-shaders/" = ""
+"mod/" = ""
+"mods/" = ""
+"action/" = "mods"
+"chr/" = "mods"
+"cutscene/" = "mods"
+"event/" = "mods"
+"facegen/" = "mods"
+"font/" = "mods"
+"map/" = "mods"
+"menu/" = "mods"
+"msg/" = "mods"
+"mtd/" = "mods"
+"obj/" = "mods"
+"other/" = "mods"
+"param/" = "mods"
+"parts/" = "mods"
+"script/" = "mods"
+"sfx/" = "mods"
+"shader/" = "mods"
+"sound/" = "mods"
+
+[[game]]
+name = "DARK SOULS III"
+steam = [374320]
+loader = "files"
+nexus = "darksouls3"
+# Mod Engine reads the files of mods from "mod".
+mods = "Game/mod"
+roots = ["Game"]
+dlls = ["Game/dinput8.dll", "Game/d3d11.dll"]
+needs = [{ name = "Mod Engine", mods = "Game/mod/", has = ["Game/dinput8.dll", "Game/modengine2_launcher.exe"], page = "https://www.nexusmods.com/darksouls3/mods/332" }]
+launch = [
+    { name = "Seamless Co-op", has = "Game/ds3sc_launcher.exe", program = "DarkSoulsIII.exe", with = "ds3sc_launcher.exe" },
+    { name = "ModEngine 2", has = "Game/modengine2_launcher.exe", program = "DarkSoulsIII.exe", with = "modengine2_launcher.exe", args = "-t ds3 -c config_darksouls3.toml" },
+]
+
+[game.loose]
+"partsbnd.dcx" = "Game/mod/parts"
+"fsb" = "Game/mod/sound"
+"parambnd.dcx" = "Game/mod/param/gameparam"
+
+[game.beside]
+"dinput8.dll" = "Game"
+"d3d11.dll" = "Game"
+"ds3sc_launcher.exe" = "Game"
+"SeamlessCoop/" = "Game"
+"modengine2_launcher.exe" = "Game"
+"reshade-shaders/" = "Game"
+"mod/" = "Game"
+"mods/" = "Game"
+"action/" = "Game/mod"
+"chr/" = "Game/mod"
+"cutscene/" = "Game/mod"
+"event/" = "Game/mod"
+"facegen/" = "Game/mod"
+"font/" = "Game/mod"
+"map/" = "Game/mod"
+"menu/" = "Game/mod"
+"msg/" = "Game/mod"
+"mtd/" = "Game/mod"
+"obj/" = "Game/mod"
+"other/" = "Game/mod"
+"param/" = "Game/mod"
+"parts/" = "Game/mod"
+"script/" = "Game/mod"
+"sfx/" = "Game/mod"
+"shader/" = "Game/mod"
+"sound/" = "Game/mod"
+
 # Unreal Engine: the app finds the folders by itself.
 
 [[game]]
@@ -494,6 +645,29 @@ name = "TEKKEN 8"
 steam = [1778820]
 loader = "files"
 nexus = "tekken8"
+unreal = true
+
+[[game]]
+name = "Stellar Blade"
+steam = [3489700]
+loader = "files"
+nexus = "stellarblade"
+unreal = true
+# Outfits for the Custom Nanosuit System.
+loose = { "dekcns.json" = "SB/Content/Paks/~mods/CustomNanosuitSystem", "dekani.json" = "SB/Content/Paks/~mods/CustomNanosuitSystem" }
+
+[[game]]
+name = "FINAL FANTASY VII REMAKE INTERGRADE"
+steam = [1462040]
+loader = "files"
+nexus = "finalfantasy7remake"
+unreal = true
+
+[[game]]
+name = "FINAL FANTASY VII REBIRTH"
+steam = [2909400]
+loader = "files"
+nexus = "finalfantasy7rebirth"
 unreal = true
 
 [[game]]

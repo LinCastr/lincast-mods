@@ -13,6 +13,7 @@ mod deps;
 mod desktop;
 mod diagnose;
 mod downloads;
+mod dragonage;
 mod fetch;
 mod files;
 mod fomod;

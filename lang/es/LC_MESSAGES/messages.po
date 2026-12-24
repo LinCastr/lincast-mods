@@ -1619,3 +1619,9 @@ msgstr "Ninguna de estas"
 
 msgid "this is an .omod, which only Oblivion Mod Manager opens: look for another version on the mod's page"
 msgstr "esto es un .omod, que solo abre Oblivion Mod Manager: busca otra versión en la página del mod"
+
+msgid "open {} once so it writes its settings, then try again"
+msgstr "abre {} una vez para que cree su configuración y vuelve a intentarlo"
+
+msgid "AddIns.xml isn't as the game writes it"
+msgstr "AddIns.xml no está como lo escribe el juego"

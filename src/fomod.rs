@@ -248,7 +248,7 @@ pub fn versions(name: &str, always: Items, groups: Vec<(String, Vec<(String, Ite
 }
 
 /// ModuleConfig.xml is UTF-8 or UTF-16, with or without a mark saying which.
-fn decode(b: &[u8]) -> String {
+pub fn decode(b: &[u8]) -> String {
     let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| f(*c)).collect::<Vec<_>>());
     let s = match b {
         [0xff, 0xfe, rest @ ..] => wide(rest, u16::from_le_bytes),
