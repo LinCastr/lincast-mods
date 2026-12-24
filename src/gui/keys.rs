@@ -282,6 +282,50 @@ fn fake() -> Option<PathBuf> {
     if cfg!(debug_assertions) { std::env::var_os("LINCAST_CONTROLLER").map(PathBuf::from) } else { None }
 }
 
+// ---- Size ---------------------------------------------------------------------
+
+/// Is this Steam's game mode (Steam Deck, Big Picture under gamescope)?
+fn game_mode() -> bool {
+    ["GAMESCOPE_WAYLAND_DISPLAY", "SteamGamepadUI"].iter().any(|v| std::env::var_os(v).is_some())
+}
+
+/// How much bigger everything is, in percent. The screen of the Deck is small.
+fn percent(chosen: u32) -> u32 {
+    match chosen {
+        0 if std::env::var_os("SteamDeck").is_some_and(|v| v == "1") => 125,
+        0 => 100,
+        n => n.clamp(75, 300),
+    }
+}
+
+/// Applies the size chosen in Settings, on top of what the system says about the screen.
+pub fn apply_size(ui: &AppWindow) {
+    let w = ui.window();
+    let Some(base) = w.with_winit_window(|w| w.scale_factor() as f32) else { return };
+    let scale = base * percent(crate::config::load().size) as f32 / 100.0;
+    if (scale - w.scale_factor()).abs() > 0.001 {
+        let size = w.size().to_logical(scale);
+        let _ = w.dispatch_event_with_result(WindowEvent::ScaleFactorChanged { scale_factor: scale });
+        let _ = w.dispatch_event_with_result(WindowEvent::Resized { size });
+    }
+}
+
+/// Once the window is on the screen: its size and, in the game mode, all of the screen.
+pub fn when_shown(ui: &AppWindow) {
+    if ui.window().with_winit_window(|_| ()).is_none() {
+        let weak = ui.as_weak();
+        return slint::Timer::single_shot(Duration::from_millis(20), move || {
+            if let Some(ui) = weak.upgrade() {
+                when_shown(&ui);
+            }
+        });
+    }
+    if game_mode() {
+        ui.window().set_fullscreen(true);
+    }
+    apply_size(ui);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

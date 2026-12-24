@@ -1070,6 +1070,9 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     });
 }
 
+/// The choices of size in Settings, in percent.
+const SIZES: [u32; 6] = [0, 100, 125, 150, 175, 200];
+
 /// Original WAYLAND_DISPLAY, when the app opens through XWayland (see `prefer_x11`).
 static WAYLAND_DISPLAY: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
 
@@ -1280,6 +1283,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             _ => 0,
         });
     }
+    let size = config::load().size;
+    ui.set_size_mode(SIZES.iter().position(|s| *s == size).unwrap_or(0) as i32);
     apply_theme(&ui);
     notes_init(&ui);
     {
@@ -1427,6 +1432,15 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return EventResult::Propagate };
             match ev {
                 WindowEvent::ModifiersChanged(m) => held.set(m.state()),
+                // Another screen: the size chosen in Settings goes on top of its own.
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    let weak = weak.clone();
+                    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                        if let Some(ui) = weak.upgrade() {
+                            keys::apply_size(&ui);
+                        }
+                    });
+                }
                 WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
                     let now = ui.global::<Keys>();
                     if let Some(act) = keys::of_keyboard(&event.logical_key, held.get(), now.get_typing(), now.get_popup()) {
@@ -2031,6 +2045,17 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let weak = ui.as_weak();
+        ui.on_size_changed(move |i| {
+            let mut cfg = config::load();
+            cfg.size = SIZES[i.clamp(0, 5) as usize];
+            config::save(&cfg);
+            if let Some(ui) = weak.upgrade() {
+                keys::apply_size(&ui);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
         ui.on_theme_changed(move |i| {
             let mut cfg = config::load();
             cfg.theme = if i == 1 { "wallust".into() } else { "default".into() };
@@ -2077,6 +2102,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let weak = ui.as_weak();
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
             if let Some(ui) = weak.upgrade() {
+                keys::when_shown(&ui);
                 keys::watch_controllers(&ui);
             }
         });

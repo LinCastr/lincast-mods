@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On a Steam Deck: full screen in the game mode, bigger text, and holding a finger on a mod opens its
+  menu. "Size" in Settings makes everything bigger on any screen.
 - Everything works without a mouse: Tab and the arrows walk, Enter or Space presses, Shift+F10 opens a
   mod's menu, Ctrl+F searches, Ctrl+Page Up and Down change the tab, Escape goes back. In Order and
   Plugins, Enter takes a row and the arrows move it. A controller does the same, and screen readers say

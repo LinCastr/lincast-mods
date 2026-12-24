@@ -15,6 +15,9 @@ pub struct Config {
     /// Interface language: "auto" (empty), "en" or "pt".
     #[serde(default)]
     pub lang: String,
+    /// How big the interface is, in percent (0: the app chooses).
+    #[serde(default)]
+    pub size: u32,
     /// The app doesn't update itself.
     #[serde(default)]
     pub no_updates: bool,

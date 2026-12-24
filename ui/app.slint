@@ -926,6 +926,8 @@ component ModRow inherits Rectangle {
     property <length> menu-y;
     // First click on "Remove" asks for confirmation; it goes away by itself after 3 s.
     property <bool> confirm;
+    // The press that is going on has opened the menu.
+    property <bool> long;
     property <bool> hovered: ta.has-hover || rm.has-hover;
     height: 44px;
     border-radius: Theme.radius;
@@ -934,6 +936,7 @@ component ModRow inherits Rectangle {
     ta := TouchArea {
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.long = false;
                 root.picked(e.modifiers.control, e.modifiers.shift);
             }
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
@@ -1041,6 +1044,19 @@ component ModRow inherits Rectangle {
                     danger: true;
                     clicked => { root.remove(); }
                 }
+            }
+        }
+    }
+    // A finger has no right button: holding it down opens the menu.
+    Timer {
+        interval: 600ms;
+        running: ta.pressed && !root.long;
+        triggered => {
+            root.long = true;
+            if abs(ta.mouse-x - ta.pressed-x) < 8px && abs(ta.mouse-y - ta.pressed-y) < 8px {
+                root.menu-x = ta.mouse-x;
+                root.menu-y = ta.mouse-y;
+                menu.show();
             }
         }
     }
@@ -1200,6 +1216,8 @@ component SettingsPage inherits VerticalLayout {
     in property <string> wallust-path;
     in-out property <int> theme-mode;
     in-out property <int> lang-mode;
+    in-out property <int> size-mode;
+    callback size-changed(int);
     callback save-key(string);
     // Only a build the Nexus registered can sign in through the site.
     in property <bool> can-sign-in;
@@ -1369,6 +1387,20 @@ component SettingsPage inherits VerticalLayout {
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
+    }
+
+    Text {
+        text: @tr("Size");
+        color: Theme.text;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            label: @tr("Size");
+            options: [@tr("Automatic"), "100%", "125%", "150%", "175%", "200%"];
+            current <=> root.size-mode;
+            changed(i) => { root.size-changed(i); }
+        }
     }
 
     Rectangle { height: 22px; }
@@ -2704,6 +2736,8 @@ export component AppWindow inherits Window {
     in property <string> wallust-path;
     in-out property <int> theme-mode;
     in-out property <int> lang-mode;
+    in-out property <int> size-mode;
+    callback size-changed(int);
     // Game page: 0 its mods, 1 browse, 2 conflicts between mods.
     in-out property <int> game-tab;
     in property <bool> has-nexus;
@@ -2952,6 +2986,8 @@ export component AppWindow inherits Window {
                     wallust-path: root.wallust-path;
                     theme-mode <=> root.theme-mode;
                     lang-mode <=> root.lang-mode;
+                    size-mode <=> root.size-mode;
+                    size-changed(i) => { root.size-changed(i); }
                     lang-changed(i) => { root.lang-changed(i); }
                     save-key(k) => { root.save-key(k); }
                     can-sign-in: root.can-sign-in;
