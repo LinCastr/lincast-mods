@@ -491,3 +491,30 @@ msgstr "Adicionar programa"
 
 msgid "Running"
 msgstr "Aberto"
+
+msgid "Notifications ({})"
+msgstr "Notificações ({})"
+
+msgid "Update to {}"
+msgstr "Atualizar para {}"
+
+msgid "Size"
+msgstr "Tamanho"
+
+msgid "{0}. {1}"
+msgstr "{0}. {1}"
+
+msgid "Sorted from A to Z"
+msgstr "Em ordem de A a Z"
+
+msgid "Sorted from Z to A"
+msgstr "Em ordem de Z a A"
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Sort by"
+msgstr "Ordenar por"

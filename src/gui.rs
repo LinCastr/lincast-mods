@@ -15,6 +15,7 @@ mod downloads_page;
 mod files_prompt;
 mod fomod_prompt;
 mod import_list;
+mod keys;
 mod labels_menu;
 mod order_tab;
 mod plugins_tab;
@@ -1421,9 +1422,18 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let (weak, state) = (ui.as_weak(), state.clone());
         // X11 sends one event per file; group the ones that arrive together.
         let pending: Rc<RefCell<Vec<PathBuf>>> = Rc::default();
+        let held = std::cell::Cell::new(slint::winit_030::winit::keyboard::ModifiersState::empty());
         ui.window().on_winit_window_event(move |_, ev| {
             let Some(ui) = weak.upgrade() else { return EventResult::Propagate };
             match ev {
+                WindowEvent::ModifiersChanged(m) => held.set(m.state()),
+                WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
+                    let now = ui.global::<Keys>();
+                    if let Some(act) = keys::of_keyboard(&event.logical_key, held.get(), now.get_typing(), now.get_popup()) {
+                        keys::press(&ui, act);
+                        return EventResult::PreventDefault;
+                    }
+                }
                 WindowEvent::HoveredFile(_) => ui.set_drop_hover(true),
                 WindowEvent::HoveredFileCancelled => ui.set_drop_hover(false),
                 WindowEvent::DroppedFile(p) => {
@@ -2063,6 +2073,14 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         set_msg(&ui, p.clone(), true);
     }
     snapshot_mode(&ui, &state);
+    {
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            if let Some(ui) = weak.upgrade() {
+                keys::watch_controllers(&ui);
+            }
+        });
+    }
     let r = ui.run();
     ipc::cleanup();
     r?;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Everything works without a mouse: Tab and the arrows walk, Enter or Space presses, Shift+F10 opens a
+  mod's menu, Ctrl+F searches, Ctrl+Page Up and Down change the tab, Escape goes back. In Order and
+  Plugins, Enter takes a row and the arrows move it. A controller does the same, and screen readers say
+  what everything is.
 - Lists of Wabbajack for Skyrim and Fallout: drop the `.wabbajack` file on the window. It becomes a new
   profile with the list's mods, order, plugins and settings, without Mod Organizer. What the app can't
   make (merged patches) is said before anything is downloaded.

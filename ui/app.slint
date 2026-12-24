@@ -120,8 +120,111 @@ export struct ConflictItem {
     files: string,
 }
 
+// What the keyboard needs to know. The arrows, a controller and the shortcuts are in
+// src/gui/keys.rs.
+export global Keys {
+    // A dialog is open: only what is in it can be reached.
+    in-out property <bool> modal;
+    // A menu is open.
+    in-out property <bool> popup;
+    // The text cursor is in a field.
+    in-out property <bool> typing;
+    // Goes up when a key opens another tab, which takes the focus.
+    in-out property <int> tab;
+    // Goes up to put the cursor in the search field of the page.
+    in-out property <int> find;
+    // Rows are made again when something changes: the one with this key takes the focus back.
+    in-out property <string> key;
+    in-out property <string> over-key;
+    // The last one that had the focus, for when a dialog closes.
+    in-out property <int> count;
+}
+
+// Makes its parent reachable with the keyboard, and says what it is to screen readers.
+component Focus inherits FocusScope {
+    in property <string> label;
+    in property <string> key;
+    // It is in a dialog or in a menu.
+    in property <bool> over;
+    // False when something else does the same (a row and the switch in it).
+    in property <bool> stop: true;
+    callback act();
+    // The keys that aren't Enter or Space.
+    callback other(KeyEvent) -> EventResult;
+    property <int> mine;
+    property <bool> modal: Keys.modal;
+    enabled: root.stop && (root.over || !Keys.modal);
+    focus-on-click: false;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.act(); }
+    init => {
+        if root.enabled && root.key != "" && root.key == (root.over ? Keys.over-key : Keys.key) {
+            self.focus();
+        }
+    }
+    changed modal => {
+        if !root.modal && root.enabled && !root.over && ((root.mine > 0 && root.mine == Keys.count) || (root.key != "" && root.key == Keys.key)) {
+            self.focus();
+        }
+    }
+    changed has-focus => {
+        if self.has-focus {
+            if root.over {
+                Keys.over-key = root.key;
+            } else {
+                Keys.key = root.key;
+                Keys.count += 1;
+                root.mine = Keys.count;
+            }
+        }
+    }
+    key-pressed(e) => {
+        if e.text == Key.Return || e.text == " " {
+            root.act();
+            return accept;
+        }
+        return root.other(e);
+    }
+    if root.has-focus: Rectangle {
+        border-radius: Theme.radius;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+// Something to click, also with the keyboard.
+component Press inherits TouchArea {
+    in property <string> label;
+    in property <string> key;
+    in property <bool> over;
+    in property <bool> stop: true;
+    // Room between a text and the line around it.
+    in property <length> room;
+    public function take() {
+        focus.focus();
+    }
+    mouse-cursor: pointer;
+    focus := Focus {
+        x: -root.room;
+        y: root.room > 0px ? min(0px, (parent.height - 24px) / 2) : 0px;
+        width: parent.width + 2 * root.room;
+        height: root.room > 0px ? max(24px, parent.height) : parent.height;
+        label: root.label;
+        key: root.key;
+        over: root.over;
+        stop: root.stop && root.enabled;
+        act => { root.clicked(); }
+    }
+}
+
 component Toggle inherits Rectangle {
     in-out property <bool> on;
+    in property <string> label;
+    in property <string> key;
+    in property <bool> over;
+    in property <bool> stop: true;
     callback toggled(bool);
     width: 32px;
     height: 18px;
@@ -137,12 +240,26 @@ component Toggle inherits Rectangle {
         border-radius: self.height / 2;
         background: on ? Theme.on-accent : Theme.dim;
     }
+    function flip() {
+        root.on = !root.on;
+        root.toggled(root.on);
+    }
     TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.on = !root.on;
-            root.toggled(root.on);
-        }
+        clicked => { root.flip(); }
+    }
+    if root.stop: Focus {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        accessible-role: switch;
+        accessible-checkable: true;
+        accessible-checked: root.on;
+        label: root.label;
+        key: root.key;
+        over: root.over;
+        act => { root.flip(); }
     }
 }
 
@@ -151,6 +268,9 @@ component Button inherits Rectangle {
     in property <image> icon;
     in property <bool> primary;
     in property <bool> enabled: true;
+    // For the ones that may show only their icon.
+    in property <string> label: root.text;
+    in property <bool> over;
     callback clicked;
     height: 32px;
     min-width: lay.preferred-width;
@@ -178,8 +298,10 @@ component Button inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.label;
+        over: root.over;
+        stop: root.enabled;
         clicked => { if root.enabled { root.clicked(); } }
     }
 }
@@ -189,6 +311,9 @@ component SearchBox inherits Rectangle {
     in-out property <string> text;
     in property <string> hint: @tr("Search mods");
     callback edited(string);
+    in property <bool> over;
+    property <int> find: Keys.find;
+    changed find => { if !root.over && !Keys.modal { input.focus(); } }
     height: 32px;
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -211,6 +336,9 @@ component SearchBox inherits Rectangle {
                 font-size: 13px;
                 vertical-alignment: center;
                 single-line: true;
+                enabled: root.over || !Keys.modal;
+                accessible-label: root.hint;
+                changed has-focus => { Keys.typing = self.has-focus; if self.has-focus && !root.over { Keys.key = ""; } }
                 edited => { root.edited(self.text); }
             }
             if root.text == "": Text {
@@ -242,6 +370,14 @@ component Segmented inherits Rectangle {
     in property <[string]> options;
     in-out property <int> current;
     callback changed(int);
+    in property <string> label;
+    in property <bool> over;
+    function pick(i: int) {
+        if i >= 0 && i < root.options.length {
+            root.current = i;
+            root.changed(i);
+        }
+    }
     height: 30px;
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -265,11 +401,22 @@ component Segmented inherits Rectangle {
             }
             ta := TouchArea {
                 mouse-cursor: pointer;
-                clicked => {
-                    root.current = i;
-                    root.changed(i);
-                }
+                clicked => { root.pick(i); }
             }
+        }
+    }
+    Focus {
+        accessible-role: combobox;
+        accessible-value: root.options[root.current];
+        label: root.label;
+        over: root.over;
+        act => { root.pick(root.current + 1 < root.options.length ? root.current + 1 : 0); }
+        other(e) => {
+            if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                root.pick(root.current + (e.text == Key.RightArrow ? 1 : -1));
+                return accept;
+            }
+            return reject;
         }
     }
 }
@@ -316,8 +463,9 @@ component GameRow inherits Rectangle {
             }
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: game.name;
+        key: "game " + game.appid;
         clicked => { root.clicked(); }
     }
 }
@@ -395,8 +543,8 @@ component BellButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.count > 0 ? @tr("Notifications ({})", root.count) : @tr("Notifications");
         clicked => { root.clicked(); }
     }
 }
@@ -433,8 +581,8 @@ component SideLink inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
         clicked => { root.clicked(); }
     }
 }
@@ -448,10 +596,15 @@ component GroupLabel inherits Text {
 
 component LinkText inherits Text {
     callback clicked;
+    in property <bool> over;
+    in property <bool> stop: true;
     color: lta.has-hover ? Theme.text : Theme.accent;
     font-size: 12px;
-    lta := TouchArea {
-        mouse-cursor: pointer;
+    lta := Press {
+        label: root.text;
+        room: 6px;
+        over: root.over;
+        stop: root.stop;
         clicked => { root.clicked(); }
     }
 }
@@ -500,8 +653,9 @@ component MenuItem inherits Rectangle {
         stroke: Theme.accent;
         stroke-width: 1.6px;
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
+        over: true;
         clicked => { root.clicked(); }
     }
 }
@@ -559,10 +713,12 @@ component ProfilePicker inherits Rectangle {
             }
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: @tr("Profile:") + " " + root.current;
         clicked => { menu.show(); }
     }
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => { Keys.popup = root.menu-open; }
     menu := PopupWindow {
         x: root.width - self.width;
         y: root.height + 4px;
@@ -699,7 +855,23 @@ component GroupRow inherits Rectangle {
                 menu.show();
             }
         }
+        Focus {
+            label: item.name + " " + item.version;
+            key: "group " + item.name;
+            act => { root.fold(); }
+            other(e) => {
+                if e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) {
+                    root.menu-x = 40px;
+                    root.menu-y = 30px;
+                    menu.show();
+                    return accept;
+                }
+                return reject;
+            }
+        }
     }
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => { Keys.popup = root.menu-open; }
     menu := PopupWindow {
         x: root.menu-x;
         y: root.menu-y;
@@ -770,7 +942,35 @@ component ModRow inherits Rectangle {
                 menu.show();
             }
         }
+        Focus {
+            label: item.name + " " + item.version + (item.update != "" ? " → " + item.update : "") + (item.missing != "" ? ". " + @tr("needs {}", item.missing) : "");
+            key: "mod " + item.id;
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: item.enabled;
+            act => { root.toggled(!item.enabled); }
+            other(e) => {
+                if e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) {
+                    root.menu-x = 40px;
+                    root.menu-y = 30px;
+                    menu.show();
+                    return accept;
+                }
+                if e.text == Key.Delete {
+                    if root.confirm {
+                        root.confirm = false;
+                        root.remove();
+                    } else {
+                        root.confirm = true;
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+        }
     }
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => { Keys.popup = root.menu-open; }
     menu := PopupWindow {
         x: root.menu-x;
         y: root.menu-y;
@@ -788,6 +988,10 @@ component ModRow inherits Rectangle {
                 MenuItem {
                     text: root.item.enabled ? @tr("Disable") : @tr("Enable");
                     clicked => { root.toggled(!root.item.enabled); }
+                }
+                if root.item.update != "": MenuItem {
+                    text: @tr("Update to {}", root.item.update);
+                    clicked => { root.update(); }
                 }
                 MenuItem {
                     text: root.item.selected ? @tr("Unselect") : @tr("Select");
@@ -980,6 +1184,7 @@ component ModRow inherits Rectangle {
                 x: parent.width - self.width;
                 y: (parent.height - self.height) / 2;
                 on: item.enabled;
+                stop: false;
                 toggled(v) => { root.toggled(v); }
             }
         }
@@ -1060,6 +1265,8 @@ component SettingsPage inherits VerticalLayout {
                 font-size: 13px;
                 vertical-alignment: center;
                 single-line: true;
+                accessible-label: @tr("API key");
+                changed has-focus => { Keys.typing = self.has-focus; }
                 accepted => {
                     if self.text != "" && !root.key-busy {
                         root.save-key(self.text);
@@ -1107,6 +1314,7 @@ component SettingsPage inherits VerticalLayout {
     Text {
         text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lincast-mods");
         color: Theme.text;
+        wrap: word-wrap;
     }
     if root.handler-ok: Text {
         text: @tr("Active.");
@@ -1132,6 +1340,7 @@ component SettingsPage inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Segmented {
+            label: @tr("LANGUAGE");
             options: [@tr("Automatic"), "English", "Português"];
             current <=> root.lang-mode;
             changed(i) => { root.lang-changed(i); }
@@ -1147,6 +1356,7 @@ component SettingsPage inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Segmented {
+            label: @tr("Colors");
             options: root.wallust-available ? [@tr("Default"), @tr("From wallpaper (wallust)")] : [@tr("Default")];
             current <=> root.theme-mode;
             changed(i) => { root.theme-changed(i); }
@@ -1175,6 +1385,7 @@ component SettingsPage inherits VerticalLayout {
             width: 32px;
             Toggle {
                 y: (parent.height - self.height) / 2;
+                label: root.can-update ? @tr("Update lincast-mods automatically") : @tr("Update the list of games automatically");
                 on <=> root.auto-update;
                 toggled(v) => { root.auto-update-changed(v); }
             }
@@ -1579,6 +1790,8 @@ component TabLink inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked;
+    property <int> tab: Keys.tab;
+    changed tab => { if root.selected { ta.take(); } }
     width: label.preferred-width;
     height: 30px;
     label := Text {
@@ -1596,8 +1809,10 @@ component TabLink inherits Rectangle {
         border-radius: 1px;
         background: Theme.accent;
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
+        room: 8px;
+        key: "tab " + root.text;
         clicked => { root.clicked(); }
     }
 }
@@ -1633,8 +1848,8 @@ component SourceButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: root.text;
         clicked => { root.clicked(); }
     }
 }
@@ -1684,8 +1899,9 @@ component BrowseRow inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 0;
                     max-width: self.preferred-width;
-                    name-ta := TouchArea {
-                        mouse-cursor: pointer;
+                    name-ta := Press {
+                        room: 6px;
+                        label: item.name + ". " + item.summary;
                         clicked => { root.open-url(item.page); }
                     }
                 }
@@ -1732,6 +1948,7 @@ component BrowseRow inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 text: item.state == 2 ? @tr("Update") : root.nexus ? @tr("Download") : @tr("Install");
                 primary: item.state == 2;
+                label: self.text + " " + item.name;
                 clicked => { root.install(); }
             }
         }
@@ -1799,6 +2016,16 @@ component FomodLine inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    Focus {
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: item.selected;
+        label: item.text + (item.hint != "" ? ". " + item.hint : "");
+        key: item.group + " " + item.option;
+        over: true;
+        stop: !item.header;
+        act => { root.clicked(); }
+    }
 }
 
 export struct SettingFile {
@@ -1826,6 +2053,7 @@ export struct SettingItem {
 component ValueField inherits Rectangle {
     in property <string> value;
     callback done(string);
+    in property <string> label;
     height: 30px;
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -1843,7 +2071,10 @@ component ValueField inherits Rectangle {
         vertical-alignment: center;
         single-line: true;
         accepted => { self.clear-focus(); }
+        enabled: !Keys.modal;
+        accessible-label: root.label;
         changed has-focus => {
+            Keys.typing = self.has-focus;
             if !self.has-focus && self.text != root.value {
                 root.done(self.text);
                 // The value in the file: what was typed may have been refused.
@@ -1905,11 +2136,14 @@ component SettingRow inherits VerticalLayout {
             if item.kind == 0: Toggle {
                 y: (parent.height - self.height) / 2;
                 on: item.on;
+                label: item.key;
+                key: "setting " + item.index;
                 toggled(v) => { root.change(v ? "true" : "false"); }
             }
             if item.kind == 1: ValueField {
                 y: (parent.height - self.height) / 2;
                 value: item.value;
+                label: item.key;
                 done(v) => { root.change(v); }
             }
             if item.kind == 2: Rectangle {
@@ -1940,8 +2174,9 @@ component SettingRow inherits VerticalLayout {
                     stroke: Theme.dim;
                     stroke-width: 1.5px;
                 }
-                ct := TouchArea {
-                    mouse-cursor: pointer;
+                ct := Press {
+                    label: item.key + ": " + item.value;
+                    key: "setting " + item.index;
                     clicked => { root.pick(); }
                 }
             }
@@ -1962,6 +2197,8 @@ struct Drag {
     // Row being dragged (-1: none) and the gap it would go to.
     from: int,
     gap: int,
+    // With the keyboard: Enter takes the row, the arrows move it, Enter leaves it there.
+    keys: bool,
 }
 
 // The part of a row that drags it.
@@ -1983,21 +2220,59 @@ component Grip inherits Rectangle {
         mouse-cursor: ns-resize;
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                root.drag = { from: root.index, gap: root.index };
+                root.drag = { from: root.index, gap: root.index, keys: false };
             } else if e.kind == PointerEventKind.up && root.drag.from >= 0 {
                 root.dropped();
-                root.drag = { from: -1, gap: 0 };
+                root.drag = { from: -1, gap: 0, keys: false };
             } else if e.kind == PointerEventKind.cancel {
-                root.drag = { from: -1, gap: 0 };
+                root.drag = { from: -1, gap: 0, keys: false };
             }
         }
         moved => { root.follow(self.absolute-position.y + self.mouse-y); }
     }
 }
 
+// The same for the keyboard.
+component Move inherits Focus {
+    in property <int> index;
+    in property <int> rows;
+    in-out property <Drag> drag;
+    callback dropped();
+    // Space, when the row isn't being moved.
+    callback flip();
+    property <bool> held: root.drag.keys && root.drag.from == root.index;
+    capture-key-pressed(e) => {
+        if !root.held {
+            if e.text == Key.Return {
+                root.drag = { from: root.index, gap: root.index, keys: true };
+                return accept;
+            }
+            return reject;
+        }
+        if e.text == Key.UpArrow {
+            root.drag.gap = max(0, root.drag.gap == root.index + 1 ? root.index - 1 : root.drag.gap - 1);
+        } else if e.text == Key.DownArrow {
+            root.drag.gap = min(root.rows, root.drag.gap == root.index ? root.index + 2 : root.drag.gap + 1);
+        } else if e.text == Key.Return {
+            root.dropped();
+            root.drag = { from: -1, gap: 0, keys: false };
+        } else {
+            root.drag = { from: -1, gap: 0, keys: false };
+        }
+        return accept;
+    }
+    act => { root.flip(); }
+    changed has-focus => {
+        if !self.has-focus && root.held {
+            root.drag = { from: -1, gap: 0, keys: false };
+        }
+    }
+}
+
 component OrderRow inherits Rectangle {
     in property <OrderItem> item;
     in property <int> index;
+    in property <int> rows;
     in-out property <Drag> drag;
     callback dropped();
     callback follow(length);
@@ -2006,6 +2281,14 @@ component OrderRow inherits Rectangle {
     background: ta.has-hover ? #ffffff06 : transparent;
     opacity: drag.from == index ? 0.4 : 1;
     ta := TouchArea { }
+    Move {
+        index: root.index;
+        rows: root.rows;
+        drag <=> root.drag;
+        label: @tr("{0}. {1}", root.index + 1, item.name) + (item.note != "" ? ". " + item.note : "");
+        key: "order " + item.id;
+        dropped => { root.dropped(); }
+    }
     HorizontalLayout {
         padding-left: 4px;
         padding-right: 12px;
@@ -2064,6 +2347,7 @@ export struct PluginItem {
 component PluginRow inherits Rectangle {
     in property <PluginItem> item;
     in property <int> place;
+    in property <int> rows;
     in-out property <Drag> drag;
     callback dropped();
     callback follow(length);
@@ -2073,6 +2357,25 @@ component PluginRow inherits Rectangle {
     border-radius: Theme.radius;
     background: ta.has-hover ? #ffffff06 : transparent;
     ta := TouchArea { }
+    Move {
+        index: root.place - 1;
+        rows: root.rows;
+        drag <=> root.drag;
+        label: @tr("{0}. {1}", root.place, item.name) + (item.needs != "" ? ". " + @tr("needs {0}", item.needs) : "");
+        key: "plugin " + item.name;
+        dropped => { root.dropped(); }
+        accessible-role: switch;
+        accessible-checkable: true;
+        accessible-checked: item.on;
+        flip => { if !item.fixed { root.toggled(!item.on); } }
+        other(e) => {
+            if e.text == Key.Menu {
+                self.flip();
+                return accept;
+            }
+            return reject;
+        }
+    }
     HorizontalLayout {
         padding-left: 4px;
         padding-right: 12px;
@@ -2111,6 +2414,7 @@ component PluginRow inherits Rectangle {
             if !item.fixed: Toggle {
                 y: (parent.height - self.height) / 2;
                 on: item.on;
+                stop: false;
                 toggled(v) => { root.toggled(v); }
             }
         }
@@ -2169,6 +2473,7 @@ component ToolRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Button {
+                label: self.text + " " + item.name;
                 text: item.running ? @tr("Running") : @tr("Run");
                 enabled: !item.running && !item.missing;
                 clicked => { root.run(); }
@@ -2183,8 +2488,8 @@ component ConflictRow inherits Rectangle {
     callback prefer();
     border-radius: Theme.radius;
     background: ta.has-hover ? #ffffff06 : transparent;
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := Press {
+        label: item.winner + " " + @tr("replaces {0} of {1}", item.count, item.loser);
         clicked => { root.open = !root.open; }
     }
     VerticalLayout {
@@ -2239,6 +2544,82 @@ export component AppWindow inherits Window {
     // Not enough room for every label: secondary buttons show only their icon.
     // (Set on resize: a binding on the width would go in circles through the layout.)
     property <bool> narrow;
+    property <length> order-top;
+    property <bool> dialog: root.props-open || root.fomod-open || root.files-open || root.pick-open || root.confirm-open;
+    changed dialog => {
+        Keys.over-key = "";
+        Keys.modal = root.dialog;
+    }
+    // What a key does when nothing on the screen wants it. False: nothing here either.
+    public function key-escape() -> bool {
+        if root.drag.keys {
+            root.drag = { from: -1, gap: 0, keys: false };
+        } else if root.confirm-open {
+            root.confirm-open = false;
+        } else if root.pick-open {
+            root.pick-open = false;
+        } else if root.files-open {
+            root.files-open = false;
+        } else if root.fomod-open {
+            root.fomod-cancel();
+        } else if root.props-open {
+            root.props-open = false;
+        } else if root.panel-open {
+            root.panel-open = false;
+        } else if root.selected > 0 {
+            root.select-all(false);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    public function key-enter() -> bool {
+        if root.confirm-open {
+            root.confirm-open = false;
+            root.confirm-accept();
+            return true;
+        }
+        if root.fomod-open {
+            root.fomod-next();
+            return true;
+        }
+        return false;
+    }
+    // The tab beside this one, among the ones the game has.
+    public function key-tab(step: int) {
+        if root.page != 0 || root.dialog || root.game-name == "" {
+            return;
+        }
+        root.go-tab(root.game-tab + step, step);
+        Keys.tab += 1;
+    }
+    function has-tab(i: int) -> bool {
+        return i == 0 || i == 1 || (i == 2 && (root.conflicts.length > 0 || root.order.length > 1)) || (i == 3 && root.has-plugins)
+            || (i == 4 && root.has-mod-settings) || (i == 5 && root.has-tools);
+    }
+    function go-tab(i: int, step: int) {
+        if root.has-tab(i) {
+            root.open-tab(i);
+        } else if root.has-tab(i + step) {
+            root.open-tab(i + step);
+        } else if root.has-tab(i + 2 * step) {
+            root.open-tab(i + 2 * step);
+        } else if root.has-tab(i + 3 * step) {
+            root.open-tab(i + 3 * step);
+        }
+    }
+    function open-tab(i: int) {
+        root.game-tab = i;
+        if i == 1 {
+            root.browse-search();
+        } else if i == 3 {
+            root.open-plugins();
+        } else if i == 4 {
+            root.open-mod-settings();
+        } else if i == 5 {
+            root.open-tools();
+        }
+    }
     changed width => { root.narrow = root.width < 1140px; }
     default-font-size: 13px;
 
@@ -2271,7 +2652,7 @@ export component AppWindow inherits Window {
     callback pick-setting(int);
     callback move-mod(string, int);
     callback move-plugin(string, int);
-    property <Drag> drag: { from: -1, gap: 0 };
+    property <Drag> drag: { from: -1, gap: 0, keys: false };
     // The gap under the mouse, in a list of `n` rows that starts at `top`.
     pure function gap(y: length, top: length, n: int) -> int {
         max(0, min(n, round((y - top) / 36px)))
@@ -2480,7 +2861,7 @@ export component AppWindow inherits Window {
     callback restore-finished(string, bool);
 
     HorizontalLayout {
-        // Barra lateral: jogos.
+        // Side bar: the games.
         Rectangle {
             width: 248px;
             background: Theme.sidebar;
@@ -2717,6 +3098,7 @@ export component AppWindow inherits Window {
                             }
                             Button {
                                 text: root.narrow ? "" : @tr("Open folder");
+                                label: @tr("Open folder");
                                 icon: @image-url("icons/folder.svg");
                                 clicked => { root.open-folder(); }
                             }
@@ -2751,10 +3133,7 @@ export component AppWindow inherits Window {
                 TabLink {
                     text: @tr("Browse");
                     selected: root.game-tab == 1;
-                    clicked => {
-                        root.game-tab = 1;
-                        root.browse-search();
-                    }
+                    clicked => { root.open-tab(1); }
                 }
                 if root.conflicts.length > 0 || root.order.length > 1: TabLink {
                     text: root.order.length > 1 ? @tr("Order") : @tr("Conflicts");
@@ -2764,26 +3143,17 @@ export component AppWindow inherits Window {
                 if root.has-plugins: TabLink {
                     text: @tr("Plugins");
                     selected: root.game-tab == 3;
-                    clicked => {
-                        root.game-tab = 3;
-                        root.open-plugins();
-                    }
+                    clicked => { root.open-tab(3); }
                 }
                 if root.has-mod-settings: TabLink {
                     text: @tr("Mod settings");
                     selected: root.game-tab == 4;
-                    clicked => {
-                        root.game-tab = 4;
-                        root.open-mod-settings();
-                    }
+                    clicked => { root.open-tab(4); }
                 }
                 if root.has-tools: TabLink {
                     text: @tr("Tools");
                     selected: root.game-tab == 5;
-                    clicked => {
-                        root.game-tab = 5;
-                        root.open-tools();
-                    }
+                    clicked => { root.open-tab(5); }
                 }
                 Rectangle { }
                 if root.game-tab == 0 && root.vcrun-missing: LinkText {
@@ -2867,6 +3237,7 @@ export component AppWindow inherits Window {
                     edited(t) => { root.filter-changed(t); }
                 }
                 Segmented {
+                    label: @tr("Show");
                     options: [@tr("All"), @tr("Enabled"), @tr("Disabled")];
                     current <=> root.filter-mode;
                     changed => { root.filter-changed(root.filter); }
@@ -2874,6 +3245,7 @@ export component AppWindow inherits Window {
                 Button {
                     height: 30px;
                     text: root.narrow ? "" : root.checking ? @tr("Checking…") : @tr("Check for updates");
+                    label: @tr("Check for updates");
                     icon: @image-url("icons/refresh.svg");
                     enabled: !root.checking;
                     clicked => { root.check-updates(); }
@@ -2910,8 +3282,9 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         height: parent.height;
                     }
-                    sort-ta := TouchArea {
-                        mouse-cursor: pointer;
+                    sort-ta := Press {
+                        room: 6px;
+                        label: root.sort-desc ? @tr("Sorted from Z to A") : @tr("Sorted from A to Z");
                         clicked => {
                             root.sort-desc = !root.sort-desc;
                             root.filter-changed(root.filter);
@@ -3048,8 +3421,9 @@ export component AppWindow inherits Window {
                                 overflow: elide;
                                 vertical-alignment: center;
                             }
-                            ft := TouchArea {
-                                mouse-cursor: pointer;
+                            ft := Press {
+                                label: f.name;
+                                key: "file " + f.path;
                                 clicked => {
                                     root.setting-file = f.path;
                                     root.show-setting-file();
@@ -3161,6 +3535,7 @@ export component AppWindow inherits Window {
                                 y: i * 36px;
                                 item: p;
                                 place: i + 1;
+                                rows: root.plugins.length;
                                 drag <=> root.drag;
                                 follow(y) => {
                                     root.drag.gap = root.gap(y, plugin-rows.absolute-position.y, root.plugins.length);
@@ -3177,6 +3552,7 @@ export component AppWindow inherits Window {
                         interval: 30ms;
                         running: root.drag.from >= 0;
                         triggered => {
+                            if root.drag.keys { self.at = plugin-rows.absolute-position.y + root.drag.gap * 36px; }
                             if self.at < plugin-view.absolute-position.y + 36px {
                                 plugin-view.content-y = min(0px, plugin-view.content-y + 10px);
                             } else if self.at > plugin-view.absolute-position.y + plugin-view.height - 36px {
@@ -3193,6 +3569,7 @@ export component AppWindow inherits Window {
                     interval: 30ms;
                     running: root.drag.from >= 0;
                     triggered => {
+                        if root.drag.keys { self.at = root.order-top + root.drag.gap * 36px; }
                         if self.at < order-view.absolute-position.y + 36px {
                             order-view.content-y = min(0px, order-view.content-y + 10px);
                         } else if self.at > order-view.absolute-position.y + order-view.height - 36px {
@@ -3215,12 +3592,16 @@ export component AppWindow inherits Window {
                     if root.order.length > 1: Rectangle { height: 8px; }
                     if root.order.length > 1: order-rows := Rectangle {
                         height: root.order.length * 36px;
+                        property <length> top: self.absolute-position.y;
+                        changed top => { root.order-top = self.top; }
+                        init => { root.order-top = self.top; }
                         for m[i] in root.order: OrderRow {
                             x: -8px;
                             width: parent.width + 8px;
                             y: i * 36px;
                             item: m;
                             index: i;
+                            rows: root.order.length;
                             drag <=> root.drag;
                             follow(y) => {
                                 root.drag.gap = root.gap(y, order-rows.absolute-position.y, root.order.length);
@@ -3277,6 +3658,7 @@ export component AppWindow inherits Window {
                         edited(t) => { root.browse-query-edited(t); }
                     }
                     Segmented {
+                        label: @tr("Sort by");
                         options: [@tr("Popular"), @tr("Updated"), @tr("Name")];
                         current <=> root.browse-sort;
                         changed => { root.browse-search(); }
@@ -3357,12 +3739,15 @@ export component AppWindow inherits Window {
                     }
                     Text {
                         text: "×";
+                        width: self.preferred-width;
                         color: px.has-hover ? Theme.text : Theme.faint;
                         font-size: 20px;
                         horizontal-stretch: 0;
                         vertical-alignment: center;
-                        px := TouchArea {
-                            mouse-cursor: pointer;
+                        px := Press {
+                            room: 8px;
+                            over: true;
+                            label: @tr("Close");
                             clicked => { root.props-open = false; }
                         }
                     }
@@ -3449,15 +3834,18 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     Button {
+                        over: true;
                         text: @tr("Cancel");
                         clicked => { root.fomod-cancel(); }
                     }
                     Rectangle { }
                     if !root.fomod-first: Button {
+                        over: true;
                         text: @tr("Back");
                         clicked => { root.fomod-back(); }
                     }
                     Button {
+                        over: true;
                         text: root.fomod-last ? @tr("Install") : @tr("Next");
                         primary: true;
                         clicked => { root.fomod-next(); }
@@ -3499,6 +3887,7 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                     }
                     SearchBox {
+                        over: true;
                         width: 220px;
                         hint: @tr("Search files");
                         text <=> root.files-query;
@@ -3537,7 +3926,10 @@ export component AppWindow inherits Window {
                             if !f.fixed: Rectangle {
                                 width: 32px;
                                 Toggle {
+                                    over: true;
                                     y: (parent.height - self.height) / 2;
+                                    label: f.path;
+                                    key: f.path;
                                     on: f.on;
                                     toggled(v) => { root.toggle-file(f.path, v); }
                                 }
@@ -3588,9 +3980,10 @@ export component AppWindow inherits Window {
                             height: 46px;
                             border-radius: Theme.radius;
                             background: pick-ta.has-hover && !p.current ? #ffffff0a : transparent;
-                            pick-ta := TouchArea {
+                            pick-ta := Press {
                                 enabled: !p.current;
-                                mouse-cursor: pointer;
+                                over: true;
+                                label: p.title + (p.detail != "" ? ". " + p.detail : "");
                                 clicked => { root.picked(i); }
                             }
                             HorizontalLayout {
@@ -3675,7 +4068,9 @@ export component AppWindow inherits Window {
                         font-size: 13px;
                         vertical-alignment: center;
                         single-line: true;
-                        init => { self.focus(); }
+                        init => { self.focus(); Keys.typing = true; }
+                        changed has-focus => { Keys.typing = self.has-focus; }
+                        accessible-label: root.confirm-title;
                         accepted => {
                             root.confirm-open = false;
                             root.confirm-accept();
@@ -3685,6 +4080,8 @@ export component AppWindow inherits Window {
                 if root.confirm-options.length > 0: HorizontalLayout {
                     alignment: start;
                     Segmented {
+                        over: true;
+                        label: root.confirm-title;
                         options: root.confirm-options;
                         current <=> root.confirm-choice;
                     }
@@ -3694,10 +4091,12 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     padding-top: 6px;
                     Button {
+                        over: true;
                         text: @tr("Cancel");
                         clicked => { root.confirm-open = false; }
                     }
                     Button {
+                        over: true;
                         text: root.confirm-button;
                         primary: true;
                         clicked => {
@@ -3710,7 +4109,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    // Arquivo sendo arrastado sobre a janela.
+    // A file being dragged over the window.
     if root.drop-hover: Rectangle {
         background: Theme.bg.transparentize(0.12);
         Rectangle {
