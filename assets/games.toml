@@ -294,6 +294,8 @@ name = "Resident Evil 2"
 steam = [883710]
 loader = "files"
 nexus = "residentevil22019"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -307,6 +309,8 @@ name = "Resident Evil 3"
 steam = [952060]
 loader = "files"
 nexus = "residentevil32020"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -320,6 +324,8 @@ name = "Resident Evil 4"
 steam = [2050650]
 loader = "files"
 nexus = "residentevil42023"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -333,6 +339,8 @@ name = "Resident Evil 7 Biohazard"
 steam = [418370]
 loader = "files"
 nexus = "residentevil7"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -346,6 +354,8 @@ name = "Resident Evil Village"
 steam = [1196590]
 loader = "files"
 nexus = "residentevilvillage"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -359,6 +369,8 @@ name = "Resident Evil Requiem"
 steam = [3764200]
 loader = "files"
 nexus = "residentevilrequiem"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -372,6 +384,8 @@ name = "MONSTER HUNTER RISE"
 steam = [1446780]
 loader = "files"
 nexus = "monsterhunterrise"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -385,10 +399,13 @@ name = "Monster Hunter Wilds"
 steam = [2246340]
 loader = "files"
 nexus = "monsterhunterwilds"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
 needs = [
+    { name = "REFramework", mods = ".lin-mods-paks/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
     { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
     { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
 ]
@@ -398,6 +415,8 @@ name = "Devil May Cry 5"
 steam = [601150]
 loader = "files"
 nexus = "devilmaycry5"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -411,6 +430,8 @@ name = "Dragon's Dogma 2"
 steam = [2054970]
 loader = "files"
 nexus = "dragonsdogma2"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
@@ -424,6 +445,8 @@ name = "Street Fighter 6"
 steam = [1364780]
 loader = "files"
 nexus = "streetfighter6"
+patches = true
+loose = { lua = "reframework/autorun" }
 roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]

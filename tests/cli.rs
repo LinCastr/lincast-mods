@@ -1736,6 +1736,31 @@ fn unreal_plugins_and_versions_of_paks() {
     assert!(mods.join("red.pak").is_file() && mods.join("red.utoc").is_file() && !mods.join("blue.pak").exists());
 }
 
+/// The RE Engine reads a .pak only under the next free number of its own patches.
+#[test]
+fn re_engine_paks_get_the_next_numbers() {
+    let h = Home::new("repak");
+    let g = h.game(2050650, "RESIDENT EVIL 4", &["re4.exe", "re_chunk_000.pak"]);
+    fs::write(g.join("re_chunk_000.pak.patch_001.pak"), "game").unwrap();
+    for name in ["One", "Two"] {
+        let z = h.zip(&format!("{name}.zip"), &[("modinfo.ini", "name=x"), (&format!("{name}.pak"), name)]);
+        h.ok(&["install", "2050650", z.to_str().unwrap()]);
+    }
+    let patch = |n: u32| g.join(format!("re_chunk_000.pak.patch_{n:03}.pak"));
+    assert_eq!((read(patch(1)), read(patch(2)), read(patch(3))), ("game".into(), "One".into(), "Two".into()));
+    // No number may be missing.
+    h.ok(&["disable", "2050650", "One"]);
+    assert!(read(patch(2)) == "Two" && fs::symlink_metadata(patch(3)).is_err());
+    // An update of the game takes the number.
+    fs::remove_file(patch(2)).unwrap();
+    fs::write(patch(2), "update").unwrap();
+    h.ok(&["enable", "2050650", "One"]);
+    assert_eq!((read(patch(2)), read(patch(4))), ("update".into(), "Two".into()));
+    h.ok(&["remove", "2050650", "One"]);
+    h.ok(&["remove", "2050650", "Two"]);
+    assert!(read(patch(2)) == "update" && fs::symlink_metadata(patch(3)).is_err());
+}
+
 #[test]
 fn rimworld_mods_are_folders() {
     let h = Home::new("rimworld");

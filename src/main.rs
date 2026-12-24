@@ -34,6 +34,7 @@ mod mods;
 mod nexus;
 mod nexus_login;
 mod order;
+mod patches;
 mod plugins;
 mod profile_code;
 mod profiles;

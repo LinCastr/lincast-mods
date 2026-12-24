@@ -8,6 +8,8 @@
 - More games: Morrowind (with its plugins), Mount & Blade II: Bannerlord, Blade and Sorcery, 7 Days to Die,
   No Man's Sky, Dragon Age: Origins (.dazip add-ins too), Sekiro, Dark Souls III, Stellar Blade, and Final
   Fantasy VII Remake and Rebirth.
+- Resident Evil, Monster Hunter and the other RE Engine games take mods that are a .pak file. The app
+  gives them the right numbers, and again when the game updates.
 - Games now say which loader their mods still need (REFramework, UE4SS, SKSE, Elden Mod Loader, Cyber
   Engine Tweaks…), with a link to its page.
 - Mods packed in unusual ways go to the right place: Witcher 3 mods that also change the game's settings,

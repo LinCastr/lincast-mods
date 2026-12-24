@@ -133,6 +133,9 @@ pub fn sync(g: &Game) -> Result<()> {
     if crate::dragonage::applies(g) {
         return crate::dragonage::sync(g);
     }
+    if crate::patches::applies(g) {
+        return crate::patches::sync(g);
+    }
     let Some(k) = kind(g) else { return Ok(()) };
     let mut recs = records::load(g.steam.appid);
     let swap = to_swap(g, &recs);
@@ -173,7 +176,7 @@ pub fn tidy(g: &Game) {
 
 /// `sync` for who doesn't hold the lock.
 pub fn prepare(g: &Game) -> Result<()> {
-    if kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) {
+    if kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) && !crate::patches::applies(g) {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;

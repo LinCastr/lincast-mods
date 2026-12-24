@@ -99,6 +99,10 @@ pub struct GameDef {
     /// `inside`.
     #[serde(default)]
     pub wrap: bool,
+    /// RE Engine: mods can be .pak files, which the game only reads under names of its own
+    /// (see `patches`).
+    #[serde(default)]
+    pub patches: bool,
     /// Where an Unreal game reads plugins (folders with an .uplugin); `expand` fills it in.
     #[serde(skip)]
     pub uplugins: Option<String>,

@@ -82,6 +82,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/sets.rs` | Settings and saves of a profile's own. |
 | `src/rdr2.rs` | Red Dead Redemption 2: which part of an archive goes where, and versions of the same file. |
 | `src/dragonage.rs` | Dragon Age: Origins: override folder, .dazip add-ins and AddIns.xml. |
+| `src/patches.rs` | RE Engine: links that give the .pak files of mods the next patch numbers. |
 | `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
 | `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |
 | `src/tools.rs` | Programs run in the game's prefix. |

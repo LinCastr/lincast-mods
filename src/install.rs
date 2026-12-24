@@ -581,8 +581,11 @@ fn whole_mods(def: &GameDef, files: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 /// Where a file goes by its extension alone.
-fn loose(def: &GameDef, file: &Path) -> Option<PathBuf> {
+fn loose(def: &GameDef, file: &Path, stem: &str) -> Option<PathBuf> {
     let name = name_of(file).to_lowercase();
+    if def.patches && name.ends_with(".pak") {
+        return Some(Path::new(crate::patches::PAKS).join(stem).join(name_of(file)));
+    }
     // "partsbnd.dcx" says more than "dcx".
     let hit = def.loose.iter().filter(|(ext, _)| name.ends_with(&format!(".{}", ext.to_lowercase())));
     hit.max_by_key(|(ext, _)| ext.len()).map(|(_, dir)| Path::new(dir).join(name_of(file)))
@@ -653,7 +656,7 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
     };
     if found.is_empty() && !rels.iter().any(|r| r.components().any(has_place)) {
         for r in &rels {
-            if let Some(to) = loose(def, r) {
+            if let Some(to) = loose(def, r, stem) {
                 found.entry(r.parent().unwrap_or(Path::new("")).to_path_buf()).or_default().insert(name_of(r), text(&to));
             }
         }
@@ -766,7 +769,8 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
                 && !(has_source && first(r).eq_ignore_ascii_case("src"))
             {
                 let own = whole.is_some_and(|m| m.eq_ignore_ascii_case(&first(r)));
-                plan.files.push((f.clone(), if own { mods.join(name_of(&b)).join(r) } else { r.to_path_buf() }));
+                let pak = loose(def, r, stem).filter(|_| def.patches && r.components().count() == 1);
+                plan.files.push((f.clone(), if own { mods.join(name_of(&b)).join(r) } else { pak.unwrap_or_else(|| r.to_path_buf()) }));
             }
         }
         return Ok(plan);
@@ -834,7 +838,7 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         return Ok(plan);
     }
     for f in &files {
-        if let Some(to) = loose(def, f) {
+        if let Some(to) = loose(def, f, stem) {
             plan.files.push((f.clone(), to));
         }
     }
