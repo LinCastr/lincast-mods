@@ -136,7 +136,7 @@ Bannerlord mods also have to be ticked in the game's own launcher. Mods for Red 
 story: take them out before going into Red Dead Online, where they can get you banned.
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the
-wrong place, [say so](https://github.com/LinCastr/lin-mods/issues). You can
+wrong place, [say so](https://github.com/LinCastr/lincast-mods/issues). You can
 [add a game with a few lines of TOML](docs/games.md).
 
 Games that run through Proton need the loader DLL to be loaded from the game folder
@@ -147,7 +147,7 @@ What the app writes, keeps and undoes is in [docs/how-it-works.md](docs/how-it-w
 
 ## Install
 
-Download the AppImage from the [releases page](https://github.com/LinCastr/lin-mods/releases/latest),
+Download the AppImage from the [releases page](https://github.com/LinCastr/lincast-mods/releases/latest),
 allow it to run and open it:
 
 ```sh
@@ -162,7 +162,7 @@ On Arch, [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) builds a package with 
 it yourself anywhere, with Rust and the headers of dbus and fontconfig:
 
 ```sh
-git clone https://github.com/LinCastr/lin-mods
+git clone https://github.com/LinCastr/lincast-mods lin-mods
 cd lin-mods
 cargo build --release
 ./target/release/lin-mods
@@ -254,8 +254,8 @@ vcrun <game>                    install the Visual C++ runtime in the game's pre
 
 ## Questions
 
-Ask in the [discussions](https://github.com/LinCastr/lin-mods/discussions). For something that doesn't
-work, [open an issue](https://github.com/LinCastr/lin-mods/issues/new/choose).
+Ask in the [discussions](https://github.com/LinCastr/lincast-mods/discussions). For something that doesn't
+work, [open an issue](https://github.com/LinCastr/lincast-mods/issues/new/choose).
 
 ## Credits
 

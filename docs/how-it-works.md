@@ -112,5 +112,5 @@ the old one. Settings has a switch to turn this off. Every file is built by the 
 workflow, and you can check that:
 
 ```sh
-gh attestation verify lin-mods-x86_64.AppImage --repo LinCastr/lin-mods
+gh attestation verify lin-mods-x86_64.AppImage --repo LinCastr/lincast-mods
 ```

@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
 
+- **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
+  Nexus key and the menu entry move over by themselves the first time it opens. The command is
+  `lin-mods`.
+- Fixed: the app closed when a mod came back from the site while the Browse tab was open.
 - Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
   Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
   versions the app asks which, and it says when ScriptHookRDR2 or Lenny's Mod Loader is missing.
@@ -33,9 +37,6 @@
   Kingdom Come, an archive inside another, and archives with one folder per version. Saved games and
   .omod files are refused with the reason.
 - A [guide](docs/guide.md) with pictures, from the first mod to profiles, lists and the Steam Deck.
-- **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
-  Nexus key and the menu entry move over by themselves the first time it opens. The command is
-  `lin-mods`.
 - Spanish. Adding a language is now a matter of two files: see `docs/translating.md`.
 - On a Steam Deck: full screen in the game mode, bigger text, and holding a finger on a mod opens its
   menu. "Size" in Settings makes everything bigger on any screen.
@@ -82,7 +83,6 @@
   dragged too.
 - "Files…" in a mod's menu shows its files, whose copy is in use, and turns single files off.
 - Groups that fold, and notes, in the list of mods (right click).
-- Fixed: the app closed when a mod came back from the site while the Browse tab was open.
 
 ## 0.2.2
 
@@ -130,4 +130,4 @@ Both update themselves; there is a switch in Settings.
 
 Known limits: the Bethesda games, FOMOD, collections with a Premium account and profile codes were
 tested with made-up files, not yet with the real thing. If something goes wrong,
-[open an issue](https://github.com/LinCastr/lin-mods/issues).
+[open an issue](https://github.com/LinCastr/lincast-mods/issues).

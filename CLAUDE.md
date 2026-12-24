@@ -206,7 +206,8 @@ Next / open:
 - Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
   Elden Ring, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
   controller and Steam Deck, sharing a profile through Thunderstore, protontricks.
-- When the first version called lin-mods comes out: rename the GitHub repository to lin-mods **after** the release is published (0.2.2
-  only takes downloads from the old address), and drop the copies under the old names some versions later.
+- Rename the GitHub repository to lin-mods some days after 0.2.3 is out, when the copies of 0.2.2 had time to update (they
+  only take downloads from the old address). Until then links use the old address, which GitHub redirects afterwards. Drop
+  the copies under the old names some versions later.
 - Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md`) and Flatpak (`packaging/README.md`).
 - The AUR package has to be published by the user (`packaging/aur/PKGBUILD`).
