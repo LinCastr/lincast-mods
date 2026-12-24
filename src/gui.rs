@@ -644,9 +644,14 @@ fn open(target: &str) {
     });
 }
 
-/// Opens a page with a download button: in the app's own window when the user chose it.
+/// Do pages with a download button open in the app's own window?
+fn own_window() -> bool {
+    !crate::config::load().use_browser && crate::web::available()
+}
+
+/// Opens a page with a download button: in the app's own window, unless the user prefers the browser.
 fn open_download(page: &str) {
-    if !(crate::config::load().own_window && crate::web::show(page, WAYLAND_DISPLAY.get())) {
+    if !(own_window() && crate::web::show(page, WAYLAND_DISPLAY.get())) {
         open(page);
     }
 }
@@ -2030,11 +2035,11 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     ui.on_open_key_page(|| open(nexus::API_KEYS_PAGE));
     ui.on_open_url(|u| open(&u));
     ui.set_can_own_window(crate::web::available());
-    ui.set_window_mode(crate::config::load().own_window.into());
+    ui.set_window_mode(crate::config::load().use_browser.into());
     ui.set_window_used(crate::web::has_data());
     ui.on_window_changed(|i| {
         let mut c = crate::config::load();
-        c.own_window = i == 1;
+        c.use_browser = i == 1;
         crate::config::save(&c);
     });
     let weak = ui.as_weak();

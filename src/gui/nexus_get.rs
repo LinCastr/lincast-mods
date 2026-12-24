@@ -116,7 +116,7 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
             let to = if direct { &mut now } else { &mut pages };
             to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
         }
-        if key.is_none() && !pages.is_empty() {
+        if key.is_none() && !pages.is_empty() && !super::own_window() {
             for i in &pages {
                 super::open(&nexus::mod_page(&i.domain, i.mod_id));
             }

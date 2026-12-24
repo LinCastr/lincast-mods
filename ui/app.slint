@@ -1385,7 +1385,7 @@ component SettingsPage inherits VerticalLayout {
             alignment: start;
             Segmented {
                 label: @tr("Open the download pages of the Nexus in");
-                options: [@tr("My browser"), @tr("A window of lin-mods")];
+                options: [@tr("A window of lin-mods"), @tr("My browser")];
                 current <=> root.window-mode;
                 changed(i) => { root.window-changed(i); }
             }
