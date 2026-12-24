@@ -34,6 +34,8 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   from the other site.
 - The website buttons, Nexus **"Mod Manager Download"** and Thunderstore **"Install with Mod
   Manager"**, open straight in lin-mods.
+- **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium
+  accounts; with a free one, each page opens on the right file and one click brings the mod back.
 - **Downloads** in a queue you can pause, resume and cancel, checked before they are used. The files
   are kept, to install again or go back to an older version.
 

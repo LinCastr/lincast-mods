@@ -379,7 +379,7 @@ pub fn list(ui: &AppWindow, state: &mut State) {
     versions_prompt::show(ui, state, &title, items.collect(), Pick::Collection(all.iter().map(|c| Link { domain: c.domain.clone(), slug: c.slug.clone(), revision: None }).collect()));
 }
 
-/// A download from the site arrived. When it is of the collection, opens the next page and
+/// A download from the site arrived. When it is of those whose pages wait, opens the next one and
 /// returns true.
 pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
     let mut q = pages();
@@ -390,19 +390,53 @@ pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
             super::open(&collections::page(next));
             log::line(&format!("collection: {} pages left", q.len()));
         }
-        None => set_msg(ui, tr!("That was the last mod of the collection.", "Esse foi o último mod da coleção."), false),
+        None => set_msg(ui, tr!("That was the last one.", "Esse foi o último."), false),
     }
     true
 }
 
+/// Downloads and installs files of the Nexus. `failed`: what is known to be left out, for the
+/// message at the end. In a thread that holds the install lock.
+pub fn get_items(weak: slint::Weak<AppWindow>, game: Game, items: Vec<Item>, failed: Vec<String>) {
+    let plan = Plan { game, name: "Nexus".into(), items, there: Vec::new(), premium: true, of: None, fresh: BTreeSet::new(), gone: Vec::new() };
+    download_rest(weak, plan, failed);
+}
+
+/// Opens the page of the first file; the others follow as each one arrives.
+pub fn open_pages(weak: &slint::Weak<AppWindow>, items: Vec<Item>, left_out: Vec<String>) {
+    let (first, total) = (items.first().map(collections::page), items.len());
+    *pages() = items.into();
+    let mut msg = match total {
+        0 => String::new(),
+        1 => tr!("Click the download button on the page that opened: the mod comes back here and installs.", "Clique no botão de download da página que abriu: o mod volta para cá e instala."),
+        _ => tr!("Click the download button on the page that opened. When the mod arrives, the next page opens: {total} in all.", "Clique no botão de download da página que abriu. Quando o mod chegar, a próxima página abre: são {total} no total."),
+    };
+    if !left_out.is_empty() {
+        msg += &tr!("\nLeft out: {}", "\nFicaram de fora: {}", left_out.join("\n"));
+    }
+    log::line(&msg);
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        ui.set_busy(false);
+        set_msg(&ui, msg.trim_start(), !left_out.is_empty());
+    });
+    if let Some(p) = first {
+        super::open(&p);
+    }
+}
+
 fn download_all(weak: slint::Weak<AppWindow>, plan: Plan) {
-    let (total, game) = (plan.items.len(), &plan.game);
+    download_rest(weak, plan, Vec::new());
+}
+
+fn download_rest(weak: slint::Weak<AppWindow>, plan: Plan, left_out: Vec<String>) {
+    let (total, game) = (plan.items.len() + left_out.len(), &plan.game);
     let step = |txt: String| {
         let _ = weak.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
     };
     let of = plan.of.as_ref().map(|(c, m)| (m, c.slug.as_str()));
     let r = curated::download_all(game, &plan.items, of, &plan.fresh, &step, &|| super::downloads_page::changed(&weak, None));
-    let mut failed = r.failed;
+    let mut failed = left_out;
+    failed.extend(r.failed);
     let mut stopped = Vec::new();
     for (dl, e) in r.stopped {
         match replace_prompt::stop(e) {

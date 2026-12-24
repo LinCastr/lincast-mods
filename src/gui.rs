@@ -18,6 +18,7 @@ mod hunt_prompt;
 mod import_list;
 mod keys;
 mod labels_menu;
+mod nexus_get;
 mod order_tab;
 mod plugins_tab;
 mod problems_prompt;
@@ -178,11 +179,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     hunt_prompt::refresh(ui, g);
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
-    let ts_updates = all
-        .iter()
-        .filter(|m| update_key(m).is_some_and(|k| k.starts_with("ts:") && state.updates.contains_key(&(g.steam.appid, k))))
-        .count();
-    ui.set_ts_updates(ts_updates as i32);
+    ui.set_updatable(updatable(ui, state, g, all.clone()).len() as i32);
     if ui.get_sort_desc() {
         all.reverse();
     }
@@ -301,6 +298,19 @@ fn update_key(m: &mods::Mod) -> Option<String> {
         (_, Some((_, id))) => Some(format!("nexus:{id}")),
         _ => None,
     }
+}
+
+/// Mods with a new version for "Update all": Thunderstore's, and the Nexus' when there is an
+/// account to get them with.
+fn updatable(ui: &AppWindow, state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
+    let account = ui.get_nexus_ok();
+    let has_update = |m: &mods::Mod| update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)));
+    mods.into_iter().filter(|m| (account || m.ts_key.is_some()) && has_update(m)).collect()
+}
+
+fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
+    let (domain, mod_id) = m.nexus_key.clone()?;
+    Some(nexus_get::Want { domain, mod_id, name: m.name.clone(), have: m.nexus.as_ref().map(|n| n.file_id) })
 }
 
 /// Icons and versions of the game's mods, once per game per session, off the UI thread:
@@ -896,18 +906,21 @@ fn check_deps(ui: &AppWindow, state: &State) {
     });
 }
 
-/// Download pages of a mod's missing dependencies (those smapi.io or the Nexus know).
-fn deps_pages(game: &Game, missing: &[crate::deps::Missing]) -> Vec<String> {
-    missing.iter().filter_map(|d| d.nexus_id.map(|id| nexus::mod_page(&game.nexus_domain(), id))).collect()
+/// The missing dependencies of a mod that smapi.io or the Nexus know.
+fn deps_wanted(game: &Game, missing: &[crate::deps::Missing]) -> Vec<nexus_get::Want> {
+    missing.iter().filter_map(|d| Some(nexus_get::Want { domain: game.nexus_domain(), mod_id: d.nexus_id?, name: d.name.clone(), have: None })).collect()
 }
 
-/// Asks to open the download pages of a just-installed mod's missing dependencies.
+/// Asks to get the missing dependencies of a just-installed mod.
 fn prompt_deps(ui: &AppWindow, state: &mut State, mod_name: &str, missing: &[crate::deps::Missing]) {
     let Some(game) = state.game().cloned() else { return };
     let names: Vec<&str> = missing.iter().map(|d| d.name.as_str()).collect();
-    let pages = deps_pages(&game, missing);
-    let text = if pages.is_empty() {
+    let wants = deps_wanted(&game, missing);
+    let premium = ui.get_nexus_premium();
+    let text = if wants.is_empty() {
         tr!("It needs {}, which is not installed. Look for it on the mod's page.", "Ele precisa de {}, que não está instalado. Procure na página do mod.", names.join(", "))
+    } else if premium {
+        tr!("It needs {}, which is not installed. Download it too?", "Ele precisa de {}, que não está instalado. Baixar também?", names.join(", "))
     } else {
         tr!(
             "It needs {}, which is not installed. Open the download pages? On each one, click \"Mod Manager Download\".",
@@ -915,10 +928,11 @@ fn prompt_deps(ui: &AppWindow, state: &mut State, mod_name: &str, missing: &[cra
             names.join(", ")
         )
     };
-    if pages.is_empty() {
+    if wants.is_empty() {
         return set_msg(ui, tr!("{mod_name}: {text}", "{mod_name}: {text}"), true);
     }
-    browse_tab::confirm(ui, state, &tr!("{mod_name} needs other mods", "{mod_name} precisa de outros mods"), &text, &tr!("Open download pages", "Abrir páginas de download"), browse_tab::Pending::OpenPages(pages));
+    let button = if premium { tr!("Download", "Baixar") } else { tr!("Open download pages", "Abrir páginas de download") };
+    browse_tab::confirm(ui, state, &tr!("{mod_name} needs other mods", "{mod_name} precisa de outros mods"), &text, &button, browse_tab::Pending::GetAll(wants));
 }
 
 /// Updates Thunderstore packages one after the other (each with its new dependencies).
@@ -973,16 +987,17 @@ fn refresh_nexus_status(ui: &AppWindow) {
     ui.set_handler_ok(desktop::is_nxm_handler());
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let (txt, ok) = match nexus::load_key() {
-            None => (tr!("No key saved. Without it the website button can't download.", "Nenhuma chave salva. Sem ela o botão do site não consegue baixar."), false),
+        let (txt, ok, premium) = match nexus::load_key() {
+            None => (tr!("No key saved. Without it the website button can't download.", "Nenhuma chave salva. Sem ela o botão do site não consegue baixar."), false, false),
             Some(k) => match nexus::validate(&k) {
-                Ok((name, premium)) => (connected(&name, premium), true),
-                Err(e) => (tr!("A key is saved, but it didn't work: {e:#}", "Há uma chave salva, mas não funcionou: {e:#}"), false),
+                Ok((name, premium)) => (connected(&name, premium), true, premium),
+                Err(e) => (tr!("A key is saved, but it didn't work: {e:#}", "Há uma chave salva, mas não funcionou: {e:#}"), false, false),
             },
         };
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_nexus_status(txt.into());
             ui.set_nexus_ok(ok);
+            ui.set_nexus_premium(premium);
         });
     });
 }
@@ -1000,6 +1015,7 @@ fn use_key(weak: &slint::Weak<AppWindow>, key: &str) {
         ui.set_key_busy(false);
         ui.set_nexus_status(txt.into());
         ui.set_nexus_ok(ok);
+        nexus_get::learn(&ui);
     });
 }
 
@@ -1720,6 +1736,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             nexus::clear_key();
             if let Some(ui) = weak.upgrade() {
                 ui.set_nexus_ok(false);
+                ui.set_nexus_premium(false);
+                ui.invoke_nexus_account_changed();
                 ui.set_nexus_status(tr!("Key deleted.", "Chave apagada.").into());
             }
         });
@@ -1822,11 +1840,11 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                     let r = crate::thunderstore::PackageRef { namespace: ns.clone(), name: n.clone(), version: None };
                     update_packages(&ui, g, vec![r]);
                 }
-                (_, Some((d, nid))) => {
-                    open(&nexus::mod_page(d, *nid));
-                    set_msg(&ui, tr!("On the page, click \"Mod Manager Download\": the new version comes back here and installs.", "Na página, clique em \"Mod Manager Download\": a versão nova volta para cá e instala."), false);
+                _ => {
+                    if let Some(want) = nexus_want(&m) {
+                        nexus_get::one(&ui, g, want);
+                    }
                 }
-                _ => {}
             }
         });
     }
@@ -1836,9 +1854,13 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return };
             let st = state.borrow();
             let Some(g) = st.game().cloned() else { return };
-            let refs: Vec<_> = mods::list(&g)
+            let (packages, rest): (Vec<_>, Vec<_>) = updatable(&ui, &st, &g, mods::list(&g)).into_iter().partition(|m| m.ts_key.is_some());
+            let wants: Vec<_> = rest.iter().filter_map(nexus_want).collect();
+            if !wants.is_empty() {
+                nexus_get::many(&ui, g.clone(), wants);
+            }
+            let refs: Vec<_> = packages
                 .into_iter()
-                .filter(|m| update_key(m).is_some_and(|k| k.starts_with("ts:") && st.updates.contains_key(&(g.steam.appid, k))))
                 .filter_map(|m| m.ts_key.map(|(ns, n)| crate::thunderstore::PackageRef { namespace: ns, name: n, version: None }))
                 .collect();
             if !refs.is_empty() {
@@ -1886,15 +1908,12 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let mut st = state.borrow_mut();
             let Some(g) = st.game().cloned() else { return };
             let missing = st.deps.get(id.as_str()).cloned().unwrap_or_default();
-            let pages = deps_pages(&g, &missing);
-            if pages.is_empty() {
+            let wants = deps_wanted(&g, &missing);
+            if wants.is_empty() {
                 let name = missing.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
                 return set_msg(&ui, tr!("{name}: not found on the Nexus; look for it on the mod's page.", "{name}: não achei no Nexus; procure na página do mod."), true);
             }
-            for u in &pages {
-                open(u);
-            }
-            set_msg(&ui, tr!("On each page, click \"Mod Manager Download\": they come back here and install.", "Em cada página, clique em \"Mod Manager Download\": eles voltam para cá e instalam."), false);
+            nexus_get::many(&ui, g, wants);
             st.pending = None;
         });
     }
@@ -1929,6 +1948,15 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             }
         });
     }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_nexus_account_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                refresh_mods(&ui, &state.borrow());
+            }
+        });
+    }
+    nexus_get::learn(&ui);
     downloads_page::connect(&ui, &state);
     versions_prompt::connect(&ui, &state);
     selection::connect(&ui, &state);

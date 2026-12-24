@@ -1,6 +1,7 @@
 //! "Browse" tab of a game: search the Nexus or Thunderstore and install from the results.
 
-use super::{AppWindow, BrowseItem, State, install_package, open, set_msg};
+use super::nexus_get::{self, Want};
+use super::{AppWindow, BrowseItem, State, install_package};
 use crate::browse::{self, Listing, Match, Sort};
 use crate::mods::{self, Source};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -18,9 +19,10 @@ pub struct Result {
 /// What the confirmation dialog will do.
 #[derive(Debug, Clone)]
 pub enum Pending {
-    OpenPage(String),
-    /// Download pages of missing dependencies.
-    OpenPages(Vec<String>),
+    /// A mod of the Nexus.
+    Get(Want),
+    /// Missing dependencies.
+    GetAll(Vec<Want>),
     Install(crate::thunderstore::PackageRef),
     /// Installs (in this game) that replace files of other mods.
     Replace(u32, Vec<super::replace_prompt::Job>),
@@ -256,15 +258,12 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let similar = (r.state == 3).then(|| r.note.clone());
     match l.source {
         Some(Source::Nexus) => {
-            // Free accounts can only download through the website's button, which sends
-            // the file back here.
-            let page = l.page.clone();
+            let Ok(mod_id) = l.id.parse() else { return };
+            let have = mods::list(&game).into_iter().filter_map(|m| m.nexus).find(|n| n.mod_id == mod_id).map(|n| n.file_id);
+            let want = Want { domain: game.nexus_domain(), mod_id, name: l.name.clone(), have };
             match similar {
-                Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Open download page", "Abrir página de download"), Pending::OpenPage(page)),
-                None => {
-                    open(&page);
-                    set_msg(ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
-                }
+                Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Download", "Baixar"), Pending::Get(want)),
+                None => nexus_get::one(ui, game, want),
             }
         }
         _ => {
@@ -303,15 +302,15 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
 
 pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
     match state.pending.take() {
-        Some(Pending::OpenPage(url)) => {
-            open(&url);
-            set_msg(ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
-        }
-        Some(Pending::OpenPages(urls)) => {
-            for u in &urls {
-                open(u);
+        Some(Pending::Get(want)) => {
+            if let Some(game) = state.game().cloned() {
+                nexus_get::one(ui, game, want);
             }
-            set_msg(ui, tr!("On each page, click \"Mod Manager Download\": they come back here and install.", "Em cada página, clique em \"Mod Manager Download\": eles voltam para cá e instalam."), false);
+        }
+        Some(Pending::GetAll(wants)) => {
+            if let Some(game) = state.game().cloned() {
+                nexus_get::many(ui, game, wants);
+            }
         }
         Some(Pending::Install(pkg)) => {
             if let Some(game) = state.game().cloned() {

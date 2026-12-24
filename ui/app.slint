@@ -2738,7 +2738,10 @@ export component AppWindow inherits Window {
     in-out property <bool> sort-desc;
     in property <bool> checking;
     // Thunderstore mods with a newer version (they update in one click).
-    in property <int> ts-updates;
+    in property <int> updatable;
+    // The account can download from the Nexus without the website.
+    in property <bool> nexus-premium;
+    callback nexus-account-changed();
     in-out property <bool> props-open;
     in property <string> props-title;
     in property <[PropRow]> props;
@@ -3346,9 +3349,9 @@ export component AppWindow inherits Window {
                     enabled: !root.checking;
                     clicked => { root.check-updates(); }
                 }
-                if root.ts-updates > 0: Button {
+                if root.updatable > 0: Button {
                     height: 30px;
-                    text: @tr("Update all ({})", root.ts-updates);
+                    text: @tr("Update all ({})", root.updatable);
                     primary: true;
                     enabled: !root.busy;
                     clicked => { root.update-all(); }
@@ -3794,7 +3797,7 @@ export component AppWindow inherits Window {
                         padding-bottom: 16px;
                         for b in root.browse-items: BrowseRow {
                             item: b;
-                            nexus: root.browse-source == 1;
+                            nexus: root.browse-source == 1 && !root.nexus-premium;
                             install => { root.browse-install(b.id); }
                             open-url(u) => { root.open-url(u); }
                         }

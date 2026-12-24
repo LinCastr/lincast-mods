@@ -9,6 +9,9 @@
   which mods didn't load and why.
 - "Find a broken mod" turns half of the mods off at a time until the one behind a problem is left, and then
   puts everything back.
+- With a Premium account, mods of the Nexus download and update without opening the site: in the search, in
+  "Update all" and when a mod needs another. With a free account the page opens on the right file, and
+  "Update all" opens the next page when a mod arrives.
 - Games from Faugus Launcher show up too, next to the ones from Heroic, Lutris and Bottles.
 - SMAPI installs with one click, like the other loaders, and "Restore to vanilla" takes it out.
 - More games: Morrowind (with its plugins), Mount & Blade II: Bannerlord, Blade and Sorcery, 7 Days to Die,

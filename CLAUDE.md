@@ -113,6 +113,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/gui/profile_menu.rs` | The profile menu and its dialogs. |
 | `src/gui/plugins_tab.rs` | The Plugins tab. |
 | `src/gui/fomod_prompt.rs` | The FOMOD dialog. |
+| `src/gui/nexus_get.rs` | Getting Nexus mods by ID (search, updates, dependencies): direct for Premium, the file's page for the others, one after another. |
 | `src/gui/keys.rs` | Keyboard, controller (evdev, no udev), size of the interface, game mode. |
 | `src/gui/{downloads_page,versions_prompt,selection,labels_menu,files_prompt,order_tab,settings_tab,tools_tab,problems_prompt,hunt_prompt}.rs` | One part of the window each. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |

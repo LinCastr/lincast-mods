@@ -1,6 +1,8 @@
 //! "Versions…" of a mod: picks another version from its page or from the files kept.
 
 use super::{AppWindow, PickItem, State, date, download_and_install, install_package, open, replace_prompt, set_msg, set_progress};
+use crate::games::Game;
+use crate::records::NexusSource;
 use crate::versions::{self, From, Version};
 use crate::{collections, downloads, mods, nexus};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -53,7 +55,7 @@ pub fn ask(ui: &AppWindow, state: &State, id: &str) {
         let found = versions::list(&game, &m);
         let (appid, name) = (game.steam.appid as i32, m.name);
         let _ = weak.upgrade_in_event_loop(move |ui| match found {
-            Ok(v) => ui.invoke_versions_found(appid, name.into(), serde_json::to_string(&v).unwrap_or_default().into()),
+            Ok(v) => ui.invoke_versions_found(appid, tr!("Versions of {name}", "Versões de {name}").into(), serde_json::to_string(&v).unwrap_or_default().into()),
             Err(e) => set_msg(&ui, format!("{name}: {e:#}"), true),
         });
     });
@@ -78,16 +80,20 @@ fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {
     }
     let weak = ui.as_weak();
     set_progress(ui, tr!("Downloading from the Nexus…", "Baixando do Nexus…"));
-    std::thread::spawn(move || {
-        if nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, premium)| premium)) {
-            let link = nexus::NxmLink { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, key: None, expires: None };
-            let id = downloads::add(appid, &game.steam.name, link);
-            return download_and_install(weak, game, id, false);
-        }
-        open(&collections::page(&collections::Item { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, name: String::new(), optional: false }));
-        let _ = weak.upgrade_in_event_loop(|ui| {
-            set_msg(&ui, tr!("Click the download button on the page that opened: this version comes back here and installs.", "Clique no botão de download da página que abriu: esta versão volta para cá e instala."), false);
-        });
+    std::thread::spawn(move || get(weak, game, source));
+}
+
+/// Downloads and installs a file of the Nexus, or opens its page when the account isn't Premium.
+/// Not for the window's thread.
+pub fn get(weak: slint::Weak<AppWindow>, game: Game, source: NexusSource) {
+    if nexus::load_key().is_some_and(|k| nexus::validate(&k).is_ok_and(|(_, premium)| premium)) {
+        let link = nexus::NxmLink { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, key: None, expires: None };
+        let id = downloads::add(game.steam.appid, &game.steam.name, link);
+        return download_and_install(weak, game, id, false);
+    }
+    open(&collections::page(&collections::Item { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, name: String::new(), optional: false }));
+    let _ = weak.upgrade_in_event_loop(|ui| {
+        set_msg(&ui, tr!("Click the download button on the page that opened: this version comes back here and installs.", "Clique no botão de download da página que abriu: esta versão volta para cá e instala."), false);
     });
 }
 
@@ -99,12 +105,12 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         }
     });
     let (weak, st) = (ui.as_weak(), state.clone());
-    ui.on_versions_found(move |appid, name, json| {
+    ui.on_versions_found(move |appid, title, json| {
         let Some(ui) = weak.upgrade() else { return };
         ui.set_progress(Default::default());
         let list: Vec<Version> = serde_json::from_str(&json).unwrap_or_default();
         let items = list.iter().map(row).collect();
-        show(&ui, &mut st.borrow_mut(), &tr!("Versions of {name}", "Versões de {name}"), items, Pick::Version(appid as u32, list));
+        show(&ui, &mut st.borrow_mut(), &title, items, Pick::Version(appid as u32, list));
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_picked(move |i| {

@@ -104,9 +104,56 @@ fn from_page(v: &serde_json::Value, domain: &str, mod_id: u64) -> Vec<Version> {
     all
 }
 
+/// Which file of the page to get: the one that took the place of the installed one, as the author
+/// marked it, or the main file. More than one: only the user can tell.
+pub fn to_get(page: &serde_json::Value, domain: &str, mod_id: u64, have: Option<u64>) -> Vec<Version> {
+    let files = || page["files"].as_array().into_iter().flatten();
+    let kind = |id: u64| files().find(|f| f["file_id"].as_u64() == Some(id)).and_then(|f| f["category_name"].as_str()).unwrap_or_default();
+    let old = |k: &str| matches!(k, "" | "OLD_VERSION" | "ARCHIVED" | "REMOVED" | "DELETED");
+    let updates: Vec<(u64, u64)> = page["file_updates"].as_array().into_iter().flatten().filter_map(|u| Some((u["old_file_id"].as_u64()?, u["new_file_id"].as_u64()?))).collect();
+    let mut last = have;
+    // As many steps as there are updates: a page can't make it go in circles.
+    for _ in &updates {
+        last = last.and_then(|id| updates.iter().find(|u| u.0 == id)).map(|u| u.1).or(last);
+    }
+    let id = |v: &Version| match &v.from {
+        From::Nexus { source, .. } => source.file_id,
+        From::Package(_) => 0,
+    };
+    let mut all = from_page(page, domain, mod_id);
+    all.iter_mut().for_each(|v| v.installed = Some(id(v)) == have);
+    if last != have && last.is_some_and(|l| !old(kind(l))) {
+        all.retain(|v| Some(id(v)) == last);
+        return all;
+    }
+    let main = all.iter().any(|v| kind(id(v)) == "MAIN");
+    all.retain(|v| if main { kind(id(v)) == "MAIN" } else { !old(kind(id(v))) });
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_file_to_get_is_the_one_that_followed() {
+        let file = |id: u64, kind: &str| serde_json::json!({"file_id": id, "name": format!("f{id}"), "version": "1", "category_name": kind, "uploaded_timestamp": id});
+        let get = |files: &[serde_json::Value], updates: &[(u64, u64)], have: Option<u64>| -> Vec<u64> {
+            let updates: Vec<_> = updates.iter().map(|(a, b)| serde_json::json!({"old_file_id": a, "new_file_id": b})).collect();
+            let page = serde_json::json!({"files": files, "file_updates": updates});
+            to_get(&page, "g", 5, have).iter().map(|v| if let From::Nexus { source, .. } = &v.from { source.file_id } else { 0 }).collect()
+        };
+        let one = [file(1, "OLD_VERSION"), file(2, "MAIN"), file(3, "OPTIONAL")];
+        assert_eq!(get(&one, &[], None), [2]);
+        assert_eq!(get(&one, &[], Some(1)), [2], "nothing says what followed: the main file");
+        let two = [file(1, "OLD_VERSION"), file(2, "OLD_VERSION"), file(3, "MAIN"), file(4, "MAIN"), file(5, "OPTIONAL")];
+        assert_eq!(get(&two, &[(1, 2), (2, 3)], Some(1)), [3], "through the version in between");
+        assert_eq!(get(&two, &[(1, 2), (2, 3)], None), [4, 3], "the user chooses");
+        assert_eq!(get(&two, &[(1, 2), (2, 1)], Some(1)), [4, 3], "in circles");
+        assert_eq!(get(&two, &[(1, 2)], Some(1)), [4, 3], "followed by one that is old too");
+        assert_eq!(get(&[file(1, "OPTIONAL"), file(2, "ARCHIVED")], &[], None), [1]);
+        assert!(get(&[], &[], None).is_empty());
+    }
 
     #[test]
     fn extras_do_not_take_the_place_of_the_mod() {

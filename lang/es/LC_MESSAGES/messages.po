@@ -474,9 +474,6 @@ msgstr "Listo: los botones de descarga de Nexus y Thunderstore ahora se abren aq
 msgid "Couldn't register: {e:#}"
 msgstr "No se pudo registrar: {e:#}"
 
-msgid "On the page, click \"Mod Manager Download\": the new version comes back here and installs."
-msgstr "En la página, haz clic en \"Mod Manager Download\": la versión nueva vuelve aquí y se instala."
-
 msgid "{name}: not found on the Nexus; look for it on the mod's page."
 msgstr "{name}: no se encontró en Nexus; búscalo en la página del mod."
 
@@ -545,9 +542,6 @@ msgstr "No se encontró nada."
 
 msgid "{note}. Download it anyway?"
 msgstr "{note}. ¿Descargarlo de todos modos?"
-
-msgid "Open download page"
-msgstr "Abrir la página de descarga"
 
 msgid "On the page, click \"Mod Manager Download\": the mod comes back here and installs."
 msgstr "En la página, haz clic en \"Mod Manager Download\": el mod vuelve aquí y se instala."
@@ -704,9 +698,6 @@ msgstr " · sin terminar"
 
 msgid "Update or finish which collection?"
 msgstr "¿Qué colección quieres actualizar o terminar?"
-
-msgid "That was the last mod of the collection."
-msgstr "Ese era el último mod de la colección."
 
 msgid "{}: {} of {total} mods installed"
 msgstr "{}: {} de {total} mods instalados"
@@ -1733,3 +1724,33 @@ msgstr "La app desactiva la mitad de los mods, abres el juego y dices si el prob
 
 msgid "Find the mod behind a problem"
 msgstr "Encontrar el mod que causa un problema"
+
+msgid "Which file of {}?"
+msgstr "¿Qué archivo de {}?"
+
+msgid "Looking for the files of {}…"
+msgstr "Buscando los archivos de {}…"
+
+msgid "Looking for the files…"
+msgstr "Buscando los archivos…"
+
+msgid "{}: its page has several files; get it by itself to choose"
+msgstr "{}: su página tiene varios archivos; descárgalo por separado para elegir"
+
+msgid "It needs {}, which is not installed. Download it too?"
+msgstr "Necesita {}, que no está instalado. ¿Descargarlo también?"
+
+msgid "That was the last one."
+msgstr "Ese era el último."
+
+msgid "Click the download button on the page that opened: the mod comes back here and installs."
+msgstr "Haz clic en el botón de descarga de la página que se abrió: el mod vuelve aquí y se instala."
+
+msgid "Click the download button on the page that opened. When the mod arrives, the next page opens: {total} in all."
+msgstr "Haz clic en el botón de descarga de la página que se abrió. Cuando llegue el mod, se abre la página siguiente: son {total} en total."
+
+msgid "\nLeft out: {}"
+msgstr "\nQuedaron fuera: {}"
+
+msgid "Download"
+msgstr "Descargar"
