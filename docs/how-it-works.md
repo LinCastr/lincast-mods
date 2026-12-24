@@ -82,6 +82,7 @@ keeps a record of every file it puts there, and this page says what that record 
 | --- | --- |
 | `~/.local/share/lin-mods/` | The records, one file per game; the downloads kept (you can choose another folder, or not keep them); collections; saves of profiles. |
 | `~/.config/lin-mods/` | Preferences, and the games you define. |
+| `~/.local/share/lin-mods/web/` | Cookies of the Nexus, when you use lin-mods' own window for its pages. Only your user can read them; **Sign out** in Settings deletes them. |
 | `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |

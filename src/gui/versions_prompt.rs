@@ -1,6 +1,6 @@
 //! "Versions…" of a mod: picks another version from its page or from the files kept.
 
-use super::{AppWindow, PickItem, State, date, download_and_install, install_package, open, replace_prompt, set_msg, set_progress};
+use super::{AppWindow, PickItem, State, date, download_and_install, install_package, open_download, replace_prompt, set_msg, set_progress};
 use crate::games::Game;
 use crate::records::NexusSource;
 use crate::versions::{self, From, Version};
@@ -93,7 +93,7 @@ pub fn get(weak: slint::Weak<AppWindow>, game: Game, source: NexusSource) {
         let id = downloads::add(game.steam.appid, &game.steam.name, link);
         return download_and_install(weak, game, id, false);
     }
-    open(&collections::page(&collections::Item { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, name: String::new(), optional: false }));
+    open_download(&collections::page(&collections::Item { domain: source.domain, mod_id: source.mod_id, file_id: source.file_id, name: String::new(), optional: false }));
     let _ = weak.upgrade_in_event_loop(|ui| {
         set_msg(&ui, tr!("Click the download button on the page that opened: this version comes back here and installs.", "Clique no botão de download da página que abriu: esta versão volta para cá e instala."), false);
     });

@@ -55,6 +55,7 @@ mod update;
 mod vdf;
 mod versions;
 mod wabbajack;
+mod web;
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -290,6 +291,8 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("Installed: {} {number}", "Instalado: {} {number}", r.name));
             }
         }
+        // The app starts this one itself.
+        ("web", [page]) => web::run(page)?,
         ("diagnose", []) => print!("{}", diagnose::report(None)),
         ("diagnose", [q]) => print!("{}", diagnose::report(Some(&game(q)?))),
         ("fix", [q]) => {

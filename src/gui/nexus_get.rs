@@ -50,7 +50,7 @@ fn find(want: &Want, key: Option<&str>) -> anyhow::Result<Vec<Version>> {
 }
 
 fn open_page(weak: &slint::Weak<AppWindow>, page: &str) {
-    super::open(page);
+    super::open_download(page);
     let _ = weak.upgrade_in_event_loop(|ui| {
         set_msg(&ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
     });

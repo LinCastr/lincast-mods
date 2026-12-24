@@ -1,6 +1,6 @@
 //! The Downloads page: what is coming from the Nexus, and the files kept to install again.
 
-use super::{AppWindow, DownloadItem, State, download_and_install, human_size, open, replace_prompt, set_msg};
+use super::{AppWindow, DownloadItem, State, download_and_install, human_size, open, open_download, replace_prompt, set_msg};
 use crate::downloads::{self, Item, State as Step};
 use crate::collections;
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -89,7 +89,7 @@ fn start(ui: &AppWindow, state: &State, id: u64) {
             return download_and_install(weak, game, id, false);
         }
         let s = item.source;
-        open(&collections::page(&collections::Item { domain: s.domain, mod_id: s.mod_id, file_id: s.file_id, name: String::new(), optional: false }));
+        open_download(&collections::page(&collections::Item { domain: s.domain, mod_id: s.mod_id, file_id: s.file_id, name: String::new(), optional: false }));
         let _ = weak.upgrade_in_event_loop(|ui| {
             set_msg(&ui, tr!("The site's link expired. Click the download button on the page that opened, and it continues here.", "O link do site venceu. Clique no botão de download da página que abriu, e ele continua aqui."), false);
         });

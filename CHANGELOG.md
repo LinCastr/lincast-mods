@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The download pages of the Nexus can open in a window of lin-mods instead of the browser (Settings, "Website
+  links"). You click the site's button; the window goes on to the next mod and closes after the last one. It
+  needs WebKitGTK (`webkit2gtk-4.1`).
 - Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
   instead of taking its place.
 - Fixed: pages of the Nexus didn't open when the browser is a Flatpak and Flatpak's documents folder had

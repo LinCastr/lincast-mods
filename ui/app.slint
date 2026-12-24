@@ -1226,6 +1226,12 @@ component SettingsPage inherits VerticalLayout {
     in property <bool> nexus-ok;
     in property <bool> key-busy;
     in property <bool> handler-ok;
+    // WebKitGTK is on this system.
+    in property <bool> can-own-window;
+    in-out property <int> window-mode;
+    in property <bool> window-used;
+    callback window-changed(int);
+    callback forget-window();
     in property <bool> wallust-available;
     in property <string> wallust-path;
     in-out property <int> theme-mode;
@@ -1366,6 +1372,34 @@ component SettingsPage inherits VerticalLayout {
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
+    }
+
+    if root.can-own-window: VerticalLayout {
+        padding-top: 10px;
+        spacing: 8px;
+        Text {
+            text: @tr("Open the download pages of the Nexus in");
+            color: Theme.text;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Segmented {
+                label: @tr("Open the download pages of the Nexus in");
+                options: [@tr("My browser"), @tr("A window of lin-mods")];
+                current <=> root.window-mode;
+                changed(i) => { root.window-changed(i); }
+            }
+        }
+        Text {
+            text: @tr("The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page.");
+            color: Theme.faint;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if root.window-used: LinkText {
+            text: @tr("Sign out of the Nexus in this window");
+            clicked => { root.forget-window(); }
+        }
     }
 
     Rectangle { height: 22px; }
@@ -2800,6 +2834,12 @@ export component AppWindow inherits Window {
     in property <bool> nexus-ok;
     in property <bool> key-busy;
     in property <bool> handler-ok;
+    // WebKitGTK is on this system.
+    in property <bool> can-own-window;
+    in-out property <int> window-mode;
+    in property <bool> window-used;
+    callback window-changed(int);
+    callback forget-window();
     in property <bool> wallust-available;
     in property <string> wallust-path;
     in-out property <int> theme-mode;
@@ -3096,6 +3136,11 @@ export component AppWindow inherits Window {
                     sign-in => { root.sign-in(); }
                     clear-key => { root.clear-key(); }
                     register-handler => { root.register-handler(); }
+                    can-own-window: root.can-own-window;
+                    window-mode <=> root.window-mode;
+                    window-used: root.window-used;
+                    window-changed(i) => { root.window-changed(i); }
+                    forget-window => { root.forget-window(); }
                     open-key-page => { root.open-key-page(); }
                     theme-changed(i) => { root.theme-changed(i); }
                     app-version: root.app-version;

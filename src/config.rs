@@ -30,6 +30,9 @@ pub struct Config {
     /// Delete each download once it is installed.
     #[serde(default)]
     pub discard_downloads: bool,
+    /// Download pages of the Nexus open in a window of the app, not in the browser.
+    #[serde(default)]
+    pub own_window: bool,
 }
 
 pub fn dir() -> PathBuf {

@@ -396,7 +396,7 @@ fn collect(weak: slint::Weak<AppWindow>, mut plan: Plan, new: bool) {
         ui.invoke_nxm_finished(appid, msg.into(), false);
     });
     if let Some(p) = first {
-        super::open(&p);
+        super::open_download(&p);
     }
 }
 
@@ -449,7 +449,7 @@ pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
     q.remove(at);
     match q.front() {
         Some(next) => {
-            super::open(&collections::page(next));
+            super::open_download(&collections::page(next));
             log::line(&format!("collection: {} pages left", q.len()));
         }
         None => set_msg(ui, tr!("That was the last one.", "Esse foi o último."), false),
@@ -482,7 +482,7 @@ pub fn open_pages(weak: &slint::Weak<AppWindow>, items: Vec<Item>, left_out: Vec
         set_msg(&ui, msg.trim_start(), !left_out.is_empty());
     });
     if let Some(p) = first {
-        super::open(&p);
+        super::open_download(&p);
     }
 }
 

@@ -644,6 +644,13 @@ fn open(target: &str) {
     });
 }
 
+/// Opens a page with a download button: in the app's own window when the user chose it.
+fn open_download(page: &str) {
+    if !(crate::config::load().own_window && crate::web::show(page, WAYLAND_DISPLAY.get())) {
+        open(page);
+    }
+}
+
 /// The window, for what has no other way to reach it.
 static WINDOW: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
 
@@ -2022,6 +2029,23 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     ui.on_open_key_page(|| open(nexus::API_KEYS_PAGE));
     ui.on_open_url(|u| open(&u));
+    ui.set_can_own_window(crate::web::available());
+    ui.set_window_mode(crate::config::load().own_window.into());
+    ui.set_window_used(crate::web::has_data());
+    ui.on_window_changed(|i| {
+        let mut c = crate::config::load();
+        c.own_window = i == 1;
+        crate::config::save(&c);
+    });
+    let weak = ui.as_weak();
+    ui.on_forget_window(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        match crate::web::forget() {
+            Ok(()) => set_msg(&ui, tr!("Signed out of the Nexus in lin-mods' window.", "Você saiu do Nexus na janela do lin-mods."), false),
+            Err(e) => set_msg(&ui, e.to_string(), true),
+        }
+        ui.set_window_used(crate::web::has_data());
+    });
     {
         let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_updates_found(move |appid, json| {
