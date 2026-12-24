@@ -57,6 +57,7 @@ const KNOWN: &[(&str, &str)] = &[
     ("loot", "LOOT"),
     ("octagon", "OCTAgon"),
     ("easynpc", "EasyNPC"),
+    ("witcherscriptmerger", "Script Merger"),
 ];
 
 /// Is there something to run Windows programs with, or anything already in the list?

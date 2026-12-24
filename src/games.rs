@@ -117,12 +117,15 @@ impl Game {
         let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty()) else { return Vec::new() };
         let mods = crate::records::load(self.steam.appid).mods;
         let files: Vec<String> = mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files).map(|f| f.to_lowercase()).collect();
-        let there = |n: &crate::defs::Need| n.has.iter().any(|h| self.dir().join(h).is_file());
+        // In the letter case of what is there: it may not be the one of the definition.
+        let there = |n: &crate::defs::Need| n.has.iter().any(|h| crate::deploy::exists(&self.dir().join(crate::deploy::Names::new(self.dir()).fit(Path::new(h)))));
         let used = |n: &crate::defs::Need| {
             let k = n.mods.to_lowercase();
             files.iter().any(|f| k.strip_prefix('*').map_or_else(|| f.starts_with(&k), |ext| f.ends_with(ext)))
         };
-        d.needs.iter().filter(|n| !there(n) && used(n)).collect()
+        let mut out: Vec<&crate::defs::Need> = d.needs.iter().filter(|n| used(n) && !there(n)).collect();
+        out.dedup_by(|a, b| a.name == b.name);
+        out
     }
 
     pub fn mods_dir(&self) -> PathBuf {

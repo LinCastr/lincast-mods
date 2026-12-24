@@ -1592,6 +1592,49 @@ fn red_dead_mods_go_by_their_kind() {
     assert!(!g.join("Camp.asi").exists() && !g.join("lml/stream").exists() && g.join("lml/Brawl/a.meta").is_file());
 }
 
+/// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.
+#[test]
+fn mods_packed_in_odd_ways_find_their_place() {
+    let h = Home::new("odd");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let z = h.zip("HUD.zip", &[
+        ("modHUD/content/scripts/a.ws", "a"), ("modHUD/bin/config/r4game/user_config_matrix/pc/hud.xml", "x"),
+        ("__MACOSX/modHUD/content/scripts/._a.ws", "junk"), ("modHUD/content/.DS_Store", "junk"),
+    ]);
+    h.ok(&["install", "292030", z.to_str().unwrap()]);
+    assert!(w.join("Mods/modHUD/content/scripts/a.ws").is_file() && w.join("bin/config/r4game/user_config_matrix/pc/hud.xml").is_file());
+    assert!(!w.join("content/scripts").exists() && !w.join("Mods/modHUD/content/.DS_Store").exists());
+    let z = h.zip("Merger.zip", &[("WitcherScriptMerger.exe", "m"), ("Tools/bin/x64/wcc_lite.exe", "w")]);
+    let (ok, out) = h.run(&["install", "292030", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("is a program, not a mod"), "{out}");
+
+    let e = h.game(1245620, "ELDEN RING", &["Game/eldenring.exe"]);
+    let z = h.zip("Coop.zip", &[("ersc_launcher.exe", "l"), ("SeamlessCoop/ersc.dll", "d")]);
+    h.ok(&["install", "1245620", z.to_str().unwrap()]);
+    assert!(e.join("Game/ersc_launcher.exe").is_file() && e.join("Game/SeamlessCoop/ersc.dll").is_file());
+    let z = h.zip("Starter.zip", &[("ER0000.sl2", "s")]);
+    let (ok, out) = h.run(&["install", "1245620", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("saved game"), "{out}");
+    let z = h.zip("Fps.zip", &[("Fps.dll", "f")]);
+    h.ok(&["install", "1245620", z.to_str().unwrap()]);
+    assert!(h.ok(&["mods", "1245620"]).contains("Elden Mod Loader is missing"));
+
+    let f = h.game(22380, "Fallout New Vegas", &["FalloutNV.exe", "Data/FalloutNV.esm"]);
+    let inner = h.zip("inner.zip", &[("textures/a.dds", "t")]);
+    let outer = h.0.join("Twice.zip");
+    let mut out = zip::ZipWriter::new(fs::File::create(&outer).unwrap());
+    for (name, bytes) in [("Readme.txt", b"r".to_vec()), ("Twice.zip", fs::read(&inner).unwrap())] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &bytes).unwrap();
+    }
+    out.finish().unwrap();
+    h.ok(&["install", "22380", outer.to_str().unwrap()]);
+    assert!(f.join("Data/textures/a.dds").is_file());
+    let z = h.zip("Rifle.zip", &[("Core/meshes/a.kf", "core"), ("Slow/meshes/a.kf", "slow")]);
+    h.ok(&["install", "--option", "What to install=Slow", "22380", z.to_str().unwrap()]);
+    assert_eq!(read(f.join("Data/meshes/a.kf")), "slow");
+}
+
 #[test]
 fn rimworld_mods_are_folders() {
     let h = Home::new("rimworld");

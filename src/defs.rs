@@ -271,9 +271,15 @@ fn expand(d: &'static GameDef, dir: &Path) -> &'static GameDef {
     }
     if n.marker.is_none() {
         n.marker = Some("Scripts".into());
-        n.folders.insert(String::new(), scripts);
+        n.folders.insert(String::new(), scripts.clone());
     }
     n.dlls.push(format!("{bin}/dwmapi.dll"));
+    n.needs.push(Need {
+        name: "UE4SS".into(),
+        mods: format!("{scripts}/"),
+        has: ["dwmapi.dll", "xinput1_3.dll", "UE4SS.dll"].map(|f| format!("{bin}/{f}")).into(),
+        page: "https://github.com/UE4SS-RE/RE-UE4SS/releases".into(),
+    });
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((.., known)) = done.iter().find(|(at, def, _)| at == dir && *def == n) {
         return known;

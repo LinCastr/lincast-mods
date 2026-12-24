@@ -114,6 +114,28 @@ pub fn extract(archive: &Path, dest: &Path) -> Result<()> {
     }
 }
 
+/// Something in an archive that is only to read or to look at. What a mod shows with pictures
+/// (menus, icons) is never loose at its top.
+fn is_leaflet(p: &Path) -> bool {
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    is_doc(&name_of(p)) || matches!(ext.as_str(), "html" | "htm" | "rtf" | "doc" | "docx" | "pdf" | "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp")
+}
+
+/// An archive whose only content is another one (old .fomod files, or a mod zipped twice): the
+/// inner one, extracted.
+fn unwrap(dir: TempDir) -> Result<TempDir> {
+    let mut files = Vec::new();
+    walk(&dir.0, &mut files);
+    files.retain(|f| !is_leaflet(f));
+    let [inner] = files.as_slice() else { return Ok(dir) };
+    if !inner.extension().is_some_and(|e| ["zip", "7z", "rar", "fomod"].iter().any(|x| e.eq_ignore_ascii_case(x))) {
+        return Ok(dir);
+    }
+    let out = TempDir::new()?;
+    extract(inner, &out.0)?;
+    Ok(out)
+}
+
 /// Regular files under `dir`. Symlinks and special files are skipped: bsdtar extracts
 /// them from .rar/.7z, and following one would copy files from outside the archive
 /// (a link to ~/.ssh) or block forever (a FIFO).
@@ -121,6 +143,10 @@ pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let Ok(t) = e.file_type() else { continue };
+        // What macOS and Windows leave in the archives made there.
+        if ["__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"].iter().any(|n| e.file_name().eq_ignore_ascii_case(n)) {
+            continue;
+        }
         if t.is_dir() {
             walk(&e.path(), out);
         } else if t.is_file() {
@@ -522,22 +548,43 @@ fn plan_unity(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
     Ok(plan)
 }
 
+/// Is this one of the things a mod has directly in the folder of mods?
+fn is_inside(def: &GameDef, name: &str, deep: bool) -> bool {
+    let name = name.to_lowercase();
+    def.inside.iter().any(|i| match i.strip_prefix("*.") {
+        Some(ext) => !deep && name.ends_with(&format!(".{}", ext.to_lowercase())),
+        None => deep && name.eq_ignore_ascii_case(i),
+    })
+}
+
 /// An archive with several folders that each fit over the game folder: the user has to choose.
 fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
     let mut files = Vec::new();
     walk(root, &mut files);
-    let is_root = |c: &std::path::Component| def.roots.iter().any(|x| c.as_os_str().eq_ignore_ascii_case(x));
-    let mut found: BTreeMap<PathBuf, std::collections::BTreeSet<String>> = BTreeMap::new();
-    for f in &files {
-        let comps: Vec<_> = f.strip_prefix(root).ok()?.components().collect();
-        if let Some(i) = comps.iter().position(is_root).filter(|i| i + 1 < comps.len()) {
-            found.entry(comps[..i].iter().collect()).or_default().insert(comps[i].as_os_str().to_string_lossy().to_string());
+    // Laid over the game folder or, in the games whose mods share a folder, over that one.
+    let rels: Vec<PathBuf> = files.iter().filter_map(|f| Some(f.strip_prefix(root).ok()?.to_path_buf())).collect();
+    let find = |hit: &dyn Fn(&str, bool) -> bool, to: &str| {
+        let mut found: BTreeMap<PathBuf, BTreeMap<String, String>> = BTreeMap::new();
+        for r in &rels {
+            let comps: Vec<_> = r.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+            if let Some(i) = (0..comps.len()).find(|i| hit(&comps[*i], i + 1 < comps.len())) {
+                let place = if to.is_empty() { comps[i].clone() } else { format!("{to}/{}", comps[i]) };
+                found.entry(comps[..i].iter().collect()).or_default().insert(comps[i].clone(), place);
+            }
         }
+        // What is inside one of them belongs to it.
+        let all: Vec<PathBuf> = found.keys().cloned().collect();
+        found.retain(|d, _| !all.iter().any(|a| a != d && d.starts_with(a)));
+        found
+    };
+    let mut found = find(&|name, deep| deep && def.roots.iter().any(|x| x.eq_ignore_ascii_case(name)), "");
+    if found.is_empty() {
+        found = find(&|name, deep| is_inside(def, name, deep), &def.mods);
     }
     if found.len() < 2 || found.contains_key(Path::new("")) {
         return None;
     }
-    let folder = |(dir, tops): (PathBuf, std::collections::BTreeSet<String>)| {
+    let folder = |(dir, tops): (PathBuf, BTreeMap<String, String>)| {
         // What Fluffy Mod Manager shows about each one.
         let ini = String::from_utf8_lossy(&fs::read(root.join(&dir).join("modinfo.ini")).unwrap_or_default()).to_string();
         let get = |key: &str| ini.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case(key)).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty());
@@ -545,7 +592,7 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
             name: get("name").unwrap_or_else(|| text(&dir)),
             description: get("description").unwrap_or_default().replace("\\n", "\n"),
             image: get("screenshot").map(|s| text(&dir.join(s))).filter(|s| records::is_safe(s)),
-            items: tops.into_iter().map(|t| (text(&dir.join(&t)), t)).collect(),
+            items: tops.into_iter().map(|(t, to)| (text(&dir.join(&t)), to)).collect(),
         }
     };
     Some(fomod::folders(stem, found.into_iter().map(folder).collect()))
@@ -571,11 +618,20 @@ fn rdr2_versions(game: &Game, root: &Path, stem: &str) -> Option<Result<fomod::M
     (!groups.is_empty()).then(|| Ok(fomod::versions(stem, items(v.always), groups)))
 }
 
+/// Saved games by extension: Elden Ring, Skyrim and Fallout 4, the older Fallouts and Oblivion.
+const SAVES: &[&str] = &["sl2", "ess", "fos"];
+
 /// Nothing in the archive could be placed: says why, when it is something known.
 fn nothing_here(def: &GameDef, files: &[PathBuf]) -> anyhow::Error {
     let ext = |f: &Path| f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if let Some(tool) = files.iter().find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy())) {
         return anyhow::anyhow!("{}", tr!("{tool} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{tool} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas"));
+    }
+    if files.iter().any(|f| SAVES.contains(&ext(f).as_str())) {
+        return anyhow::anyhow!("{}", tr!("this is a saved game, not a mod: copy it to the game's folder of saves", "isto é um jogo salvo, não um mod: copie para a pasta de saves do jogo"));
+    }
+    if files.iter().any(|f| ext(f) == "omod") {
+        return anyhow::anyhow!("{}", tr!("this is an .omod, which only Oblivion Mod Manager opens: look for another version on the mod's page", "isto é um .omod, que só o Oblivion Mod Manager abre: procure outra versão na página do mod"));
     }
     if let Some(exe) = files.iter().find(|f| ext(f) == "exe" && !name_of(f).to_lowercase().starts_with("unins")) {
         return anyhow::anyhow!("{}", tr!("{} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas", name_of(exe)));
@@ -596,7 +652,8 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
     files.sort();
     let mods = Path::new(&def.mods);
     let mut plan = Plan::default();
-    let top_doc = |r: &Path| r.components().count() == 1 && is_doc(&r.to_string_lossy());
+    // "modinfo.ini" is for Fluffy Mod Manager, and every mod for the RE Engine has one.
+    let top_doc = |r: &Path| r.components().count() == 1 && (is_leaflet(r) || r.as_os_str().eq_ignore_ascii_case("modinfo.ini"));
     // The folder closest to the top for which `hit` accepts a file's path inside it.
     let base = |hit: &dyn Fn(&Path) -> bool| {
         files
@@ -611,22 +668,21 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
     // A script extender may come without a Data folder: its loader goes beside the game.
     let is_loader = |r: &Path| def.plugins.is_some_and(|k| r.as_os_str().eq_ignore_ascii_case(crate::bethesda::extender(k).loader));
     let is_root = |r: &Path| is_loader(r) || r.components().count() > 1 && def.roots.iter().any(|x| x.eq_ignore_ascii_case(&first(r)));
-    let is_inside = |r: &Path| {
-        let (name, deep) = (first(r).to_lowercase(), r.components().count() > 1);
-        def.inside.iter().any(|i| match i.strip_prefix("*.") {
-            Some(ext) => !deep && name.ends_with(&format!(".{}", ext.to_lowercase())),
-            None => deep && name.eq_ignore_ascii_case(i),
-        })
-    };
-    if let Some(b) = base(&is_root) {
-        // Extenders bring their source code along.
-        let has_source = files.iter().any(|f| rel(f).strip_prefix(&b).is_ok_and(is_loader));
+    let is_inside = |r: &Path| is_inside(def, &first(r), r.components().count() > 1);
+    // Script Merger and the like come with folders of the game inside.
+    let tool = files.iter().filter(|f| rel(f).components().count() <= 2).find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy()));
+    if let Some(b) = base(&is_root).filter(|_| tool.is_none()) {
+        // Extenders and their plugins bring their source code along.
+        let has_source = def.plugins.is_some();
+        // The Witcher 3: a folder with the mod and what it changes in the game's.
+        let whole = def.marker.as_ref().filter(|_| !def.prefix.is_empty() && name_of(&b).to_lowercase().starts_with(&def.prefix.to_lowercase()));
         for f in &files {
             if let Ok(r) = rel(f).strip_prefix(&b)
                 && !top_doc(r)
                 && !(has_source && first(r).eq_ignore_ascii_case("src"))
             {
-                plan.files.push((f.clone(), r.to_path_buf()));
+                let own = whole.is_some_and(|m| m.eq_ignore_ascii_case(&first(r)));
+                plan.files.push((f.clone(), if own { mods.join(name_of(&b)).join(r) } else { r.to_path_buf() }));
             }
         }
         return Ok(plan);
@@ -820,6 +876,7 @@ fn install_from(
 ) -> Result<Record> {
     let tmp = TempDir::new()?;
     extract(archive, &tmp.0)?;
+    let tmp = unwrap(tmp)?;
     let stem = clean_stem(archive);
     // The stem becomes a folder name under Mods/: "..zip" would make it "." or "..",
     // and replacing that folder deletes the mods folder or the whole game.

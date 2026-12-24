@@ -1616,3 +1616,6 @@ msgstr "{} es un programa, no un mod: extráelo en una carpeta tuya y añádelo 
 
 msgid "None of these"
 msgstr "Ninguna de estas"
+
+msgid "this is an .omod, which only Oblivion Mod Manager opens: look for another version on the mod's page"
+msgstr "esto es un .omod, que solo abre Oblivion Mod Manager: busca otra versión en la página del mod"

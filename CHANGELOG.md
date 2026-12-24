@@ -5,6 +5,12 @@
 - Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
   Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
   versions the app asks which, and it says when ScriptHookRDR2 or Lenny's Mod Loader is missing.
+- Games now say which loader their mods still need (REFramework, UE4SS, SKSE, Elden Mod Loader, Cyber
+  Engine Tweaks…), with a link to its page.
+- Mods packed in unusual ways go to the right place: Witcher 3 mods that also change the game's settings,
+  Elden Ring's Seamless Co-op (with its own way to start the game), ENB and ReShade, old .pak mods of
+  Kingdom Come, an archive inside another, and archives with one folder per version. Saved games and
+  .omod files are refused with the reason.
 - A [guide](docs/guide.md) with pictures, from the first mod to profiles, lists and the Steam Deck.
 - **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
   Nexus key and the menu entry move over by themselves the first time it opens. The command is
