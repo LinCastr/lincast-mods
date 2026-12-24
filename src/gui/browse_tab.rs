@@ -44,6 +44,7 @@ pub enum Pending {
     RemoveSelected,
     /// The mods of a profile code or file.
     Profile(Box<(crate::games::Game, crate::profile_code::Profile)>),
+    Wabbajack(Box<(crate::games::Game, crate::wabbajack::List)>),
     /// A group for these mods.
     NewGroup(Vec<String>),
     RenameGroup(String),
@@ -321,6 +322,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
         Some(Pending::Profile(p)) => super::import_list::install_profile(ui, p.0, p.1),
+        Some(Pending::Wabbajack(l)) => super::import_list::run_wabbajack(ui, l.0, l.1),
         Some(Pending::Import) => super::import_list::run(ui, state, &ui.get_confirm_value()),
         Some(Pending::NewProfile) => super::profile_menu::create(ui, state),
         Some(Pending::RenameProfile(name)) => super::profile_menu::rename(ui, state, &name),

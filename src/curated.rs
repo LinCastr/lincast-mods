@@ -318,7 +318,7 @@ fn patch(game: &Game, m: &Manifest, e: &Entry, rec: &Record) -> Result<()> {
 }
 
 /// Applies a patch made by bsdiff, in the original format or in the one of its newer versions.
-fn bspatch(old: &[u8], patch: &[u8]) -> Result<Vec<u8>> {
+pub fn bspatch(old: &[u8], patch: &[u8]) -> Result<Vec<u8>> {
     const LIMIT: usize = 2 << 30;
     // The sign is in the last bit, not in two's complement.
     let int = |b: &[u8]| -> Result<i64> {

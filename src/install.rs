@@ -16,7 +16,11 @@ pub struct TempDir(pub PathBuf);
 
 impl TempDir {
     pub fn new() -> Result<Self> {
-        let base = std::env::temp_dir();
+        Self::within(&std::env::temp_dir())
+    }
+
+    /// In a folder of a real disk, for what may not fit in /tmp.
+    pub fn within(base: &Path) -> Result<Self> {
         let pid = std::process::id();
         for n in 0..1000u32 {
             let p = base.join(format!("lincast-mods-{pid}-{n}"));
@@ -731,6 +735,13 @@ pub fn install_archive(
     how: &How,
 ) -> Result<Record> {
     install_from(game, archive, name, nexus, None, how)
+}
+
+/// Installs files that are ready, each with its place in the game folder.
+pub fn install_files(game: &Game, name: &str, from: &str, mut files: Vec<(PathBuf, PathBuf)>) -> Result<Record> {
+    crate::bethesda::add_launcher(game, &mut files);
+    let rec = Record { name: name.into(), archive: from.into(), installed_at: records::now(), ..Default::default() };
+    place(game, Plan { files, ..Default::default() }, rec, true, false)
 }
 
 fn install_from(

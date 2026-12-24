@@ -1604,6 +1604,13 @@ fn with_nexus(h: &Home, revision: u64, files: &[(u64, u64, &str, Vec<u8>)], list
         at.push((format!("/games/{d}/mods/{m}/files/{f}/download_link.json"), format!(r#"[{{"URI":"BASE/cdn/{f}"}}]"#).into_bytes()));
         at.push((format!("/cdn/{f}"), b.clone()));
     }
+    let (ok, text) = online(h, at, args);
+    assert!(ok, "{text}");
+    text
+}
+
+/// Runs the app with these answers in the place of the Nexus.
+fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String) {
     let key = h.0.join(".config/lincast-mods/nexus-key");
     fs::create_dir_all(key.parent().unwrap()).unwrap();
     fs::write(key, "key").unwrap();
@@ -1618,8 +1625,7 @@ fn with_nexus(h: &Home, revision: u64, files: &[(u64, u64, &str, Vec<u8>)], list
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{text}");
-    text
+    (out.status.success(), text)
 }
 
 #[test]
@@ -1720,4 +1726,107 @@ fn programs_run_in_the_games_windows() {
     assert!(mine.exists() && !h.ok(&["tools", "skyrim"]).contains("DynDOLOD"));
     h.ok(&["remove", "skyrim", "Output of SSEEdit"]);
     assert!(!game.join("Data/Patch.txt").exists());
+}
+
+/// A .bsa of Skyrim SE with one file, not compressed.
+fn bsa(dir: &str, file: &str, data: &[u8]) -> Vec<u8> {
+    let at = 36 + 24 + 1 + dir.len() + 1 + 16 + file.len() + 1;
+    let head = [105, 36, 3, 1, 1, dir.len() as u32 + 1, file.len() as u32 + 1, 0u32];
+    let mut b = [b"BSA\0".to_vec(), head.into_iter().flat_map(u32::to_le_bytes).collect()].concat();
+    b.extend([[0; 8].as_slice(), &1u32.to_le_bytes(), &[0; 12]].concat());
+    b.push(dir.len() as u8 + 1);
+    b.extend(dir.bytes().chain([0; 9]));
+    b.extend([(data.len() as u32).to_le_bytes(), (at as u32).to_le_bytes()].concat());
+    b.extend(file.bytes().chain([0]));
+    b.extend(data);
+    b
+}
+
+#[test]
+fn a_wabbajack_list_becomes_a_profile() {
+    let h = Home::new("wabbajack");
+    let game = h.game(489830, "Skyrim Special Edition", &["SkyrimSE.exe", "Data/Skyrim.esm"]);
+    fs::write(game.join("Data/Update.esm"), "update").unwrap();
+    let hash = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, twox_hash::XxHash64::oneshot(0, b).to_le_bytes());
+    let zipped = |e: &[(&str, &[u8])]| {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, b) in e {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    };
+    let inner = zipped(&[("deep/x.txt", b"deep")]);
+    let textures = bsa("textures\\sky", "a.dds", b"from a bsa");
+    let one = zipped(&[("Pack/A.dds", b"one"), ("Pack/inner.zip", &inner), ("Pack/T.bsa", &textures)]);
+    let two = zipped(&[("b.dds", b"two"), ("skse64_loader.exe", b"loader")]);
+    let hand = zipped(&[("c.dds", b"hand")]);
+    // "update" → "updated!"
+    let patch = [b"OCTODELTA\x01\x04SHA1".to_vec(), vec![0; 4], b">>>".to_vec(), vec![0x60], vec![0; 8], 6i64.to_le_bytes().to_vec(), vec![0x80], 2i64.to_le_bytes().to_vec(), b"d!".to_vec()].concat();
+    let ini = r"path={--||MO2_PATH_MAGIC_BACK||--}\mods\First\textures;{--||GAME_PATH_MAGIC_FORWARD||--}/x";
+    let modlist = "# Mod Organizer\n+Second\n+First\n-Off\n*DLC: x\n+Order_separator\n";
+    let from = |to: &str, archive: &[u8], path: &[&str], out: &[u8]| serde_json::json!({"$type": "FromArchive", "Hash": hash(out), "Size": out.len(), "To": to, "ArchiveHashPath": std::iter::once(hash(archive)).chain(path.iter().map(|p| p.to_string())).collect::<Vec<_>>()});
+    let inline = |kind: &str, to: &str, id: &str, b: &[u8]| serde_json::json!({"$type": kind, "Hash": hash(b), "Size": b.len(), "To": to, "SourceDataID": id});
+    let mut patched = from(r"mods\First\Update.esm", b"update", &[], b"updated!");
+    patched["$type"] = "PatchedFromArchive".into();
+    patched["PatchID"] = "p1".into();
+    let list = serde_json::json!({"Name": "Big List", "Author": "Somebody", "Version": "1.2", "GameType": "SkyrimSpecialEdition",
+        "Archives": [
+            {"Hash": hash(&one), "Name": "one.zip", "Size": one.len(), "State": {"$type": "NexusDownloader, Wabbajack.Lib", "GameName": "SkyrimSpecialEdition", "ModID": 1, "FileID": 10}},
+            {"Hash": hash(&two), "Name": "two.zip", "Size": two.len(), "State": {"$type": "WabbajackCDNDownloader+State, Wabbajack.Lib", "Url": "BASE/two"}},
+            {"Hash": hash(&hand), "Name": "hand.zip", "Size": hand.len(), "State": {"$type": "MegaDownloader, Wabbajack.Lib", "Url": "https://mega.example/file"}},
+            {"Hash": hash(b"update"), "Name": "Update.esm", "Size": 6, "State": {"$type": "GameFileSourceDownloader, Wabbajack.Lib", "Game": "SkyrimSpecialEdition", "GameFile": "Data\\Update.esm"}},
+            {"Hash": hash(b"mo2"), "Name": "mo2.7z", "Size": 3, "State": {"$type": "HttpDownloader, Wabbajack.Lib", "Url": "BASE/never"}}],
+        "Directives": [
+            inline("InlineFile", r"profiles\Main\modlist.txt", "m1", modlist.as_bytes()),
+            inline("RemappedInlineFile", r"mods\First\tool.ini", "m2", ini.as_bytes()),
+            from(r"mods\First\textures\a.dds", &one, &[r"Pack\A.dds"], b"one"),
+            from(r"mods\Second\Textures\A.dds", &two, &["b.dds"], b"two"),
+            from(r"mods\Second\Root\skse64_loader.exe", &two, &["skse64_loader.exe"], b"loader"),
+            from(r"mods\First\deep.txt", &one, &[r"Pack\inner.zip", r"deep\x.txt"], b"deep"),
+            from(r"mods\First\sky.dds", &one, &[r"Pack\T.bsa", r"textures\sky\a.dds"], b"from a bsa"),
+            from(r"TEMP_BSA_FILES\77\textures\a.dds", &hand, &["c.dds"], b"hand"),
+            from(r"TEMP_BSA_FILES\77\textures\c.dds", &hand, &["c.dds"], b"hand"),
+            {"$type": "CreateBSA", "To": r"mods\Second\Second.bsa", "TempID": "77", "Hash": "", "Size": 0, "State": {}, "FileStates": []},
+            from(r"mods\Off\off.dds", &two, &["b.dds"], b"two"),
+            from("ModOrganizer.exe", b"mo2", &["x.exe"], b"x"),
+            patched]});
+    let file = h.0.join("big.wabbajack");
+    fs::write(&file, "x").unwrap();
+    let part = format!(r#"{{"Parts":[{{"Index":0,"Offset":0,"Size":20,"Hash":"{}"}},{{"Index":1,"Offset":20,"Size":{},"Hash":"{}"}}]}}"#, hash(&two[..20]), two.len() - 20, hash(&two[20..]));
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gz.write_all(part.as_bytes()).unwrap();
+    let base = serve(vec![("/two/definition.json.gz".into(), gz.finish().unwrap()), ("/two/parts/0".into(), two[..20].to_vec()), ("/two/parts/1".into(), two[20..].to_vec())]);
+    let text = list.to_string().replace("BASE", &base);
+    fs::write(&file, zipped(&[("modlist", text.as_bytes()), ("m1", modlist.as_bytes()), ("m2", ini.as_bytes()), ("p1", &patch)])).unwrap();
+    let nexus = || {
+        let d = "/games/skyrimspecialedition/mods/1/files/10";
+        vec![("/users/validate.json".to_string(), br#"{"name":"t","is_premium":true}"#.to_vec()), (format!("{d}/download_link.json"), br#"[{"URI":"BASE/cdn"}]"#.to_vec()), ("/cdn".into(), one.clone())]
+    };
+    let args = ["wabbajack", "skyrim", file.to_str().unwrap(), "install"];
+
+    // One of the files only comes through a browser: nothing changes until it is there.
+    let (ok, text) = online(&h, nexus(), &args);
+    assert!(!ok && text.contains("hand.zip") && text.contains("https://mega.example/file") && !text.contains("never"), "{text}");
+    assert!(!game.join("Data/textures").exists() && !game.join("Data/Textures").exists());
+    let store = h.0.join(".local/share/lincast-mods/downloads/wabbajack");
+    fs::write(store.join("renamed by the site.zip"), &hand).unwrap();
+    let (ok, text) = online(&h, vec![], &args);
+    assert!(ok, "{text}");
+    let data = |f: &str| read(game.join("Data").join(f));
+    assert_eq!((data("textures/a.dds"), data("textures/c.dds"), data("deep.txt"), data("sky.dds"), data("Update.esm")), ("two".into(), "hand".into(), "deep".into(), "from a bsa".into(), "updated!".into()));
+    let (z, plain) = (format!("Z:{}", game.display()).replace('/', "\\"), format!("Z:{}", game.display()));
+    assert_eq!(data("tool.ini"), format!(r"path={z}\Data\textures;{plain}/x"));
+    assert!(game.join("skse64_loader.exe").is_file() && !game.join("Data/off.dds").exists());
+    assert_eq!(record_names(&h.records(489830)), ["Second (archives)", "First", "Second"]);
+    assert!(h.ok(&["profiles", "skyrim"]).starts_with("* Big List\n"));
+    h.ok(&["profiles", "skyrim", "use", "Default"]);
+    assert_eq!(data("Update.esm"), "update");
+    assert!(!game.join("Data/deep.txt").exists());
+
+    // Another game version: it stops before changing anything.
+    h.ok(&["restore", "skyrim"]);
+    fs::write(game.join("Data/Update.esm"), "newer").unwrap();
+    let (ok, text) = online(&h, vec![], &args);
+    assert!(!ok && text.contains("Update.esm") && !game.join("Data/deep.txt").exists(), "{text}");
 }

@@ -2,6 +2,7 @@
 #[macro_use]
 mod i18n;
 mod bethesda;
+mod bsa;
 mod browse;
 mod collections;
 mod config;
@@ -46,6 +47,7 @@ mod tools;
 mod update;
 mod vdf;
 mod versions;
+mod wabbajack;
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -94,6 +96,8 @@ Mods
                                   programs that run in the game's Windows (xEdit, DynDOLOD...)
   collection <game> <address> [install]
                                   list what is missing of a Nexus collection, or install it (Premium)
+  wabbajack <game> <file.wabbajack> [install]
+                                  say what a list of Wabbajack has, or install it in a new profile
   share <game> <file.r2z>         save the profile in use to a file for somebody else
   profile <game> <code> [--new]   install the mods of a profile code or file (.r2z), here or in a
                                   new profile
@@ -526,6 +530,15 @@ fn run(args: &[String]) -> Result<()> {
             println!("{}", profile_code::report_text(&p, &r));
             if !r.failed.is_empty() {
                 bail!("{}", tr!("some mods weren't installed", "alguns mods não foram instalados"));
+            }
+        }
+        ("wabbajack", [q, file, rest @ ..]) if rest.is_empty() || *rest == ["install"] => {
+            let g = game(q)?;
+            let l = wabbajack::read(Path::new(file))?;
+            wabbajack::check(&g, &l)?;
+            println!("{} {} ({})\n{}", l.name, l.version, l.author, l.describe());
+            if !rest.is_empty() {
+                wabbajack::install(&g, &l, &|s| println!("{s}"))?.iter().for_each(|n| println!("{n}"));
             }
         }
         ("collection", [q, link, rest @ ..]) if rest.is_empty() || *rest == ["install"] => {

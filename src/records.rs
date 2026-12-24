@@ -197,11 +197,12 @@ impl Records {
         // The same folder under another name was replaced whole: it belongs to the new record.
         // Libraries in UserLibs/ are often shipped by several mods, and replaced files stay
         // with their mod.
+        let new: std::collections::HashSet<&String> = rec.files.iter().collect();
         for r in self.mods.iter_mut().filter(|r| r.off.is_none()) {
             let covered = std::mem::take(&mut r.files);
             r.files = covered
                 .into_iter()
-                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || r.hidden.contains_key(f) || !rec.files.contains(f) || rec.replaced.contains_key(f) || rec.hidden.contains_key(f))
+                .filter(|f| is_shared_dir(f) || r.replaced.contains_key(f) || r.hidden.contains_key(f) || !new.contains(f) || rec.replaced.contains_key(f) || rec.hidden.contains_key(f))
                 .collect();
         }
         // An update keeps its place in the order.

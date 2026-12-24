@@ -149,6 +149,21 @@ fn tidy(g: &Game, w: What) {
     let _ = fs::remove_dir(store);
 }
 
+/// Puts these settings files (by lower-case name) in place of the ones of the profile in use,
+/// which gets its own.
+pub fn replace(g: &Game, files: &std::collections::BTreeMap<String, String>) -> Result<()> {
+    let mine: Vec<(PathBuf, &String)> = places(g, What::Settings, None).into_iter().filter_map(|(_, at)| Some((at.clone(), files.get(&at.file_name()?.to_string_lossy().to_lowercase())?))).collect();
+    if mine.is_empty() {
+        return Ok(());
+    }
+    set_own(g, What::Settings, true)?;
+    for (at, text) in mine {
+        fs::create_dir_all(at.parent().unwrap_or(Path::new("/")))?;
+        fs::write(&at, text).with_context(|| tr!("saving {}", "salvando {}", at.display()))?;
+    }
+    Ok(())
+}
+
 fn copy_all(tx: &mut Deploy, from: &Path, to: &Path) -> Result<()> {
     tx.copy_tree(from, to)?;
     // Games list the saves by date.

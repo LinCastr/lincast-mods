@@ -1110,7 +1110,7 @@ fn is_archive(p: &std::path::Path) -> bool {
 
 /// A profile saved by this app or by r2modman.
 fn is_profile(p: &std::path::Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("r2z"))
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("r2z")) || crate::wabbajack::is_list(p)
 }
 
 /// Installs files dropped on the window into the open game.
@@ -1528,7 +1528,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 let _lock = INSTALL_LOCK.lock();
                 let files = rfd::FileDialog::new()
                     .set_title(tr!("Choose the mod files", "Escolha os arquivos do mod"))
-                    .add_filter(tr!("Mod archives", "Arquivos de mod"), &["zip", "7z", "rar", "r2z"])
+                    .add_filter(tr!("Mod archives", "Arquivos de mod"), &["zip", "7z", "rar", "r2z", "wabbajack"])
                     .pick_files()
                     .unwrap_or_default();
                 if let Some(p) = files.iter().find(|f| is_profile(f)).cloned() {

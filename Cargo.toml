@@ -13,7 +13,8 @@ toml = "1"
 roxmltree = "0.21"
 flate2 = "1"
 bzip2 = "0.6"
-lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode"] }
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "frame"] }
+twox-hash = { version = "2", default-features = false, features = ["std", "xxhash64"] }
 ruzstd = "0.8"
 libloot = "0.29"
 saphyr = "0.2"
