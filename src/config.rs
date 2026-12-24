@@ -33,6 +33,9 @@ pub struct Config {
     /// Download pages of the Nexus open in the browser, not in a window of the app.
     #[serde(default)]
     pub use_browser: bool,
+    /// The help of the first time was shown.
+    #[serde(default)]
+    pub welcomed: bool,
 }
 
 pub fn dir() -> PathBuf {

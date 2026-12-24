@@ -743,19 +743,13 @@ fn updates(g: &games::Game) -> Result<()> {
         return Ok(());
     }
     let mut info = meta::load_info();
-    let old: Vec<(String, u64)> = list.iter().filter_map(|m| m.nexus_key.clone()).filter(|(d, id)| !info.get(&meta::info_key(d, *id)).is_some_and(meta::is_fresh)).collect();
-    if !old.is_empty() {
-        info.extend(nexus::infos(&old)?);
-    }
+    nexus::refresh_info(&mut info, &list, false)?;
     let mut newer = 0;
     for m in &list {
-        let Some((domain, id)) = m.nexus_key.clone() else { continue };
-        let Some(i) = info.get(&meta::info_key(&domain, id)) else { continue };
-        if let (Some(remote), Some(local)) = (&i.version, &m.version)
-            && nexus::is_newer(remote, local) {
-            newer += 1;
-            println!("{}  {local} → {remote}   {}", m.name, nexus::mod_page(&domain, id));
-        }
+        let Some(v) = meta::of(&info, m).and_then(|i| i.newer(m)) else { continue };
+        newer += 1;
+        let page = m.nexus_key.as_ref().map(|(d, id)| nexus::mod_page(d, *id)).unwrap_or_default();
+        println!("{}  {} → {v}   {page}", m.name, m.version.as_deref().unwrap_or("?"));
     }
     meta::save_info(&info);
     if newer == 0 {

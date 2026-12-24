@@ -62,8 +62,7 @@ pub fn ready(ui: &AppWindow) -> bool {
     if nexus::load_key().is_some() {
         return true;
     }
-    ui.set_page(1);
-    set_msg(ui, tr!("Save your Nexus API key here first: without it nothing can be downloaded. Then go back and download again.", "Antes, salve aqui a sua chave do Nexus: sem ela nada pode ser baixado. Depois volte e baixe de novo."), true);
+    ui.invoke_show_setup(1);
     false
 }
 
@@ -134,7 +133,7 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
             to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
         }
         if !pages.is_empty() {
-            import_list::open_pages(&weak, pages, std::mem::take(&mut unclear));
+            import_list::open_pages(&weak, game.steam.appid, pages, std::mem::take(&mut unclear));
         }
         if !now.is_empty() || !unclear.is_empty() {
             let _lock = INSTALL_LOCK.lock();

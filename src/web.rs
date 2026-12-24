@@ -76,6 +76,15 @@ pub fn forget() -> std::io::Result<()> {
 /// The window that is open.
 static OPEN: Mutex<Option<Child>> = Mutex::new(None);
 
+/// Loads these pages out of sight, for when their turn comes. Only in a window that is open.
+pub fn ahead(pages: &[String]) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(input) = open.as_mut().and_then(|c| c.stdin.as_mut()) else { return };
+    for rest in pages.iter().filter_map(|p| p.strip_prefix(SITE)) {
+        let _ = writeln!(input, "+{}{rest}", site());
+    }
+}
+
 /// Shows a page of the Nexus in the window. False: it can't, and the page has to open elsewhere.
 pub fn show(page: &str, wayland: Option<&std::ffi::OsString>) -> bool {
     let Some(rest) = page.strip_prefix(SITE) else { return false };
@@ -111,10 +120,15 @@ pub fn show(page: &str, wayland: Option<&std::ffi::OsString>) -> bool {
 
 // From here on, the other process.
 
-/// The view, for what runs without it at hand. Only the main thread uses it.
+/// The view that shows, for what runs without it at hand. Only the main thread uses it.
 static VIEW: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static WINDOW: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static BAR: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+/// Holds the views, one on top.
+static STACK: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static CONTEXT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+/// Pages that load before their turn, and their views (addresses: only the main thread uses them).
+static NEXT: Mutex<Vec<(CString, usize)>> = Mutex::new(Vec::new());
 /// The page of the API key is the one asked for.
 static KEY_PAGE: AtomicBool = AtomicBool::new(false);
 /// Counts the pages asked for: a window that was about to close stays when another page comes.
@@ -143,7 +157,7 @@ fn go(uri: &str) -> Go {
 }
 
 /// WebKit asks before each page (0), and before each new window (1).
-unsafe extern "C" fn on_decide(_view: P, decision: P, kind: c_int, _: P) -> c_int {
+unsafe extern "C" fn on_decide(view: P, decision: P, kind: c_int, _: P) -> c_int {
     if kind > 1 {
         return 0;
     }
@@ -155,6 +169,10 @@ unsafe extern "C" fn on_decide(_view: P, decision: P, kind: c_int, _: P) -> c_in
         return 0;
     }
     c!(webkit_policy_decision_ignore(decision => P));
+    // Nobody clicked on a page that doesn't show.
+    if view != VIEW.load(Relaxed) {
+        return 1;
+    }
     if what == Go::App {
         let sent = crate::ipc::send(&uri);
         crate::log::line(&format!("download from the app's window{}", if sent { "" } else { ": the app isn't open" }));
@@ -200,10 +218,47 @@ unsafe extern "C" fn on_close(window: P, _: P, _: P) -> c_int {
     1
 }
 
+/// A view of its own for a page, under the one that shows.
+fn new_view() -> P {
+    let null: P = std::ptr::null_mut();
+    let view = c!(webkit_web_view_new_with_context(CONTEXT.load(Relaxed) => P) -> P);
+    connect(view, c"decide-policy", on_decide as *const () as P, null);
+    connect(view, c"notify::uri", on_uri as *const () as P, null);
+    c!(gtk_container_add(STACK.load(Relaxed) => P, view => P));
+    c!(gtk_widget_show(view => P));
+    view
+}
+
+/// A page whose turn hasn't come.
+unsafe extern "C" fn prepare(page: P) -> c_int {
+    let page = unsafe { CString::from_raw(page as *mut c_char) };
+    let mut next = NEXT.lock().unwrap_or_else(|e| e.into_inner());
+    if !next.iter().any(|(p, _)| *p == page) {
+        let view = new_view();
+        c!(webkit_web_view_load_uri(view => P, page.as_ptr() => *const c_char));
+        next.push((page, view as usize));
+    }
+    0
+}
+
 /// Another page, from the app.
 unsafe extern "C" fn load(page: P) -> c_int {
     let page = unsafe { CString::from_raw(page as *mut c_char) };
-    visit(&page);
+    let mut next = NEXT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = next.iter().position(|(p, _)| *p == page) {
+        let view = next.remove(at).1 as P;
+        let old = VIEW.swap(view, Relaxed);
+        c!(gtk_stack_set_visible_child(STACK.load(Relaxed) => P, view => P));
+        c!(gtk_widget_destroy(old => P));
+        unsafe { on_uri(view, std::ptr::null_mut(), std::ptr::null_mut()) };
+        c!(gtk_widget_grab_focus(view => P));
+    } else {
+        // Of another list.
+        for (_, view) in next.drain(..) {
+            c!(gtk_widget_destroy(view as P => P));
+        }
+        visit(&page);
+    }
     c!(gtk_window_present(WINDOW.load(Relaxed) => P));
     0
 }
@@ -218,16 +273,19 @@ unsafe extern "C" fn on_destroy(_: P, _: P) {
 }
 
 /// The site of the page on top, so that the user sees where a password goes.
-unsafe extern "C" fn on_uri(view: P, _: P, bar: P) {
+unsafe extern "C" fn on_uri(view: P, _: P, _: P) {
+    if view != VIEW.load(Relaxed) {
+        return;
+    }
     let uri = text(c!(webkit_web_view_get_uri(view => P) -> *const c_char));
     let host = uri.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or_default();
     if let Ok(host) = CString::new(host) {
-        c!(gtk_header_bar_set_title(bar => P, host.as_ptr() => *const c_char));
+        c!(gtk_header_bar_set_title(BAR.load(Relaxed) => P, host.as_ptr() => *const c_char));
     }
 }
 
-unsafe extern "C" fn on_back(_: P, view: P) {
-    c!(webkit_web_view_go_back(view => P));
+unsafe extern "C" fn on_back(_: P, _: P) {
+    c!(webkit_web_view_go_back(VIEW.load(Relaxed) => P));
 }
 
 fn connect(object: P, signal: &CStr, f: P, data: P) {
@@ -268,7 +326,11 @@ pub fn run(page: &str) -> Result<()> {
     let window = c!(gtk_window_new(0 => c_int) -> P);
     let bar = c!(gtk_header_bar_new() -> P);
     let title = CString::new("Nexus Mods - lin-mods")?;
-    let view = c!(webkit_web_view_new_with_context(context => P) -> P);
+    let stack = c!(gtk_stack_new() -> P);
+    BAR.store(bar, Relaxed);
+    STACK.store(stack, Relaxed);
+    CONTEXT.store(context, Relaxed);
+    let view = new_view();
     let back = c!(gtk_button_new_from_icon_name(c"go-previous-symbolic".as_ptr() => *const c_char, 1 => c_int) -> P);
     let back_name = CString::new(tr!("Back", "Voltar"))?;
     c!(gtk_widget_set_tooltip_text(back => P, back_name.as_ptr() => *const c_char));
@@ -277,13 +339,10 @@ pub fn run(page: &str) -> Result<()> {
     c!(gtk_window_set_titlebar(window => P, bar => P));
     c!(gtk_window_set_title(window => P, title.as_ptr() => *const c_char));
     c!(gtk_window_set_default_size(window => P, 1180 => c_int, 800 => c_int));
-    c!(gtk_container_add(window => P, view => P));
+    c!(gtk_container_add(window => P, stack => P));
     VIEW.store(view, Relaxed);
     WINDOW.store(window, Relaxed);
-    BAR.store(bar, Relaxed);
-    connect(view, c"decide-policy", on_decide as *const () as P, null);
-    connect(view, c"notify::uri", on_uri as *const () as P, bar);
-    connect(back, c"clicked", on_back as *const () as P, view);
+    connect(back, c"clicked", on_back as *const () as P, null);
     connect(window, c"delete-event", on_close as *const () as P, null);
     connect(window, c"destroy", on_destroy as *const () as P, null);
 
@@ -292,7 +351,11 @@ pub fn run(page: &str) -> Result<()> {
 
     std::thread::spawn(|| {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if line.starts_with(&site()) && let Ok(page) = CString::new(line) {
+            if let Some(page) = line.strip_prefix('+') {
+                if page.starts_with(&site()) && let Ok(page) = CString::new(page) {
+                    c!(g_idle_add(prepare => unsafe extern "C" fn(P) -> c_int, page.into_raw() as P => P) -> u32);
+                }
+            } else if line.starts_with(&site()) && let Ok(page) = CString::new(line) {
                 PAGES.fetch_add(1, Relaxed);
                 c!(g_idle_add(load => unsafe extern "C" fn(P) -> c_int, page.into_raw() as P => P) -> u32);
             }

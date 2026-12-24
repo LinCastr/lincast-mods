@@ -186,6 +186,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     let mut all = mods::list(g);
     let community = crate::thunderstore::community_cached(&g.steam);
     ui.set_updatable(updatable(state, g, all.clone()).len() as i32);
+    ui.set_pages_left(import_list::left(g.steam.appid) as i32);
     if ui.get_sort_desc() {
         all.reverse();
     }
@@ -306,7 +307,8 @@ fn update_key(m: &mods::Mod) -> Option<String> {
     match (&m.ts_key, &m.nexus_key) {
         (Some((ns, n)), _) => Some(format!("ts:{}-{}", ns, n).to_lowercase()),
         (_, Some((d, id))) if gamebanana::is(d) => Some(format!("gb:{id}")),
-        (_, Some((_, id))) => Some(format!("nexus:{id}")),
+        // By its file: a page can have several, and only one of them a new version.
+        (_, Some((_, id))) => Some(format!("nexus:{id}:{}", m.nexus.as_ref().map_or(0, |n| n.file_id))),
         _ => None,
     }
 }
@@ -347,11 +349,7 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         .filter(|m| m.source == mods::Source::GameBanana)
         .filter_map(|m| Some((m.nexus_key.as_ref()?.1, m.version.clone(), m.nexus.as_ref().map(|n| n.file_id))))
         .collect();
-    let remotes: Vec<(String, u64, Option<String>)> = list
-        .iter()
-        .filter(|m| m.source == mods::Source::Nexus)
-        .filter_map(|m| m.nexus_key.clone().map(|(d, id)| (d, id, m.version.clone())))
-        .collect();
+    let remotes: Vec<mods::Mod> = list.iter().filter(|m| m.source == mods::Source::Nexus && m.nexus_key.is_some()).cloned().collect();
     let weak = ui.as_weak();
     let ping = move |w: &slint::Weak<AppWindow>, json: String| {
         let _ = w.upgrade_in_event_loop(move |ui| ui.invoke_updates_found(appid as i32, json.into()));
@@ -391,24 +389,13 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         }
         let total = remotes.len() + packages.len() + bananas.len();
         let mut info = crate::meta::load_info();
-        let mut offline = None;
-        let old: Vec<(String, u64)> = remotes
-            .iter()
-            .filter(|(d, id, _)| force || !info.get(&crate::meta::info_key(d, *id)).is_some_and(crate::meta::is_fresh))
-            .map(|(d, id, _)| (d.clone(), *id))
-            .collect();
-        if !old.is_empty() {
-            match nexus::infos(&old) {
-                Ok(new) => info.extend(new),
-                Err(e) => {
-                    log::line(&format!("nexus versions: {e:#}"));
-                    offline = Some(format!("{e:#}"));
-                }
-            }
+        let offline = nexus::refresh_info(&mut info, &remotes, force).err().map(|e| format!("{e:#}"));
+        if let Some(e) = &offline {
+            log::line(&format!("nexus versions: {e}"));
         }
         let mut fresh_icons = 0;
-        for (domain, id, local) in &remotes {
-            let Some(i) = info.get(&crate::meta::info_key(domain, *id)) else { continue };
+        for m in &remotes {
+            let (Some(i), Some((domain, id))) = (crate::meta::of(&info, m), &m.nexus_key) else { continue };
             let icon = crate::meta::nexus_icon(domain, *id);
             if !icon.is_file()
                 && let Some(url) = &i.picture
@@ -419,10 +406,8 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
                     ping(&weak, "{}".into());
                 }
             }
-            if let (Some(remote), Some(local)) = (&i.version, local)
-                && nexus::is_newer(remote, local)
-            {
-                found.insert(format!("nexus:{id}"), remote.clone().into());
+            if let (Some(v), Some(k)) = (i.newer(m), update_key(m)) {
+                found.insert(k, v.into());
             }
         }
         if !remotes.is_empty() {
@@ -655,6 +640,13 @@ fn open_download(page: &str) {
     }
 }
 
+/// Loads pages of the Nexus that come next, when the app's own window is the one in use.
+fn open_ahead(pages: &[String]) {
+    if own_window() {
+        crate::web::ahead(pages);
+    }
+}
+
 /// The window, for what has no other way to reach it.
 static WINDOW: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
 
@@ -791,6 +783,9 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
     };
     log::line(&format!("received {}", link.redacted()));
     let of_collection = import_list::arrived(ui, &link);
+    if let Some(g) = state.game() {
+        ui.set_pages_left(import_list::left(g.steam.appid) as i32);
+    }
     let Some(i) = state.games.iter().position(|g| g.matches_nexus(&link.domain)) else {
         return set_msg(
             ui,
@@ -1079,6 +1074,25 @@ fn refresh_nexus_status(ui: &AppWindow) {
     });
 }
 
+/// The first time the app opens: helps with the key of the Nexus. Only once, and not when there is one.
+fn welcome(ui: &AppWindow) {
+    if config::load().welcomed || std::env::var_os("LINMODS_SNAPSHOT").is_some() {
+        return;
+    }
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let has_key = nexus::load_key().is_some();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let mut c = config::load();
+            c.welcomed = true;
+            config::save(&c);
+            if !has_key {
+                ui.invoke_show_setup(0);
+            }
+        });
+    });
+}
+
 /// Saves a key the Nexus accepts, and says how it went. Off the UI thread.
 fn use_key(weak: &slint::Weak<AppWindow>, key: &str) {
     let (txt, ok) = match nexus::validate(key) {
@@ -1127,6 +1141,9 @@ fn snapshot_mode(ui: &AppWindow, state: &Rc<RefCell<State>>) {
             ui.invoke_show_downloads();
         }
         _ => {}
+    }
+    if let Some(step) = std::env::var("LINMODS_SETUP").ok().and_then(|s| s.parse().ok()) {
+        ui.invoke_show_setup(step);
     }
     if let Ok(m) = std::env::var("LINMODS_MESSAGE") {
         for (i, part) in m.split('|').enumerate() {
@@ -1755,6 +1772,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 // Updated mods drop their "→ new version" mark.
                 for m in mods::list(&g) {
                     if let (Some(k), Some(v)) = (update_key(&m), &m.version)
+                        // Known by its file: another one has another key.
+                        && !m.nexus.as_ref().is_some_and(|n| k.ends_with(&format!(":{}", n.file_id)))
                         && st.updates.get(&(g.steam.appid, k.clone())).is_some_and(|new| !nexus::is_newer(new, v))
                     {
                         st.updates.remove(&(g.steam.appid, k));
@@ -2052,6 +2071,16 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             }
         });
     }
+    {
+        let weak = ui.as_weak();
+        ui.on_setup_shown(move || {
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let on = desktop::is_nxm_handler();
+                let _ = weak.upgrade_in_event_loop(move |ui| ui.set_handler_ok(on));
+            });
+        });
+    }
     ui.on_open_key_page(|| open_download(nexus::API_KEYS_PAGE));
     ui.on_open_url(|u| open(&u));
     ui.set_can_own_window(crate::web::available());
@@ -2084,8 +2113,25 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             if st.game().is_some_and(|g| g.steam.appid as i32 == appid) {
                 refresh_mods(&ui, &st);
                 if n > 0 {
+                    browse_tab::reclassify(&ui, &mut st);
                     set_msg(&ui, if n == 1 { tr!("1 mod has a new version.", "1 mod tem versão nova.") } else { tr!("{n} mods have a new version.", "{n} mods têm versão nova.") }, false);
                 }
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_pages_changed(move || {
+            if let (Some(ui), Some(g)) = (weak.upgrade(), state.borrow().game()) {
+                ui.set_pages_left(import_list::left(g.steam.appid) as i32);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_pages_go(move |on| {
+            if let (Some(ui), Some(g)) = (weak.upgrade(), state.borrow().game()) {
+                import_list::go_on(&ui, g.steam.appid, on);
             }
         });
     }
@@ -2332,6 +2378,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         set_msg(&ui, p.clone(), true);
     }
     snapshot_mode(&ui, &state);
+    welcome(&ui);
     {
         let weak = ui.as_weak();
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {

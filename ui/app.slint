@@ -1231,8 +1231,216 @@ component ModRow inherits Rectangle {
     }
 }
 
+// A numbered line of instructions.
+component Step inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 10px;
+    Text {
+        text: root.number;
+        color: Theme.faint;
+        font-size: 13px;
+        width: 12px;
+    }
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 13px;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+// The first time the app opens, or when a download needs the key of the Nexus: what it is for, where to get
+// it, and the end. Three steps in one dialog.
+component Setup inherits VerticalLayout {
+    in-out property <int> step;
+    in property <bool> ok;
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> can-sign-in;
+    in property <bool> handler-ok;
+    callback sign-in();
+    callback open-page();
+    callback save(string);
+    callback register-handler();
+    callback close();
+    padding: 26px;
+    spacing: 14px;
+    changed ok => {
+        if self.ok && self.step == 1 {
+            self.step = 2;
+        }
+    }
+
+    Text {
+        text: @tr("Step {} of 3", root.step + 1);
+        color: Theme.faint;
+        font-size: 12px;
+    }
+    Text {
+        text: root.step == 0 ? @tr("Welcome to lin-mods") : root.step == 1 ? @tr("Your key of the Nexus") : @tr("Ready");
+        color: Theme.text;
+        font-size: 19px;
+        font-weight: 700;
+    }
+    if root.step == 0: Text {
+        text: @tr("Most mods are on Nexus Mods, and the site only gives files to an app that has a key of yours. It is free, takes a minute, and you do it once.");
+        color: Theme.dim;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    if root.step == 0: Text {
+        text: @tr("Thunderstore and GameBanana work without it.");
+        color: Theme.dim;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    if root.step == 1 && root.can-sign-in: HorizontalLayout {
+        alignment: start;
+        Button {
+            over: true;
+            text: root.busy ? @tr("Waiting…") : @tr("Sign in with the browser");
+            enabled: !root.busy;
+            clicked => { root.sign-in(); }
+        }
+    }
+    if root.step == 1: Step {
+        number: "1";
+        text: @tr("Open the page and sign in to the Nexus, or create an account.");
+    }
+    if root.step == 1: HorizontalLayout {
+        alignment: start;
+        padding-left: 22px;
+        Button {
+            over: true;
+            text: @tr("Open the page of the key");
+            clicked => { root.open-page(); }
+        }
+    }
+    if root.step == 1: Step {
+        number: "2";
+        text: @tr("At the bottom of the page, under \"Personal API Key\", ask for a key and copy it.");
+    }
+    if root.step == 1: Step {
+        number: "3";
+        text: @tr("Paste it here:");
+    }
+    if root.step == 1: HorizontalLayout {
+        padding-left: 22px;
+        spacing: 8px;
+        Rectangle {
+            height: 32px;
+            horizontal-stretch: 1;
+            border-radius: Theme.radius;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: field.has-focus ? Theme.line.brighter(0.5) : Theme.line;
+            clip: true;
+            field := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                input-type: password;
+                color: Theme.text;
+                font-size: 13px;
+                vertical-alignment: center;
+                single-line: true;
+                accessible-label: @tr("API key");
+                init => { self.focus(); Keys.typing = true; }
+                changed has-focus => { Keys.typing = self.has-focus; }
+                accepted => {
+                    if self.text != "" && !root.busy {
+                        root.save(self.text);
+                    }
+                }
+            }
+        }
+        Button {
+            over: true;
+            text: @tr("Paste");
+            clicked => {
+                field.select-all();
+                field.paste();
+            }
+        }
+        Button {
+            over: true;
+            text: root.busy ? @tr("Checking…") : @tr("Save");
+            primary: true;
+            enabled: !root.busy;
+            clicked => {
+                if field.text != "" {
+                    root.save(field.text);
+                }
+            }
+        }
+    }
+    if root.step == 1 && root.status != "" && !root.ok && !root.busy: Text {
+        text: root.status;
+        color: Theme.error;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+
+    if root.step == 2: Text {
+        text: root.status;
+        color: Theme.dim;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    if root.step == 2: Text {
+        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods");
+        color: Theme.text;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    if root.step == 2: HorizontalLayout {
+        alignment: start;
+        if root.handler-ok: Text {
+            text: @tr("Active.");
+            color: Theme.dim;
+            font-size: 12px;
+        }
+        if !root.handler-ok: Button {
+            over: true;
+            text: @tr("Turn on");
+            clicked => { root.register-handler(); }
+        }
+    }
+
+    HorizontalLayout {
+        padding-top: 8px;
+        spacing: 8px;
+        if root.step < 2: LinkText {
+            over: true;
+            text: @tr("Not now");
+            vertical-alignment: center;
+            clicked => { root.close(); }
+        }
+        Rectangle { }
+        if root.step == 1: Button {
+            over: true;
+            text: @tr("Back");
+            clicked => { root.step = 0; }
+        }
+        if root.step != 1: Button {
+            over: true;
+            text: root.step == 0 ? @tr("Next") : @tr("Start");
+            primary: true;
+            clicked => {
+                if root.step == 0 {
+                    root.step = root.ok ? 2 : 1;
+                } else {
+                    root.close();
+                }
+            }
+        }
+    }
+}
+
 component SettingsPage inherits VerticalLayout {
-    in property <string> nexus-status;
+    in-out property <string> nexus-status;
     in property <bool> nexus-ok;
     in property <bool> key-busy;
     in property <bool> handler-ok;
@@ -2742,7 +2950,7 @@ export component AppWindow inherits Window {
     // (Set on resize: a binding on the width would go in circles through the layout.)
     property <bool> narrow;
     property <length> order-top;
-    property <bool> dialog: root.props-open || root.fomod-open || root.files-open || root.problems-open || root.hunt-open || root.pick-open || root.confirm-open;
+    property <bool> dialog: root.props-open || root.fomod-open || root.files-open || root.problems-open || root.hunt-open || root.pick-open || root.confirm-open || root.setup-open;
     changed dialog => {
         Keys.over-key = "";
         Keys.modal = root.dialog;
@@ -2753,6 +2961,8 @@ export component AppWindow inherits Window {
             root.drag = { from: -1, gap: 0, keys: false };
         } else if root.confirm-open {
             root.confirm-open = false;
+        } else if root.setup-open {
+            root.setup-open = false;
         } else if root.pick-open {
             root.pick-open = false;
         } else if root.files-open {
@@ -2904,7 +3114,7 @@ export component AppWindow inherits Window {
     in-out property <string> filter;
     in-out property <int> filter-mode;
     in-out property <int> page;
-    in property <string> nexus-status;
+    in-out property <string> nexus-status;
     in property <bool> nexus-ok;
     in property <bool> key-busy;
     in property <bool> handler-ok;
@@ -2946,6 +3156,21 @@ export component AppWindow inherits Window {
     in property <string> browse-status;
     in property <bool> browse-loading;
     in-out property <bool> confirm-open;
+    // Help with the key of the Nexus.
+    in-out property <bool> setup-open;
+    property <int> setup-step;
+    callback setup-shown();
+    public function show-setup(step: int) {
+        root.nexus-status = "";
+        root.setup-step = step;
+        root.setup-open = true;
+        root.setup-shown();
+    }
+    // Mods of the open game that were chosen and didn't come yet.
+    in property <int> pages-left;
+    callback pages-changed();
+    // Goes on with them, or forgets them.
+    callback pages-go(bool);
     in property <string> confirm-title;
     in property <string> confirm-text;
     in property <string> confirm-button;
@@ -4073,6 +4298,40 @@ export component AppWindow inherits Window {
                     clicked => { root.browse-pick-get(); }
                 }
             }
+
+            // Pages of the Nexus that wait for a click.
+            if root.game-tab <= 1 && root.browse-picked == 0 && root.pages-left > 0: Rectangle {
+                height: 1px;
+                background: Theme.line;
+            }
+            if root.game-tab <= 1 && root.browse-picked == 0 && root.pages-left > 0: HorizontalLayout {
+                height: 56px;
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 16px;
+                Text {
+                    text: root.pages-left == 1 ? @tr("1 mod you chose is still to be downloaded") : @tr("{} mods you chose are still to be downloaded", root.pages-left);
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                LinkText {
+                    text: @tr("Forget them");
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    clicked => { root.pages-go(false); }
+                }
+                Button {
+                    text: @tr("Continue");
+                    primary: true;
+                    enabled: !root.busy;
+                    clicked => { root.pages-go(true); }
+                }
+            }
         }
     }
 
@@ -4577,6 +4836,34 @@ export component AppWindow inherits Window {
                         clicked => { root.hunt-off(); }
                     }
                 }
+            }
+        }
+    }
+
+    if root.setup-open: Rectangle {
+        background: #00000070;
+        TouchArea { }
+        Rectangle {
+            width: min(520px, parent.width - 80px);
+            height: setup-lay.preferred-height;
+            border-radius: 12px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000080;
+            setup-lay := Setup {
+                step <=> root.setup-step;
+                ok: root.nexus-ok;
+                busy: root.key-busy;
+                status: root.nexus-status;
+                can-sign-in: root.can-sign-in;
+                handler-ok: root.handler-ok;
+                sign-in => { root.sign-in(); }
+                open-page => { root.open-key-page(); }
+                save(k) => { root.save-key(k); }
+                register-handler => { root.register-handler(); }
+                close => { root.setup-open = false; }
             }
         }
     }

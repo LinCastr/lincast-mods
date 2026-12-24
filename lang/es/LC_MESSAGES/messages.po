@@ -1866,9 +1866,6 @@ msgstr "Atrás"
 msgid "Signed out of the Nexus in lin-mods' window."
 msgstr "Cerraste la sesión de Nexus en la ventana de lin-mods."
 
-msgid "Save your Nexus API key here first: without it nothing can be downloaded. Then go back and download again."
-msgstr "Antes, guarda aquí tu clave de Nexus: sin ella no se puede descargar nada. Después vuelve y descarga de nuevo."
-
 msgid "At the bottom of the page, create your personal key and copy it to lin-mods' Settings"
 msgstr "Al final de la página, crea tu clave personal y cópiala en los Ajustes de lin-mods"
 

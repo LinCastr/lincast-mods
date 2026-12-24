@@ -86,8 +86,19 @@ fn downloads(n: u64) -> String {
     }
 }
 
+/// Is there a new version of the files installed from this page? `None`: they aren't known.
+fn by_file(l: &Listing, installed: &[mods::Mod], info: &std::collections::HashMap<String, crate::meta::NexusInfo>) -> Option<bool> {
+    if l.source != Some(Source::Nexus) {
+        return None;
+    }
+    let of_page = installed.iter().filter(|m| m.source == Source::Nexus && m.nexus.as_ref().is_some_and(|n| n.mod_id.to_string() == l.id));
+    let known: Vec<bool> = of_page.filter_map(|m| crate::meta::of(info, m).filter(|i| m.nexus.as_ref().is_some_and(|n| i.has_file(n.file_id))).map(|i| i.newer(m).is_some())).collect();
+    (!known.is_empty()).then(|| known.contains(&true))
+}
+
 /// Marks each result against the installed mods.
 fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn(&str) -> bool) -> Vec<Result> {
+    let info = crate::meta::load_info();
     list.into_iter()
         .map(|l| {
             // "Owner-Some_Lib" → "Some Lib".
@@ -101,7 +112,9 @@ fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn
                 0 => String::new(),
                 n => tr!("Also installs {n}: {}", "Instala junto {n}: {}", missing.join(", ")),
             };
+            let by_file = by_file(&l, installed, &info);
             let (state, note) = match browse::match_installed(&l, installed) {
+                Match::Installed { .. } if by_file.is_some() => (if by_file == Some(true) { 2 } else { 1 }, String::new()),
                 Match::Installed { newer: true } => (2, String::new()),
                 Match::Installed { .. } => (1, String::new()),
                 Match::Similar { name, from } => (3, similar_note(&name, from)),
