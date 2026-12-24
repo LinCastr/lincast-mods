@@ -2626,6 +2626,9 @@ export component AppWindow inherits Window {
     preferred-height: 740px;
     min-width: 860px;
     min-height: 500px;
+    // Without it the layout's own limit is used, which was the minimum when the window opened: tiling
+    // window managers take that for a window of a fixed size, and let it float.
+    max-height: 30000px;
     background: Theme.bg;
     // Not enough room for every label: secondary buttons show only their icon.
     // (Set on resize: a binding on the width would go in circles through the layout.)

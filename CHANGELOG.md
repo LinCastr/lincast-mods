@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
+  instead of taking its place.
+
 ## 0.2.3
 
 - **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
