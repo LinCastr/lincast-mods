@@ -101,7 +101,7 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 
 <div align="center">
 <img src="docs/screenshots/wallust.png" alt="lin-mods with wallpaper colors" width="720">
-<br><sub>Wallpaper colors (wallust) on Megabonk with BepInEx mods.</sub>
+<br><sub>Wallpaper colors (wallust).</sub>
 </div>
 
 ## Supported games
@@ -147,6 +147,8 @@ cd lin-mods
 cargo build --release
 ./target/release/lin-mods
 ```
+
+New to modding? The [guide](docs/guide.md) goes from the first mod to profiles and lists, with pictures.
 
 The first run adds lin-mods to your applications menu. To use the Nexus button, open
 **Settings**, paste your API key (nexusmods.com → Settings → API Keys) and turn on

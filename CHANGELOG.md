@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A [guide](docs/guide.md) with pictures, from the first mod to profiles, lists and the Steam Deck.
 - **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
   Nexus key and the menu entry move over by themselves the first time it opens. The command is
   `lin-mods`.
