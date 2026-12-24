@@ -12,6 +12,8 @@
 - With a Premium account, mods of the Nexus download and update without opening the site: in the search, in
   "Update all" and when a mod needs another. With a free account the page opens on the right file, and
   "Update all" opens the next page when a mod arrives.
+- Select several mods in the Browse tab, across searches and sites, and download them together. With a free
+  Nexus account their pages open one after another.
 - GameBanana, in the Browse tab of the games that have mods there: search, install, updates and versions,
   without an account.
 - Wabbajack's gallery: "Import a list" shows the lists that exist for the game, with their size, and

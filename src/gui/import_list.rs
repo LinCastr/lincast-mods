@@ -445,7 +445,7 @@ pub fn list(ui: &AppWindow, state: &mut State) {
 /// returns true.
 pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
     let mut q = pages();
-    let Some(at) = q.iter().position(|i| i.mod_id == l.mod_id && i.file_id == l.file_id) else { return false };
+    let Some(at) = q.iter().position(|i| i.mod_id == l.mod_id && (i.file_id == l.file_id || i.file_id == collections::ANY_FILE)) else { return false };
     q.remove(at);
     match q.front() {
         Some(next) => {

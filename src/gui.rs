@@ -46,6 +46,8 @@ struct State {
     pick: Option<versions_prompt::Pick>,
     /// Mod whose files are open.
     files_of: String,
+    /// Results of the searches marked to be installed together.
+    picked: Vec<browse_tab::Result>,
     selection: selection::Selection,
     /// Missing dependencies of the open game's mods (mod id → them), and the mods seen
     /// at the last check (a new one with missing dependencies gets a prompt).
@@ -958,8 +960,8 @@ fn prompt_deps(ui: &AppWindow, state: &mut State, mod_name: &str, missing: &[cra
     browse_tab::confirm(ui, state, &tr!("{mod_name} needs other mods", "{mod_name} precisa de outros mods"), &text, &button, browse_tab::Pending::GetAll(wants));
 }
 
-/// Updates Thunderstore packages one after the other (each with its new dependencies).
-fn update_packages(ui: &AppWindow, game: Game, refs: Vec<crate::thunderstore::PackageRef>) {
+/// Installs or updates Thunderstore packages one after the other, each with its dependencies.
+fn install_packages(ui: &AppWindow, game: Game, refs: Vec<crate::thunderstore::PackageRef>, update: bool) {
     let weak = ui.as_weak();
     ui.set_busy(true);
     std::thread::spawn(move || {
@@ -968,7 +970,7 @@ fn update_packages(ui: &AppWindow, game: Game, refs: Vec<crate::thunderstore::Pa
         for r in &refs {
             let w2 = weak.clone();
             let res = crate::thunderstore::install(&game, r, false, |step| {
-                let txt = tr!("Updating {step}…", "Atualizando {step}…");
+                let txt = if update { tr!("Updating {step}…", "Atualizando {step}…") } else { tr!("Installing {step}…", "Instalando {step}…") };
                 let _ = w2.upgrade_in_event_loop(move |ui| set_progress(&ui, txt));
             });
             match res {
@@ -980,6 +982,9 @@ fn update_packages(ui: &AppWindow, game: Game, refs: Vec<crate::thunderstore::Pa
             }
         }
         let (msg, err) = match (done, failed.is_empty()) {
+            (1, true) if !update => (tr!("1 mod installed.", "1 mod instalado."), false),
+            (_, true) if !update => (tr!("{done} mods installed.", "{done} mods instalados."), false),
+            _ if !update => (tr!("{done} installed; failed: {}", "{done} instalados; falharam: {}", failed.join(", ")), true),
             (_, true) if done == 1 => (tr!("1 mod updated.", "1 mod atualizado."), false),
             (_, true) => (tr!("{done} mods updated.", "{done} mods atualizados."), false),
             _ => (tr!("{done} updated; failed: {}", "{done} atualizados; falharam: {}", failed.join(", ")), true),
@@ -1346,6 +1351,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         pending: None,
         pick: None,
         files_of: String::new(),
+        picked: Vec::new(),
         selection: Default::default(),
         deps: Default::default(),
         deps_seen: None,
@@ -1814,6 +1820,30 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_pick(move |id| {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::pick(&ui, &mut state.borrow_mut(), &id);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_pick_clear(move || {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::clear_picked(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_pick_get(move || {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::ask_picked(&ui, &mut state.borrow_mut());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_browse_install(move |id| {
             if let Some(ui) = weak.upgrade() {
                 browse_tab::install(&ui, &mut state.borrow_mut(), &id);
@@ -1862,7 +1892,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             match (&m.ts_key, &m.nexus_key) {
                 (Some((ns, n)), _) => {
                     let r = crate::thunderstore::PackageRef { namespace: ns.clone(), name: n.clone(), version: None };
-                    update_packages(&ui, g, vec![r]);
+                    install_packages(&ui, g, vec![r], true);
                 }
                 _ => {
                     if let Some(want) = nexus_want(&m) {
@@ -1888,7 +1918,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 .filter_map(|m| m.ts_key.map(|(ns, n)| crate::thunderstore::PackageRef { namespace: ns, name: n, version: None }))
                 .collect();
             if !refs.is_empty() {
-                update_packages(&ui, g, refs);
+                install_packages(&ui, g, refs, true);
             }
         });
     }

@@ -111,6 +111,8 @@ export struct BrowseItem {
     // Similar mod installed / dependencies, in a line under the summary.
     note: string,
     page: string,
+    // Marked to be installed together with others.
+    picked: bool,
 }
 
 // Two mods with the same files: which one's copies are in use.
@@ -1903,6 +1905,7 @@ component BrowseRow inherits Rectangle {
     in property <BrowseItem> item;
     in property <bool> nexus;
     callback install();
+    callback pick();
     callback open-url(string);
     height: 64px;
     border-radius: Theme.radius;
@@ -1912,6 +1915,42 @@ component BrowseRow inherits Rectangle {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 14px;
+        Rectangle {
+            width: 14px;
+            if item.state != 1: Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: 3px;
+                border-width: item.picked ? 0px : 1px;
+                border-color: ta.has-hover ? Theme.dim : Theme.faint;
+                background: item.picked ? Theme.accent : transparent;
+                if item.picked: Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 1px;
+                    background: Theme.on-accent;
+                }
+            }
+            // Bigger than the mark, to be easy to hit.
+            if item.state != 1: TouchArea {
+                x: -12px;
+                width: 38px;
+                mouse-cursor: pointer;
+                clicked => { root.pick(); }
+            }
+            if item.state != 1: Focus {
+                x: -5px;
+                y: (parent.height - self.height) / 2;
+                width: 24px;
+                height: 24px;
+                accessible-role: checkbox;
+                accessible-checkable: true;
+                accessible-checked: item.picked;
+                label: @tr("Select") + " " + item.name;
+                key: "pick " + item.id;
+                act => { root.pick(); }
+            }
+        }
         Rectangle {
             width: 44px;
             height: 44px;
@@ -2617,6 +2656,8 @@ export component AppWindow inherits Window {
             root.props-open = false;
         } else if root.panel-open {
             root.panel-open = false;
+        } else if root.game-tab == 1 && root.browse-picked > 0 {
+            root.browse-pick-clear();
         } else if root.selected > 0 {
             root.select-all(false);
         } else {
@@ -2771,6 +2812,10 @@ export component AppWindow inherits Window {
     callback gamebanana-found(int, bool);
     // 1 Nexus, 2 Thunderstore.
     in-out property <int> browse-source: 1;
+    in property <int> browse-picked;
+    callback browse-pick(string);
+    callback browse-pick-clear();
+    callback browse-pick-get();
     in-out property <string> browse-query;
     in-out property <int> browse-sort;
     in-out property <bool> browse-hidden;
@@ -3828,8 +3873,41 @@ export component AppWindow inherits Window {
                             item: b;
                             nexus: root.browse-source == 1 && !root.nexus-premium;
                             install => { root.browse-install(b.id); }
+                            pick => { root.browse-pick(b.id); }
                             open-url(u) => { root.open-url(u); }
                         }
+                    }
+                }
+                if root.browse-picked > 0: Rectangle {
+                    height: 1px;
+                    background: Theme.line;
+                }
+                if root.browse-picked > 0: HorizontalLayout {
+                    height: 56px;
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 16px;
+                    Text {
+                        text: root.browse-picked == 1 ? @tr("1 mod selected") : @tr("{} mods selected", root.browse-picked);
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    LinkText {
+                        text: @tr("Clear selection");
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                        clicked => { root.browse-pick-clear(); }
+                    }
+                    Button {
+                        text: @tr("Download selected");
+                        primary: true;
+                        enabled: !root.busy;
+                        clicked => { root.browse-pick-get(); }
                     }
                 }
             }

@@ -209,7 +209,7 @@ pub fn nexus_missing(game: &Game, mod_id: u64) -> Result<Vec<Missing>> {
         .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
-        .post("https://api.nexusmods.com/v2/graphql")
+        .post(&crate::nexus::graphql())
         .send_json(body)
         .map_err(|e| anyhow!(e.to_string()))
         .context("Nexus")?

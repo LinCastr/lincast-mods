@@ -1841,3 +1841,15 @@ msgstr "{}  (aún no está aquí: tools <juego> get {})"
 
 msgid "the app can't get this program for this game: {name}"
 msgstr "la app no sabe descargar este programa para este juego: {name}"
+
+msgid "Download {} mods?"
+msgstr "¿Descargar {} mods?"
+
+msgid "1 mod installed."
+msgstr "1 mod instalado."
+
+msgid "{done} mods installed."
+msgstr "{done} mods instalados."
+
+msgid "{done} installed; failed: {}"
+msgstr "{done} instalados; fallaron: {}"

@@ -69,7 +69,7 @@ pub fn nexus_search(domain: &str, query: &str, sort: Sort, adult: bool) -> Resul
         "variables": {"filter": filter, "sort": sort, "count": PAGE},
     });
     let v: serde_json::Value = agent()
-        .post("https://api.nexusmods.com/v2/graphql")
+        .post(&crate::nexus::graphql())
         .send_json(body)
         .map_err(|e| anyhow!(e.to_string()))
         .context(tr!("couldn't reach the Nexus", "falha ao falar com o Nexus"))?

@@ -5,7 +5,7 @@ use super::{AppWindow, BrowseItem, State, install_package};
 use crate::browse::{self, Listing, Match, Sort};
 use crate::gamebanana;
 use crate::mods::{self, Source};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -24,6 +24,8 @@ pub enum Pending {
     Get(Want),
     /// Missing dependencies.
     GetAll(Vec<Want>),
+    /// The results that are marked.
+    GetPicked,
     Install(crate::thunderstore::PackageRef),
     /// Installs (in this game) that replace files of other mods.
     Replace(u32, Vec<super::replace_prompt::Job>),
@@ -140,6 +142,8 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     ui.set_browse_items(ModelRc::default());
     ui.set_browse_status(SharedString::new());
     state.browse.clear();
+    state.picked.clear();
+    ui.set_browse_picked(0);
     if ui.get_game_tab() == 1 {
         search(ui, state);
     }
@@ -237,6 +241,7 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
             let p = icon_path(l, &domain);
             let icon = if p.is_file() { state.icon(&p) } else { Default::default() };
             BrowseItem {
+                picked: state.picked.iter().any(|p| same(&p.listing, l)),
                 has_icon: icon.size().width > 0,
                 icon,
                 id: l.id.clone().into(),
@@ -252,6 +257,7 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
         })
         .collect();
     ui.set_browse_items(ModelRc::new(VecModel::from(items)));
+    ui.set_browse_picked(state.picked.len() as i32);
 }
 
 /// After an install: the installed/update marks change.
@@ -267,6 +273,69 @@ pub fn reclassify(ui: &AppWindow, state: &mut State) {
     refresh_items(ui, state);
 }
 
+fn want(game: &crate::games::Game, l: &Listing, site: Source, installed: &[mods::Mod]) -> Option<Want> {
+    let mod_id = l.id.parse().ok()?;
+    let domain = if site == Source::Nexus { game.nexus_domain() } else { gamebanana::DOMAIN.into() };
+    let have = installed.iter().filter_map(|m| m.nexus.as_ref()).find(|n| n.mod_id == mod_id && n.domain.eq_ignore_ascii_case(&domain)).map(|n| n.file_id);
+    Some(Want { domain, mod_id, name: l.name.clone(), have })
+}
+
+fn same(a: &Listing, b: &Listing) -> bool {
+    a.source == b.source && a.id == b.id
+}
+
+/// Marks a result to be installed with others, or takes the mark off. The marks stay in the next
+/// searches, on the other sites too.
+pub fn pick(ui: &AppWindow, state: &mut State, id: &str) {
+    let Some((at, r)) = state.browse.iter().enumerate().find(|(_, r)| r.listing.id == id) else { return };
+    match state.picked.iter().position(|p| same(&p.listing, &r.listing)) {
+        Some(i) => drop(state.picked.remove(i)),
+        None => state.picked.push(r.clone()),
+    }
+    // Only this row: a new list would take the keyboard away from it.
+    let items = ui.get_browse_items();
+    if let Some(mut row) = items.row_data(at) {
+        row.picked = !row.picked;
+        items.set_row_data(at, row);
+    }
+    ui.set_browse_picked(state.picked.len() as i32);
+}
+
+pub fn clear_picked(ui: &AppWindow, state: &mut State) {
+    state.picked.clear();
+    refresh_items(ui, state);
+}
+
+/// "Download" with several marked: asks first when there is something to say about one of them.
+pub fn ask_picked(ui: &AppWindow, state: &mut State) {
+    let notes: Vec<String> = state.picked.iter().filter(|r| !r.note.is_empty()).map(|r| format!("{}: {}.", r.listing.name, r.note)).collect();
+    if notes.is_empty() {
+        return get_picked(ui, state);
+    }
+    let title = tr!("Download {} mods?", "Baixar {} mods?", state.picked.len());
+    confirm(ui, state, &title, &notes.join("\n"), &tr!("Download", "Baixar"), Pending::GetPicked);
+}
+
+fn get_picked(ui: &AppWindow, state: &mut State) {
+    let Some(game) = state.game().cloned() else { return };
+    let picked = std::mem::take(&mut state.picked);
+    refresh_items(ui, state);
+    let installed = mods::list(&game);
+    let (mut packages, mut wants) = (Vec::new(), Vec::new());
+    for r in &picked {
+        match r.listing.source {
+            Some(site @ (Source::Nexus | Source::GameBanana)) => wants.extend(want(&game, &r.listing, site, &installed)),
+            _ => packages.extend(crate::thunderstore::PackageRef::parse(&r.listing.id).ok()),
+        }
+    }
+    if !wants.is_empty() {
+        nexus_get::many(ui, game.clone(), wants);
+    }
+    if !packages.is_empty() {
+        super::install_packages(ui, game, packages, false);
+    }
+}
+
 /// "Install" / "Download" / "Update" on a result.
 pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let Some(r) = state.browse.iter().find(|r| r.listing.id == id).cloned() else { return };
@@ -275,10 +344,7 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let similar = (r.state == 3).then(|| r.note.clone());
     match l.source {
         Some(site @ (Source::Nexus | Source::GameBanana)) => {
-            let Ok(mod_id) = l.id.parse() else { return };
-            let domain = if site == Source::Nexus { game.nexus_domain() } else { gamebanana::DOMAIN.into() };
-            let have = mods::list(&game).into_iter().filter_map(|m| m.nexus).find(|n| n.mod_id == mod_id && n.domain.eq_ignore_ascii_case(&domain)).map(|n| n.file_id);
-            let want = Want { domain, mod_id, name: l.name.clone(), have };
+            let Some(want) = want(&game, l, site, &mods::list(&game)) else { return };
             match similar {
                 Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Download", "Baixar"), Pending::Get(want)),
                 None => nexus_get::one(ui, game, want),
@@ -331,6 +397,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
                 nexus_get::many(ui, game, wants);
             }
         }
+        Some(Pending::GetPicked) => get_picked(ui, state),
         Some(Pending::Install(pkg)) => {
             if let Some(game) = state.game().cloned() {
                 start_install(ui, state, pkg, game);

@@ -560,3 +560,6 @@ msgstr "Desactivarlo"
 
 msgid "Browse the lists of Wabbajack"
 msgstr "Ver las listas de Wabbajack"
+
+msgid "Download selected"
+msgstr "Descargar seleccionados"

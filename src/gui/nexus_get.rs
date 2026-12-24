@@ -3,7 +3,7 @@
 //! files to the app for Premium accounts: the others get the page of that file, where the site wants its own button clicked.
 
 use super::{AppWindow, INSTALL_LOCK, import_list, set_msg, set_progress, versions_prompt};
-use crate::collections::Item;
+use crate::collections::{ANY_FILE, Item};
 use crate::games::Game;
 use crate::versions::{self, From, Version};
 use crate::{gamebanana, log, nexus};
@@ -98,10 +98,11 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
         let all_direct = is_premium();
         let (mut now, mut pages, mut unclear) = (Vec::new(), Vec::new(), Vec::new());
         for w in wants {
+            let direct = all_direct || gamebanana::is(&w.domain);
             let file_id = match find(&w, key.as_deref()) {
                 Ok(list) => match list.as_slice() {
                     [Version { from: From::Nexus { source, .. }, .. }] => source.file_id,
-                    [] if key.is_none() => 0,
+                    _ if !direct => ANY_FILE,
                     _ => {
                         unclear.push(tr!("{}: its page has several files; get it by itself to choose", "{}: a página dele tem vários arquivos; baixe ele sozinho para escolher", w.name));
                         continue;
@@ -112,7 +113,7 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
                     continue;
                 }
             };
-            let to = if all_direct || gamebanana::is(&w.domain) { &mut now } else { &mut pages };
+            let to = if direct { &mut now } else { &mut pages };
             to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
         }
         if key.is_none() && !pages.is_empty() {

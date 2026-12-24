@@ -144,10 +144,17 @@ fn not_in(c: &Collection, files: &HashSet<(String, u64)>, mods: &HashSet<(String
         .collect()
 }
 
+/// In the place of a file's ID: whichever the user picks on the page of the mod.
+pub const ANY_FILE: u64 = 0;
+
 /// Page with the download button of a file, for free accounts. It gives back an nxm:// link.
 pub fn page(i: &Item) -> String {
     if crate::gamebanana::is(&i.domain) {
         return crate::gamebanana::page(i.mod_id);
+    }
+    // Several files, and only the user can tell which.
+    if i.file_id == ANY_FILE {
+        return crate::nexus::mod_page(&i.domain, i.mod_id);
     }
     format!("https://www.nexusmods.com/{}/mods/{}?tab=files&file_id={}&nmm=1", i.domain, i.mod_id, i.file_id)
 }
