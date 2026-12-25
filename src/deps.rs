@@ -90,6 +90,70 @@ pub fn smapi_links(game: &Game) -> Vec<(String, String)> {
     wants.into_iter().filter_map(|(id, n)| Some((id, owner.get(&n)?.clone()))).collect()
 }
 
+/// The mods that are installed and need another one that is: (mod, the one it needs).
+pub fn links(g: &Game) -> Vec<(String, String)> {
+    let mut out = match g.loader {
+        Loader::Smapi => smapi_links(g),
+        Loader::Files => crate::plugins::links(g),
+        _ => packages(g),
+    };
+    out.retain(|(a, b)| a != b);
+    out
+}
+
+/// Thunderstore packages.
+fn packages(g: &Game) -> Vec<(String, String)> {
+    let list = mods::list(g);
+    let by_name: HashMap<String, &String> = list.iter().filter_map(|m| m.ts_key.as_ref().map(|(ns, n)| (format!("{ns}-{n}").to_lowercase(), &m.id))).collect();
+    let mut out = Vec::new();
+    for m in &list {
+        let Some(man) = mods::mod_path(g, &m.id).and_then(|p| mods::manifest(&p)) else { continue };
+        for d in man["dependencies"].as_array().into_iter().flatten().filter_map(|d| d.as_str()) {
+            // "Author-Name-1.0.0"
+            if let Some(id) = d.rsplit_once('-').and_then(|(n, _)| by_name.get(&n.to_lowercase())) {
+                out.push((m.id.clone(), id.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// What else changes when these mods go off or away.
+#[derive(Debug, Default, PartialEq)]
+pub struct Around {
+    /// Mods that are on and need them, directly or not: they stop working.
+    pub need_them: Vec<String>,
+    /// Mods that only they needed.
+    pub left_over: Vec<String>,
+}
+
+pub fn around(ids: &[String], links: &[(String, String)], on: impl Fn(&str) -> bool) -> Around {
+    let mut going: Vec<&String> = ids.iter().collect();
+    let mut i = 0;
+    while i < going.len() {
+        for (user, needs) in links {
+            if needs == going[i] && on(user) && !going.contains(&user) {
+                going.push(user);
+            }
+        }
+        i += 1;
+    }
+    let need_them = going[ids.len()..].iter().map(|s| s.to_string()).collect();
+    let mut left: Vec<&String> = Vec::new();
+    let mut gone: Vec<&String> = ids.iter().collect();
+    let mut i = 0;
+    while i < gone.len() {
+        for (user, needs) in links {
+            if user == gone[i] && !going.contains(&needs) && !gone.contains(&needs) && links.iter().all(|(u, n)| n != needs || gone.contains(&u)) {
+                gone.push(needs);
+                left.push(needs);
+            }
+        }
+        i += 1;
+    }
+    Around { need_them, left_over: left.into_iter().cloned().collect() }
+}
+
 /// SMAPI: mod folder → UniqueIDs it needs that no installed mod provides. A disabled
 /// dependency counts as installed (turning it on is the fix, not downloading it).
 pub fn smapi_missing_ids(game: &Game) -> HashMap<String, Vec<String>> {
@@ -234,6 +298,21 @@ pub fn nexus_missing(game: &Game, mod_id: u64) -> Result<Vec<Missing>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_needs_what_goes() {
+        let l = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let links = [l("Farm", "Patcher"), l("Portraits", "Patcher"), l("Farm", "Core"), l("Core", "Base"), l("Extra", "Farm"), l("Off", "Core")];
+        let at = |ids: &[&str]| around(&ids.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &links, |id| id != "Off");
+        assert_eq!(at(&["Core"]), Around { need_them: vec!["Farm".into(), "Extra".into()], left_over: vec!["Base".into()] });
+        // "Off" still wants Core; Portraits still wants Patcher.
+        assert_eq!(at(&["Farm"]), Around { need_them: vec!["Extra".into()], left_over: vec![] });
+        assert_eq!(at(&["Farm", "Off"]).left_over, ["Core", "Base"]);
+        assert_eq!(at(&["Alone"]), Around::default());
+        // Two that need each other.
+        let both = [l("A", "B"), l("B", "A")];
+        assert_eq!(around(&["A".to_string()], &both, |_| true), Around { need_them: vec!["B".into()], left_over: vec![] });
+    }
 
     #[test]
     fn reads_what_a_manifest_needs() {

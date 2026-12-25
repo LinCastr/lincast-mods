@@ -49,9 +49,10 @@ pub enum Pending {
     Update(String),
     /// Put this copy of the saves back.
     Saves(u64),
-    /// Remove a mod that other profiles use too.
-    RemoveMod(String),
-    RemoveSelected,
+    /// Remove these mods; with "too" chosen, the ones of the second list as well.
+    Remove(Vec<String>, Vec<String>),
+    /// Turn these mods off; the second list as above.
+    TurnOff(Vec<String>, Vec<String>),
     /// The mods of a profile code or file.
     Profile(Box<(crate::games::Game, crate::profile_code::Profile)>),
     Wabbajack(Box<(crate::games::Game, crate::wabbajack::List)>),
@@ -558,6 +559,14 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
     ui.set_confirm_open(true);
 }
 
+/// The second list joins the first when the first of the two options is on.
+fn with_too(ui: &AppWindow, mut ids: Vec<String>, too: Vec<String>) -> Vec<String> {
+    if ui.get_confirm_choice() == 0 {
+        ids.extend(too);
+    }
+    ids
+}
+
 pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
     match state.pending.take() {
         Some(Pending::Get(want)) => {
@@ -593,11 +602,11 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
             let _ = ui.as_weak().upgrade_in_event_loop(move |ui| ui.invoke_update_mod(id.into()));
         }
         Some(Pending::Saves(n)) => super::saves_menu::restore(ui, state, n),
-        Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
+        Some(Pending::Remove(ids, too)) => super::selection::remove_now(ui, state, with_too(ui, ids, too)),
+        Some(Pending::TurnOff(ids, too)) => super::selection::switch(ui, state, &with_too(ui, ids, too), false),
         Some(Pending::NewGroup(ids)) => super::labels_menu::create(ui, state, &ids),
         Some(Pending::RenameGroup(name)) => super::labels_menu::rename(ui, state, &name),
         Some(Pending::Note(id)) => super::labels_menu::note(ui, state, &id),
-        Some(Pending::RemoveSelected) => super::selection::remove_now(ui, state),
         None => {}
     }
 }

@@ -5,7 +5,7 @@ use super::versions_prompt::{self, Pick};
 use super::{AppWindow, INSTALL_LOCK, PickItem, State, copy_text, log, refresh_mods, set_msg, set_progress};
 use crate::games::Game;
 use crate::sets::{self, What};
-use crate::{mods, profile_code, profiles, records};
+use crate::{profile_code, profiles, records};
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -217,25 +217,4 @@ pub fn delete(ui: &AppWindow, state: &State, name: String) {
     if let Some(g) = state.game().cloned() {
         change(ui, g, move |g| profiles::delete(g, &name));
     }
-}
-
-/// Removes a mod, asking first when other profiles use it.
-pub fn remove_mod(ui: &AppWindow, state: &mut State, id: &str) {
-    let Some(g) = state.game().cloned() else { return };
-    let others = profiles::with_mod(&g, id);
-    if others.is_empty() {
-        return remove_now(ui, state, id);
-    }
-    let name = mods::list(&g).into_iter().find(|m| m.id == id).map_or(id.to_string(), |m| m.name);
-    let text = tr!("It is also on in: {}. To keep it there, turn it off here instead.", "Ele também está ligado em: {}. Para manter lá, só desligue ele aqui.", others.join(", "));
-    browse_tab::confirm(ui, state, &tr!("Remove {name} from every profile?", "Remover {name} de todos os perfis?"), &text, &tr!("Move to trash", "Mover para a Lixeira"), Pending::RemoveMod(id.into()));
-}
-
-pub fn remove_now(ui: &AppWindow, state: &State, id: &str) {
-    let Some(g) = state.game() else { return };
-    match mods::uninstall(g, id) {
-        Ok(name) => set_msg(ui, tr!("{name} was moved to the trash.", "{name} foi para a Lixeira."), false),
-        Err(e) => set_msg(ui, tr!("Couldn't remove {id}: {e:#}", "Não deu para remover {id}: {e:#}"), true),
-    }
-    refresh_mods(ui, state);
 }

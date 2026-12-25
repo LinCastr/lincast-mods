@@ -1642,27 +1642,6 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
-        ui.on_toggle_mod(move |id, on| {
-            let Some(ui) = weak.upgrade() else { return };
-            let st = state.borrow();
-            let Some(g) = st.game() else { return };
-            match mods::set_enabled(g, &id, on) {
-                Ok(None) => {}
-                Ok(Some(w)) => set_msg(&ui, format!("{id}: {w}"), true),
-                Err(e) => set_msg(&ui, if on { tr!("Couldn't enable {id}: {e:#}", "Não deu para ligar {id}: {e:#}") } else { tr!("Couldn't disable {id}: {e:#}", "Não deu para desligar {id}: {e:#}") }, true),
-            }
-            refresh_mods(&ui, &st);
-        });
-    }
-    {
-        let (weak, state) = (ui.as_weak(), state.clone());
-        ui.on_remove_mod(move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            profile_menu::remove_mod(&ui, &mut state.borrow_mut(), &id);
-        });
-    }
-    {
-        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_play(move || {
             let Some(g) = state.borrow().game().cloned() else { return };
             let weak = weak.clone();

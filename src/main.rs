@@ -250,15 +250,19 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("enable" | "disable", [q, id]) => {
             let g = game(q)?;
+            let around = if cmd == "disable" { around(&g, id) } else { Default::default() };
             if let Some(w) = mods::set_enabled(&g, id, cmd == "enable")? {
                 println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
             }
+            tell_around(&deps::Around { left_over: Vec::new(), ..around });
             copy_saves(&g);
         }
         ("remove", [q, id]) => {
             let g = game(q)?;
             let others = profiles::with_mod(&g, id);
+            let around = around(&g, id);
             println!("{} was moved to the trash", mods::uninstall(&g, id)?);
+            tell_around(&around);
             if !others.is_empty() {
                 println!("{}", tr!("It also left these profiles: {}", "Ele também saiu destes perfis: {}", others.join(", ")));
             }
@@ -789,6 +793,20 @@ pub fn restored_text(r: &mods::Restored) -> String {
 fn copy_saves(g: &games::Game) {
     if let Err(e) = backups::after_change(g) {
         eprintln!("{}", tr!("The saves were not copied: {e:#}", "Os saves não foram copiados: {e:#}"));
+    }
+}
+
+fn around(g: &games::Game, id: &str) -> deps::Around {
+    let list = mods::list(g);
+    deps::around(&[id.to_string()], &deps::links(g), |id| list.iter().any(|m| m.id == id && m.enabled))
+}
+
+fn tell_around(a: &deps::Around) {
+    if !a.need_them.is_empty() {
+        println!("{}", tr!("These need it and stop working: {}", "Estes precisam dele e param de funcionar: {}", a.need_them.join(", ")));
+    }
+    if !a.left_over.is_empty() {
+        println!("{}", tr!("No other mod needs these now: {}", "Nenhum outro mod precisa destes agora: {}", a.left_over.join(", ")));
     }
 }
 

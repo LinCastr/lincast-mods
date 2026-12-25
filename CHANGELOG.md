@@ -20,6 +20,8 @@
 - "Keep this version", in the menu of a mod: no notice of a new one, and "Update all" skips it.
 - "What changed…", in the menu of a mod with an update: what its author wrote about the versions that came after yours
   (Nexus and Thunderstore).
+- Turning off or removing a mod that others need says which ones stop working, and can turn them off too. Removing one
+  also says which mods no other needs any more, and can remove them.
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 
 ## 0.2.4

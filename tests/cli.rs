@@ -1204,6 +1204,10 @@ fn the_search_knows_what_mods_need() {
         fs::write(game.join("Mods").join(n).join("manifest.json"), format!(r#"{{"Name":"{n}","UniqueID":"x.{n}","Version":"1.0.0","Dependencies":[{deps}]}}"#)).unwrap();
     }
     let on = |m: &str| game.join("Mods").join(m).exists();
+    assert!(h.ok(&["disable", "stardew", "Lib"]).contains("stop working: Uses"));
+    h.ok(&["enable", "stardew", "Lib"]);
+    assert!(!h.ok(&["disable", "stardew", "Uses"]).contains("Lib"));
+    h.ok(&["enable", "stardew", "Uses"]);
     for bad in ["Lib", "Uses", "Other", "More"] {
         let mut text = h.ok(&["hunt", "stardew"]);
         while text.contains("Suspects") {

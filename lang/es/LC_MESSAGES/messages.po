@@ -429,12 +429,6 @@ msgstr "Falló la importación: {e:#}"
 msgid "Profile not found."
 msgstr "No se encontró el perfil."
 
-msgid "Couldn't enable {id}: {e:#}"
-msgstr "No se pudo activar {id}: {e:#}"
-
-msgid "Couldn't disable {id}: {e:#}"
-msgstr "No se pudo desactivar {id}: {e:#}"
-
 msgid "Choose the mod files"
 msgstr "Elige los archivos del mod"
 
@@ -870,17 +864,11 @@ msgstr "No se cambió el nombre: {e:#}"
 msgid "It is also on in: {}. To keep it there, turn it off here instead."
 msgstr "También está activado en: {}. Para conservarlo ahí, desactívalo aquí en vez de quitarlo."
 
-msgid "Remove {name} from every profile?"
-msgstr "¿Quitar {name} de todos los perfiles?"
-
 msgid "Move to trash"
 msgstr "Mover a la papelera"
 
 msgid "{name} was moved to the trash."
 msgstr "{name} se movió a la papelera."
-
-msgid "Couldn't remove {id}: {e:#}"
-msgstr "No se pudo quitar {id}: {e:#}"
 
 msgid "and {} more"
 msgstr "y {} más"
@@ -923,9 +911,6 @@ msgstr "{n} mods activados."
 
 msgid "{n} mods disabled."
 msgstr "{n} mods desactivados."
-
-msgid "\n\n{elsewhere} of them are also on in other profiles, and leave those too."
-msgstr "\n\n{elsewhere} de ellos también están activados en otros perfiles, y salen de ahí también."
 
 msgid "Remove {} mods?"
 msgstr "¿Quitar {} mods?"
@@ -2090,3 +2075,54 @@ msgstr "El autor no escribió nada sobre una versión más nueva."
 
 msgid "Update"
 msgstr "Actualizar"
+
+msgid "Turn off {}?"
+msgstr "¿Desactivar {}?"
+
+msgid "Turn off {} mods?"
+msgstr "¿Desactivar {} mods?"
+
+msgid "Turn off"
+msgstr "Desactivar"
+
+msgid "Turn them off too"
+msgstr "Desactivarlos también"
+
+msgid "Leave them on"
+msgstr "Dejarlos activados"
+
+msgid "Couldn't enable {}: {e:#}"
+msgstr "No se pudo activar {}: {e:#}"
+
+msgid "Couldn't disable {}: {e:#}"
+msgstr "No se pudo desactivar {}: {e:#}"
+
+msgid "{elsewhere} of them are also on in other profiles, and leave those too."
+msgstr "{elsewhere} de ellos también están activados en otros perfiles, y salen de ellos también."
+
+msgid "No other mod needs these:\n{}"
+msgstr "Ningún otro mod necesita estos:\n{}"
+
+msgid "Remove {}?"
+msgstr "¿Quitar {}?"
+
+msgid "Remove them too"
+msgstr "Quitarlos también"
+
+msgid "Keep them"
+msgstr "Conservarlos"
+
+msgid "Couldn't remove {}: {e:#}"
+msgstr "No se pudo quitar {}: {e:#}"
+
+msgid "These need it and stop working: {}"
+msgstr "Estos lo necesitan y dejan de funcionar: {}"
+
+msgid "No other mod needs these now: {}"
+msgstr "Ningún otro mod necesita estos ahora: {}"
+
+msgid "Other mods need it, and stop working:\n{}"
+msgstr "Otros mods lo necesitan, y dejan de funcionar:\n{}"
+
+msgid "Couldn't disable {id}: {e:#}"
+msgstr "No se pudo desactivar {id}: {e:#}"

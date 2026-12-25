@@ -1,10 +1,10 @@
 //! Several mods of the list at once: what is selected, and turning them on, off or removing them.
 
 use super::browse_tab::{self, Pending};
-use super::{AppWindow, INSTALL_LOCK, State, log, refresh_mods, set_progress};
+use super::{AppWindow, INSTALL_LOCK, State, log, refresh_mods, set_msg, set_progress};
 use crate::games::Game;
-use crate::{mods, profiles};
-use slint::ComponentHandle;
+use crate::{deps, mods, profiles};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -58,40 +58,135 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_toggle_selected(move |on| {
-        let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game().cloned()) else { return };
-        let ids = chosen(&g, &st.borrow());
-        let ids = ids.into_iter().filter(|m| m.enabled != on).map(|m| (m.id, m.name)).collect();
-        let done = move |n: usize| if on { tr!("{n} mods enabled.", "{n} mods ligados.") } else { tr!("{n} mods disabled.", "{n} mods desligados.") };
-        run(&ui, g, ids, done, move |g, id| mods::set_enabled(g, id, on));
+        let Some(ui) = weak.upgrade() else { return };
+        let ids: Vec<String> = st.borrow().selection.ids.iter().cloned().collect();
+        ask_switch(&ui, &mut st.borrow_mut(), ids, on);
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_toggle_mod(move |id, on| {
+        if let Some(ui) = weak.upgrade() {
+            ask_switch(&ui, &mut st.borrow_mut(), vec![id.into()], on);
+        }
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_remove_selected(move || {
-        let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game().cloned()) else { return };
-        let mods = chosen(&g, &st.borrow());
-        let mut names: Vec<&str> = mods.iter().take(8).map(|m| m.name.as_str()).collect();
-        let more = tr!("and {} more", "e mais {}", mods.len().saturating_sub(8));
-        if mods.len() > 8 {
-            names.push(&more);
+        let Some(ui) = weak.upgrade() else { return };
+        let ids = st.borrow().selection.ids.iter().cloned().collect();
+        ask_remove(&ui, &mut st.borrow_mut(), ids);
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_remove_mod(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            ask_remove(&ui, &mut st.borrow_mut(), vec![id.into()]);
         }
-        let mut text = names.join("\n");
-        let elsewhere = mods.iter().filter(|m| !profiles::with_mod(&g, &m.id).is_empty()).count();
-        if elsewhere > 0 {
-            text += &tr!("\n\n{elsewhere} of them are also on in other profiles, and leave those too.", "\n\n{elsewhere} deles também estão ligados em outros perfis, e saem deles também.");
-        }
-        let title = tr!("Remove {} mods?", "Remover {} mods?", mods.len());
-        browse_tab::confirm(&ui, &mut st.borrow_mut(), &title, &text, &tr!("Move to trash", "Mover para a Lixeira"), Pending::RemoveSelected);
     });
 }
 
-fn chosen(g: &Game, state: &State) -> Vec<mods::Mod> {
-    mods::list(g).into_iter().filter(|m| state.selection.ids.contains(&m.id)).collect()
+/// The names of these mods, one per line.
+fn names(list: &[mods::Mod], ids: &[String]) -> String {
+    let mut names: Vec<&str> = list.iter().filter(|m| ids.contains(&m.id)).map(|m| m.name.as_str()).collect();
+    let more = tr!("and {} more", "e mais {}", names.len().saturating_sub(8));
+    if names.len() > 8 {
+        names.truncate(8);
+        names.push(&more);
+    }
+    names.join("\n")
 }
 
-pub fn remove_now(ui: &AppWindow, state: &mut State) {
+fn choose(ui: &AppWindow, options: [String; 2]) {
+    ui.set_confirm_options(ModelRc::new(VecModel::from(options.map(SharedString::from).to_vec())));
+}
+
+/// Turns mods on or off, asking first about the ones that would stop working.
+fn ask_switch(ui: &AppWindow, state: &mut State, ids: Vec<String>, on: bool) {
     let Some(g) = state.game().cloned() else { return };
-    let ids = chosen(&g, state).into_iter().map(|m| (m.id, m.name)).collect();
+    if on {
+        return switch(ui, state, &ids, true);
+    }
+    let list = mods::list(&g);
+    let too = deps::around(&ids, &deps::links(&g), |id| list.iter().any(|m| m.id == id && m.enabled)).need_them;
+    if too.is_empty() {
+        return switch(ui, state, &ids, false);
+    }
+    // The switch that was clicked goes back until there is an answer.
+    refresh_mods(ui, state);
+    let title = match list.iter().find(|m| ids == [m.id.clone()]) {
+        Some(m) => tr!("Turn off {}?", "Desligar {}?", m.name),
+        None => tr!("Turn off {} mods?", "Desligar {} mods?", ids.len()),
+    };
+    let text = tr!("Other mods need it, and stop working:\n{}", "Outros mods precisam disso, e param de funcionar:\n{}", names(&list, &too));
+    browse_tab::confirm(ui, state, &title, &text, &tr!("Turn off", "Desligar"), Pending::TurnOff(ids, too));
+    choose(ui, [tr!("Turn them off too", "Desligar eles também"), tr!("Leave them on", "Deixar ligados")]);
+}
+
+pub fn switch(ui: &AppWindow, state: &mut State, ids: &[String], on: bool) {
+    let Some(g) = state.game().cloned() else { return };
+    let list: Vec<_> = mods::list(&g).into_iter().filter(|m| m.enabled != on && ids.contains(&m.id)).collect();
+    if let [m] = list.as_slice() {
+        match mods::set_enabled(&g, &m.id, on) {
+            Ok(None) => {}
+            Ok(Some(w)) => set_msg(ui, format!("{}: {w}", m.name), true),
+            Err(e) => set_msg(ui, if on { tr!("Couldn't enable {}: {e:#}", "Não deu para ligar {}: {e:#}", m.name) } else { tr!("Couldn't disable {}: {e:#}", "Não deu para desligar {}: {e:#}", m.name) }, true),
+        }
+        return refresh_mods(ui, state);
+    }
+    let done = move |n: usize| if on { tr!("{n} mods enabled.", "{n} mods ligados.") } else { tr!("{n} mods disabled.", "{n} mods desligados.") };
+    run(ui, g, list.into_iter().map(|m| (m.id, m.name)).collect(), done, move |g, id| mods::set_enabled(g, id, on));
+}
+
+/// Removes mods. One that nothing else depends on goes right away: its button asked already.
+fn ask_remove(ui: &AppWindow, state: &mut State, ids: Vec<String>) {
+    let Some(g) = state.game().cloned() else { return };
+    let list = mods::list(&g);
+    let around = deps::around(&ids, &deps::links(&g), |id| list.iter().any(|m| m.id == id && m.enabled));
+    let one = if let [id] = ids.as_slice() { list.iter().find(|m| m.id == *id) } else { None };
+    let mut parts = Vec::new();
+    match one {
+        Some(m) => {
+            let others = profiles::with_mod(&g, &m.id);
+            if !others.is_empty() {
+                parts.push(tr!("It is also on in: {}. To keep it there, turn it off here instead.", "Ele também está ligado em: {}. Para manter lá, só desligue ele aqui.", others.join(", ")));
+            }
+        }
+        None => {
+            parts.push(names(&list, &ids));
+            let elsewhere = ids.iter().filter(|id| !profiles::with_mod(&g, id).is_empty()).count();
+            if elsewhere > 0 {
+                parts.push(tr!("{elsewhere} of them are also on in other profiles, and leave those too.", "{elsewhere} deles também estão ligados em outros perfis, e saem deles também."));
+            }
+        }
+    }
+    if !around.need_them.is_empty() {
+        parts.push(tr!("Other mods need it, and stop working:\n{}", "Outros mods precisam disso, e param de funcionar:\n{}", names(&list, &around.need_them)));
+    }
+    if !around.left_over.is_empty() {
+        parts.push(tr!("No other mod needs these:\n{}", "Nenhum outro mod precisa destes:\n{}", names(&list, &around.left_over)));
+    }
+    if one.is_some() && parts.is_empty() {
+        return remove_now(ui, state, ids);
+    }
+    let title = one.map_or_else(|| tr!("Remove {} mods?", "Remover {} mods?", ids.len()), |m| tr!("Remove {}?", "Remover {}?", m.name));
+    let left = !around.left_over.is_empty();
+    browse_tab::confirm(ui, state, &title, &parts.join("\n\n"), &tr!("Move to trash", "Mover para a Lixeira"), Pending::Remove(ids, around.left_over));
+    if left {
+        choose(ui, [tr!("Remove them too", "Remover eles também"), tr!("Keep them", "Manter")]);
+        // Some may be there for another reason.
+        ui.set_confirm_choice(1);
+    }
+}
+
+pub fn remove_now(ui: &AppWindow, state: &mut State, ids: Vec<String>) {
+    let Some(g) = state.game().cloned() else { return };
+    let list: Vec<_> = mods::list(&g).into_iter().filter(|m| ids.contains(&m.id)).collect();
     state.selection = Selection::default();
-    run(ui, g, ids, |n| tr!("{n} mods were moved to the trash.", "{n} mods foram para a Lixeira."), |g, id| mods::uninstall(g, id).map(|_| None));
+    if let [m] = list.as_slice() {
+        match mods::uninstall(&g, &m.id) {
+            Ok(name) => set_msg(ui, tr!("{name} was moved to the trash.", "{name} foi para a Lixeira."), false),
+            Err(e) => set_msg(ui, tr!("Couldn't remove {}: {e:#}", "Não deu para remover {}: {e:#}", m.name), true),
+        }
+        return refresh_mods(ui, state);
+    }
+    run(ui, g, list.into_iter().map(|m| (m.id, m.name)).collect(), |n| tr!("{n} mods were moved to the trash.", "{n} mods foram para a Lixeira."), |g, id| mods::uninstall(g, id).map(|_| None));
 }
 
 /// One mod after the other in a thread, and one notice at the end.
