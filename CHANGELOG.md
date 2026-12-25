@@ -15,6 +15,9 @@
   writes the order to the list that the game reads.
 - The saves are copied when the mods change, and the last 5 copies are kept: profile menu › "Copies of the saves…" goes
   back to one, or makes one now. `lin-mods saves <game>` does the same.
+- An update of the game, or "Verify integrity" in Steam, puts the game's files back over the ones of the mods and says
+  nothing. The game's page now says which mods lost files, with a link to install them again.
+- Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 
 ## 0.2.4
 

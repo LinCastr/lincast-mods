@@ -1714,6 +1714,54 @@ fn the_saves_are_copied_when_the_mods_change() {
     assert!(g.join("Mods").is_dir());
 }
 
+/// Steam writes the game's files over the ones of the mods, when it checks the game and when it updates it.
+#[test]
+fn files_that_steam_took_back_are_noticed() {
+    let h = Home::new("health");
+    let g = h.game(1174180, "Red Dead Redemption 2", &["RDR2.exe"]);
+    let manifest = h.steamapps().join("appmanifest_1174180.acf");
+    let build = |n: u32| {
+        let t = read(manifest.clone());
+        let t = t.lines().filter(|l| !l.contains("buildid") && *l != "}").collect::<Vec<_>>().join("\n");
+        fs::write(&manifest, format!("{t}\n\t\"buildid\"\t\t\"{n}\"\n}}\n")).unwrap();
+    };
+    let steam_writes = |f: &str, text: &str| {
+        fs::write(g.join(f), text).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        fs::File::options().write(true).open(g.join(f)).unwrap().set_modified(later).unwrap();
+    };
+    build(1);
+    fs::write(g.join("x64.asi"), "the game's 1").unwrap();
+    let z = h.zip("Fix.zip", &[("x64.asi", "the mod's"), ("other.asi", "o"), ("other.ini", "i")]);
+    h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    let kept = || g.join(h.records(1174180)["originals"]["x64.asi"].as_str().unwrap());
+    let check = || h.ok(&["problems", "1174180"]);
+    assert!(check().contains("all there"));
+    // "Verify integrity": the same file as before.
+    steam_writes("x64.asi", "the game's 1");
+    assert!(check().contains("own copy of x64.asi"), "{}", check());
+    h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    assert_eq!((read(g.join("x64.asi")).as_str(), read(kept()).as_str()), ("the mod's", "the game's 1"));
+    assert!(check().contains("all there"));
+    // An update: the file that comes back when the mod goes away is the new one.
+    build(2);
+    steam_writes("x64.asi", "the game's 2");
+    let out = check();
+    assert!(out.contains("was updated") && out.contains("own copy of x64.asi"), "{out}");
+    assert_eq!(read(kept()), "the game's 2");
+    h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    // Another update that leaves the file alone.
+    build(3);
+    assert!(check().contains("was updated"));
+    assert_eq!((read(g.join("x64.asi")).as_str(), read(kept()).as_str()), ("the mod's", "the game's 2"));
+    fs::remove_file(g.join("other.asi")).unwrap();
+    fs::remove_file(g.join("other.ini")).unwrap();
+    let out = check();
+    assert!(out.contains("The file other.asi is gone") && !out.contains("x64.asi"), "{out}");
+    h.ok(&["remove", "1174180", "Fix"]);
+    assert_eq!(read(g.join("x64.asi")), "the game's 2");
+}
+
 /// The order of the app reaches the lists that these games read.
 #[test]
 fn the_order_goes_to_the_games_own_list() {

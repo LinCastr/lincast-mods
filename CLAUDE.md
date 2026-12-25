@@ -93,6 +93,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/problems.rs`, `hunt.rs` | What the loader's log says about the last run; finding the mod behind a problem by halves (state in `Records::hunt`). |
 | `src/diagnose.rs`, `nexus_login.rs` | Report for bugs, without personal data; browser sign-in, off until `LINMODS_NEXUS_APP`. |
 | `src/fomod.rs` | FOMOD installers: reads ModuleConfig.xml, keeps the rules of the groups, stages the chosen files; the normal install does the rest. |
+| `src/health.rs` | Files of the mods that are gone, or that Steam put the game's own over; keeps `Records::originals` in line with the updates of the game. |
 | `src/generated.rs` | Files that mods create while the game runs: folder compared before and after "Play". |
 | `src/plugins.rs` | Plugins (.esp/.esm/.esl): libloadorder reads and writes the order in the prefix, libloot sorts it with LOOT's masterlists. |
 | `src/bethesda.rs` | Script extenders (their loader takes the launcher's place) and the .ini keys for loose files. `sync` runs after every change and before "Play". |

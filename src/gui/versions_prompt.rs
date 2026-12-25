@@ -3,6 +3,7 @@
 use super::{AppWindow, PickItem, State, date, download_and_install, install_package, open_download, replace_prompt, set_msg, set_progress};
 use crate::games::Game;
 use crate::records::NexusSource;
+use crate::thunderstore::PackageRef;
 use crate::versions::{self, From, Version};
 use crate::{collections, downloads, mods, nexus};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -65,6 +66,19 @@ pub fn ask(ui: &AppWindow, state: &State, id: &str) {
             Err(e) => set_msg(&ui, format!("{name}: {e:#}"), true),
         });
     });
+}
+
+/// Installs the version that is installed, to put its files back.
+pub fn again(ui: &AppWindow, state: &State, id: &str) {
+    let Some(game) = state.game().cloned() else { return };
+    let Some(m) = mods::list(&game).into_iter().find(|m| m.id == id) else { return };
+    let from = match (&m.ts_key, &m.nexus) {
+        (Some((ns, n)), _) => From::Package(PackageRef { namespace: ns.clone(), name: n.clone(), version: m.version.clone() }),
+        (_, Some(s)) => From::Nexus { source: s.clone(), whole: false },
+        _ => return set_msg(ui, tr!("The app doesn't know where {} came from: install its file again.", "O app não sabe de onde veio {}: instale o arquivo dele de novo.", m.name), true),
+    };
+    let kept = m.nexus.as_ref().and_then(|s| downloads::kept(&s.domain, s.mod_id).into_iter().find(|k| k.0.file_id == s.file_id)).map(|k| k.1);
+    install(ui, state, game.steam.appid, Version { number: String::new(), name: String::new(), date: 0, from, installed: true, kept });
 }
 
 fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {

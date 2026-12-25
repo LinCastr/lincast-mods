@@ -818,6 +818,8 @@ export struct ProblemItem {
     // The mod in the list, when it is on.
     id: string,
     off: bool,
+    // The mod in the list whose files have to be put back.
+    fix: string,
 }
 
 export struct FileItem {
@@ -3249,6 +3251,7 @@ export component AppWindow inherits Window {
     callback hunt-stop();
     callback hunt-off();
     callback problem-off(string);
+    callback problem-fix(string);
     in-out property <bool> files-open;
     in property <string> files-title;
     in property <string> files-note;
@@ -4568,6 +4571,16 @@ export component AppWindow inherits Window {
                                 vertical-alignment: center;
                                 horizontal-stretch: 0;
                                 clicked => { root.open-url(p.page); }
+                            }
+                            if p.fix != "": LinkText {
+                                over: true;
+                                text: @tr("Install again");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => {
+                                    root.problems-open = false;
+                                    root.problem-fix(p.fix);
+                                }
                             }
                             if p.id != "": LinkText {
                                 over: true;

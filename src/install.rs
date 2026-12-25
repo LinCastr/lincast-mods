@@ -496,7 +496,7 @@ fn is_config(rel: &Path) -> bool {
     rel.starts_with("BepInEx/config") || (rel.starts_with("UserData") && rel.extension().is_some_and(is_setting))
 }
 
-fn is_setting(ext: &std::ffi::OsStr) -> bool {
+pub fn is_setting(ext: &std::ffi::OsStr) -> bool {
     ["cfg", "ini", "json", "toml", "txt", "xml", "yaml", "yml"].contains(&ext.to_string_lossy().to_lowercase().as_str())
 }
 

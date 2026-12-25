@@ -2039,3 +2039,36 @@ msgstr "Copiando las partidas…"
 
 msgid "The saves were not copied: {e:#}"
 msgstr "Las partidas no se copiaron: {e:#}"
+
+msgid "The game's own copy of {} is in use, not the mod's: Steam put it back when it updated or checked the game."
+msgstr "Se está usando la copia del propio juego de {}, no la del mod: Steam la puso de vuelta al actualizar o verificar el juego."
+
+msgid "The game's own copies of {n} files are in use, not the mod's: Steam put them back when it updated or checked the game ({})."
+msgstr "Se están usando las copias del propio juego de {n} archivos, no las del mod: Steam las puso de vuelta al actualizar o verificar el juego ({})."
+
+msgid "The file {} is gone."
+msgstr "El archivo {} desapareció."
+
+msgid "{n} files are gone ({})."
+msgstr "Desaparecieron {n} archivos ({})."
+
+msgid "{} was updated: its mods may need a new version."
+msgstr "{} se actualizó: sus mods pueden necesitar una versión nueva."
+
+msgid "Install these again to put their files back."
+msgstr "Instala estos de nuevo para poner sus archivos de vuelta."
+
+msgid "The files of the mods are all there."
+msgstr "Los archivos de los mods están todos ahí."
+
+msgid "{} was updated. If a mod stops working, look for a new version of it."
+msgstr "{} se actualizó. Si un mod deja de funcionar, busca una versión nueva."
+
+msgid "1 mod lost files"
+msgstr "1 mod perdió archivos"
+
+msgid "{n} mods lost files"
+msgstr "{n} mods perdieron archivos"
+
+msgid "The app doesn't know where {} came from: install its file again."
+msgstr "La app no sabe de dónde vino {}: instala su archivo de nuevo."

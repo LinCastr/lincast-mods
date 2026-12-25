@@ -1,8 +1,8 @@
 //! "Problems": what the mod loader wrote about the last run, on the game's page.
 
-use super::{AppWindow, ProblemItem, State, ago, open, refresh_mods, set_msg};
+use super::{AppWindow, ProblemItem, State, ago, log, open, refresh_mods, set_msg, versions_prompt};
 use crate::games::Game;
-use crate::{mods, nexus, problems, witcher};
+use crate::{health, mods, nexus, problems, witcher};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,74 +16,89 @@ fn items(g: &Game, found: &[problems::Problem]) -> Vec<ProblemItem> {
             let of = problems::of_mod(p, &mods).filter(|m| m.enabled);
             // A newer version, when there is one, is on its page.
             let newer = of.filter(|_| matches!(p.why, problems::Why::Scripts(_))).and_then(|m| m.nexus_key.as_ref()).map(|(d, id)| nexus::mod_page(d, *id));
-            ProblemItem { name: p.name.clone().into(), text: p.text().into(), page: p.page().map(String::from).or(newer).unwrap_or_default().into(), id: of.map(|m| m.id.clone()).unwrap_or_default().into(), off: false }
+            ProblemItem { name: p.name.clone().into(), text: p.text().into(), page: p.page().map(String::from).or(newer).unwrap_or_default().into(), id: of.map(|m| m.id.clone()).unwrap_or_default().into(), ..Default::default() }
         })
         .collect()
 }
 
-/// Reads the log off the UI thread and shows what it has on the game's page. `since`: when
-/// the game was started from here, for a notice about mods that didn't load.
+/// What goes on the game's page.
+struct Page {
+    items: Vec<ProblemItem>,
+    link: String,
+    note: String,
+    log: bool,
+}
+
+/// Looks for problems off the UI thread and shows them on the game's page. `since`: when the game was started from
+/// here, for a notice about mods that didn't load.
 pub fn check(weak: &slint::Weak<AppWindow>, g: Game, since: Option<SystemTime>) {
     let weak = weak.clone();
-    if witcher::applies(&g) {
-        // Nothing to read after a run: this compares files, and the game's page has it already.
-        if since.is_none() {
-            std::thread::spawn(move || scripts(&weak, &g));
-        }
-        return;
-    }
     std::thread::spawn(move || {
-        let run = problems::last_run(&g).filter(|(when, _)| since.is_none_or(|s| *when >= s));
-        if run.is_none() && since.is_some() {
-            return;
-        }
-        let (when, found) = run.unwrap_or((SystemTime::UNIX_EPOCH, Vec::new()));
-        let failed = found.iter().filter(|p| !p.loaded()).count();
-        let items = items(&g, &found);
-        let link = match (failed, found.len()) {
-            (_, 0) => String::new(),
-            (0, 1) => tr!("1 mod had errors", "1 mod teve erros"),
-            (0, n) => tr!("{n} mods had errors", "{n} mods tiveram erros"),
-            (1, _) => tr!("1 mod didn't load", "1 mod não carregou"),
-            (n, _) => tr!("{n} mods didn't load", "{n} mods não carregaram"),
-        };
-        let secs = when.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let _ = weak.upgrade_in_event_loop(move |ui| {
-            if since.is_some() && failed > 0 {
-                set_msg(&ui, format!("{}: {link}.", g.steam.name), true);
+        match health::after_update(&g) {
+            Ok(true) => {
+                let msg = tr!("{} was updated. If a mod stops working, look for a new version of it.", "{} foi atualizado. Se um mod parar de funcionar, procure uma versão nova dele.", g.steam.name);
+                let _ = weak.upgrade_in_event_loop(move |ui| set_msg(&ui, msg, false));
             }
+            Ok(false) => {}
+            Err(e) => log::line(&format!("update of {}: {e:#}", g.steam.name)),
+        }
+        let page = if witcher::applies(&g) { Some(scripts(&g)) } else { last_run(&weak, &g, since) };
+        // After a run without a log of it there is nothing new, but for the files.
+        let mut page = page.unwrap_or_else(|| Page { items: Vec::new(), link: String::new(), note: String::new(), log: false });
+        let damage = health::check(&g);
+        if !damage.is_empty() {
+            let link = match damage.len() {
+                1 => tr!("1 mod lost files", "1 mod perdeu arquivos"),
+                n => tr!("{n} mods lost files", "{n} mods perderam arquivos"),
+            };
+            page.link = if page.link.is_empty() { link } else { format!("{link} · {}", page.link) };
+            let lost = damage.iter().map(|d| ProblemItem { name: d.name.clone().into(), text: d.text().into(), fix: d.id.clone().into(), ..Default::default() });
+            page.items = lost.chain(page.items).collect();
+        }
+        let _ = weak.upgrade_in_event_loop(move |ui| {
             if ui.get_games().row_data(ui.get_current() as usize).is_none_or(|i| i.appid != g.steam.appid as i32) {
                 return;
             }
-            ui.set_problems_log(true);
-            ui.set_problems_note(tr!("Last run: {}. What you change now shows here after the game runs again.", "Última vez que o jogo abriu: {}. O que você mudar agora aparece aqui depois que o jogo abrir de novo.", ago(secs)).into());
-            ui.set_problems_link(link.into());
-            ui.set_problems(ModelRc::new(VecModel::from(items)));
+            ui.set_problems_log(page.log);
+            ui.set_problems_note(page.note.into());
+            ui.set_problems_link(page.link.into());
+            // The open dialog keeps what was turned off in it.
+            if !ui.get_problems_open() || ui.get_problems().row_count() == 0 {
+                ui.set_problems(ModelRc::new(VecModel::from(page.items)));
+            }
         });
     });
 }
 
+fn last_run(weak: &slint::Weak<AppWindow>, g: &Game, since: Option<SystemTime>) -> Option<Page> {
+    let (when, found) = problems::last_run(g)?;
+    let failed = found.iter().filter(|p| !p.loaded()).count();
+    let link = match (failed, found.len()) {
+        (_, 0) => String::new(),
+        (0, 1) => tr!("1 mod had errors", "1 mod teve erros"),
+        (0, n) => tr!("{n} mods had errors", "{n} mods tiveram erros"),
+        (1, _) => tr!("1 mod didn't load", "1 mod não carregou"),
+        (n, _) => tr!("{n} mods didn't load", "{n} mods não carregaram"),
+    };
+    if failed > 0 && since.is_some_and(|s| when >= s) {
+        let msg = format!("{}: {link}.", g.steam.name);
+        let _ = weak.upgrade_in_event_loop(move |ui| set_msg(&ui, msg, true));
+    }
+    let secs = when.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let note = tr!("Last run: {}. What you change now shows here after the game runs again.", "Última vez que o jogo abriu: {}. O que você mudar agora aparece aqui depois que o jogo abrir de novo.", ago(secs));
+    Some(Page { items: items(g, &found), link, note, log: true })
+}
+
 /// The Witcher 3: the mods with scripts that the installed game won't take.
-fn scripts(weak: &slint::Weak<AppWindow>, g: &Game) {
+fn scripts(g: &Game) -> Page {
     let found = witcher::check(g);
-    let (items, appid) = (items(g, &found), g.steam.appid as i32);
     let link = match found.len() {
         0 => String::new(),
         1 => tr!("1 mod has a problem", "1 mod tem problema"),
         n => tr!("{n} mods have problems", "{n} mods têm problemas"),
     };
-    let _ = weak.upgrade_in_event_loop(move |ui| {
-        if ui.get_games().row_data(ui.get_current() as usize).is_none_or(|i| i.appid != appid) {
-            return;
-        }
-        ui.set_problems_log(false);
-        ui.set_problems_note(tr!("The game compiles the scripts of the mods when it opens. These don't fit the version that is installed, or each other.", "O jogo compila os scripts dos mods quando abre. Estes não combinam com a versão instalada, ou entre si.").into());
-        ui.set_problems_link(link.into());
-        // The open dialog keeps what was turned off in it.
-        if !ui.get_problems_open() || ui.get_problems().row_count() == 0 {
-            ui.set_problems(ModelRc::new(VecModel::from(items)));
-        }
-    });
+    let note = if found.is_empty() { String::new() } else { tr!("The game compiles the scripts of the mods when it opens. These don't fit the version that is installed, or each other.", "O jogo compila os scripts dos mods quando abre. Estes não combinam com a versão instalada, ou entre si.") };
+    Page { items: items(g, &found), link, note, log: false }
 }
 
 pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
@@ -91,6 +106,12 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     ui.on_open_log(move || {
         if let Some(f) = st.borrow().game().and_then(problems::log_file) {
             open(&f.to_string_lossy());
+        }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_problem_fix(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            versions_prompt::again(&ui, &st.borrow(), &id);
         }
     });
     let (weak, st) = (ui.as_weak(), state.clone());

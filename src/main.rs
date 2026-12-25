@@ -24,6 +24,7 @@ mod gamebanana;
 mod games;
 mod generated;
 mod gui;
+mod health;
 mod hunt;
 mod install;
 mod ipc;
@@ -127,7 +128,8 @@ Games
   add <game>                      add an Unreal Engine game that the app doesn't know
   loader <game> melonloader|bepinex|smapi
                                   install a mod loader
-  problems <game>                 mods that did not load in the last run, and why
+  problems <game>                 mods that did not load in the last run, and why, and files of
+                                  mods that are gone
   hunt <game> [yes|no|stop]       find the mod that breaks the game, half of them at a time
   diagnose [game]                 text about the system and a game, for bug reports
   fix <game>                      make Proton load the game's mod loader
@@ -474,6 +476,16 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("problems", [q]) => {
             let g = game(q)?;
+            if health::after_update(&g)? {
+                println!("{}", tr!("{} was updated: its mods may need a new version.", "{} foi atualizado: os mods dele podem precisar de uma versão nova.", g.steam.name));
+            }
+            let damage = health::check(&g);
+            for d in &damage {
+                println!("{}: {}", d.name, d.text());
+            }
+            if !damage.is_empty() {
+                println!("{}", tr!("Install these again to put their files back.", "Instale estes de novo para colocar os arquivos de volta."));
+            }
             if witcher::applies(&g) {
                 let found = witcher::check(&g);
                 for p in &found {
@@ -481,6 +493,12 @@ fn run(args: &[String]) -> Result<()> {
                 }
                 if found.is_empty() {
                     println!("{}", tr!("The scripts of the mods match the game's.", "Os scripts dos mods batem com os do jogo."));
+                }
+                return Ok(());
+            }
+            if g.loader == games::Loader::Files {
+                if damage.is_empty() {
+                    println!("{}", tr!("The files of the mods are all there.", "Os arquivos dos mods estão todos lá."));
                 }
                 return Ok(());
             }
