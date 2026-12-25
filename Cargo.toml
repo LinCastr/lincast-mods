@@ -1,6 +1,6 @@
 [package]
 name = "lin-mods"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 description = "Native Linux mod manager for Steam, Heroic, Lutris and Bottles games"
 license = "GPL-3.0-or-later"
