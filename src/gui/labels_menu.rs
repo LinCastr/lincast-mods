@@ -113,6 +113,11 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         browse_tab::confirm(ui, state, &tr!("Note on {name}", "Nota em {name}"), "", &tr!("Save", "Salvar"), Pending::Note(id.into()));
         super::profile_menu::ask_name(ui, &old);
     }));
+    ui.on_pin_mod(on(|ui, state, g, id| {
+        let ids = targets(state, id);
+        let pinned = records::load(g.steam.appid).labels.pinned.contains(id);
+        done(ui, state, labels::pin(g, &ids, !pinned));
+    }));
     ui.on_fold_group(on(|ui, state, g, name| done(ui, state, labels::fold(g, name))));
     ui.on_group_up(on(|ui, state, g, name| done(ui, state, labels::move_group(g, name, -1))));
     ui.on_group_down(on(|ui, state, g, name| done(ui, state, labels::move_group(g, name, 1))));
@@ -137,7 +142,7 @@ mod tests {
     fn groups_keep_their_mods_under_the_header() {
         let item = |id: &str, enabled| ModItem { id: id.into(), name: id.into(), enabled, ..Default::default() };
         let group = |name: &str, folded, mods: &[&str]| Group { name: name.into(), folded, mods: mods.iter().map(|m| m.to_string()).collect() };
-        let labels = Labels { groups: vec![group("Looks", false, &["b", "d"]), group("Fixes", true, &["a"]), group("Later", false, &[])], notes: [("b".into(), "4K".into())].into() };
+        let labels = Labels { groups: vec![group("Looks", false, &["b", "d"]), group("Fixes", true, &["a"]), group("Later", false, &[])], notes: [("b".into(), "4K".into())].into(), ..Default::default() };
         let all = || ["a", "b", "c", "d"].iter().map(|i| item(i, *i != "d")).collect::<Vec<_>>();
         let names = |v: &[ModItem]| v.iter().map(|m| m.name.to_string()).collect::<Vec<_>>().join(" ");
         let out = arrange(all(), &labels, false);

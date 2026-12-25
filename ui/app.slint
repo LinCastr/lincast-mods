@@ -93,6 +93,8 @@ export struct ModItem {
     queued: bool,
     // Missing dependencies ("Content Patcher, SpaceCore"), empty when none.
     missing: string,
+    // It stays in this version.
+    pinned: bool,
     page: string,
     icon: image,
     has-icon: bool,
@@ -949,6 +951,8 @@ component ModRow inherits Rectangle {
     callback update();
     callback get-deps();
     callback versions();
+    callback news();
+    callback pin();
     callback picked(bool, bool);
     callback group();
     callback write-note();
@@ -1027,6 +1031,10 @@ component ModRow inherits Rectangle {
                     text: root.item.queued ? @tr("Unselect the update") : @tr("Update to {}", root.item.update);
                     clicked => { root.update(); }
                 }
+                if root.item.update != "": MenuItem {
+                    text: @tr("What changed…");
+                    clicked => { root.news(); }
+                }
                 MenuItem {
                     text: root.item.selected ? @tr("Unselect") : @tr("Select");
                     clicked => { root.picked(true, false); }
@@ -1058,6 +1066,11 @@ component ModRow inherits Rectangle {
                 if root.item.source != 0: MenuItem {
                     text: @tr("Versions…");
                     clicked => { root.versions(); }
+                }
+                if root.item.source != 0: MenuItem {
+                    text: @tr("Keep this version");
+                    checked: root.item.pinned;
+                    clicked => { root.pin(); }
                 }
                 MenuItem {
                     text: @tr("Properties");
@@ -1178,7 +1191,7 @@ component ModRow inherits Rectangle {
         }
         if item.update == "": Text {
             width: Cols.version;
-            text: item.version;
+            text: item.pinned ? @tr("{} (kept)", item.version) : item.version;
             color: Theme.dim;
             font-size: 12px;
             overflow: elide;
@@ -3261,6 +3274,9 @@ export component AppWindow inherits Window {
     callback files-search();
     callback toggle-file(string, bool);
     callback show-versions(string);
+    callback pin-mod(string);
+    callback show-news(string);
+    callback news-found(string, string, string);
     callback versions-found(int, string, string);
     // A list to choose one line from.
     in-out property <bool> pick-open;
@@ -3895,6 +3911,8 @@ export component AppWindow inherits Window {
                             open-folder => { root.open-mod-folder(m.id); }
                             properties => { root.show-properties(m.id); }
                             versions => { root.show-versions(m.id); }
+                            news => { root.show-news(m.id); }
+                            pin => { root.pin-mod(m.id); }
                             picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
                             update => { root.update-mod(m.id); }
                             get-deps => { root.get-deps(m.id); }

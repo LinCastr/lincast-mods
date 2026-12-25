@@ -37,6 +37,7 @@ mod meta;
 mod migrate;
 mod mod_settings;
 mod mods;
+mod news;
 mod nexus;
 mod nexus_login;
 mod order;
@@ -102,6 +103,8 @@ Mods
   restore <game>                  send everything the app installed to the trash
   deps <game>                     list missing dependencies (SMAPI)
   updates <game>                  check the game's mods for new versions
+  news <game> <mod>               what its author says that changed since the installed version
+  keep <game> <mod> on|off        leave a mod in the version it is, without notices of new ones
   search <game> <site> [words]    search mods on a site: nexus, ts (Thunderstore) or gb (GameBanana)
   ts install <game> <package>     install a Thunderstore package and its dependencies
                                   (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
@@ -538,6 +541,21 @@ fn run(args: &[String]) -> Result<()> {
             }
         }
         ("updates", [q]) => updates(&game(q)?)?,
+        ("news", [q, id]) => {
+            let m = mods::list(&game(q)?).into_iter().find(|m| m.id == *id || m.name == *id);
+            let m = m.with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?;
+            let lines = news::since(&m, None)?;
+            if lines.is_empty() {
+                println!("{}", tr!("The author wrote nothing about a newer version.", "O autor não escreveu nada sobre uma versão mais nova."));
+            }
+            lines.iter().for_each(|l| println!("{l}"));
+        }
+        ("keep", [q, id, on @ ("on" | "off")]) => {
+            let g = game(q)?;
+            let m = mods::list(&g).into_iter().find(|m| m.id == *id || m.name == *id);
+            let m = m.with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?;
+            labels::pin(&g, &[m.id], *on == "on")?;
+        }
         ("search", [q, site, words @ ..]) => {
             let g = game(q)?;
             let query = words.join(" ");
@@ -775,7 +793,8 @@ fn copy_saves(g: &games::Game) {
 }
 
 fn updates(g: &games::Game) -> Result<()> {
-    let (bananas, list): (Vec<_>, Vec<_>) = mods::list(g).into_iter().filter(|m| m.nexus_key.is_some()).partition(|m| m.source == mods::Source::GameBanana);
+    let pinned = records::load(g.steam.appid).labels.pinned;
+    let (bananas, list): (Vec<_>, Vec<_>) = mods::list(g).into_iter().filter(|m| m.nexus_key.is_some() && !pinned.contains(&m.id)).partition(|m| m.source == mods::Source::GameBanana);
     if list.is_empty() && bananas.is_empty() {
         println!("{}", tr!("None of these mods has a link to a site to check.", "Nenhum destes mods tem link de um site para conferir."));
         return Ok(());

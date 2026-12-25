@@ -2072,3 +2072,21 @@ msgstr "{n} mods perdieron archivos"
 
 msgid "The app doesn't know where {} came from: install its file again."
 msgstr "La app no sabe de dónde vino {}: instala su archivo de nuevo."
+
+msgid "the site of this mod doesn't say"
+msgstr "el sitio de este mod no lo dice"
+
+msgid "… the rest is on its page."
+msgstr "… el resto está en su página."
+
+msgid "Reading what changed in {}…"
+msgstr "Leyendo qué cambió en {}…"
+
+msgid "The author wrote nothing about this version."
+msgstr "El autor no escribió nada sobre esta versión."
+
+msgid "The author wrote nothing about a newer version."
+msgstr "El autor no escribió nada sobre una versión más nueva."
+
+msgid "Update"
+msgstr "Actualizar"

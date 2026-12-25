@@ -1336,6 +1336,35 @@ fn lists_the_versions_of_a_package() {
     assert_eq!(lines, ["1.2.0", "* 1.1.0"], "{out}");
 }
 
+/// What changed is asked to each site, and a mod can stay in its version.
+#[test]
+fn news_of_a_mod_and_keeping_its_version() {
+    let h = Home::new("news");
+    let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
+    let dir = g.join("BepInEx/plugins/Owner-Cool_Mod");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("manifest.json"), r#"{"name":"Cool_Mod","version_number":"1.1.0","dependencies":[]}"#).unwrap();
+    let at = |p: &str, t: &str| (format!("/api/experimental/package/Owner/Cool_Mod/{p}"), t.as_bytes().to_vec());
+    let latest = r#"{"latest":{"namespace":"Owner","name":"Cool_Mod","version_number":"1.2.0","download_url":"https://thunderstore.io/x","dependencies":[]}}"#;
+    let (ok, out) = online(&h, vec![at("", latest), at("1.2.0/changelog/", r###"{"markdown":"## 1.2.0\n- Faster\n\n## 1.1.0\n- Old"}"###)], &["news", "peak", "Owner-Cool_Mod"]);
+    assert_eq!((ok, out.trim()), (true, "1.2.0\n• Faster"));
+
+    let sv = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "StardewValley"]);
+    fs::create_dir_all(sv.join("Mods/Cool")).unwrap();
+    fs::write(sv.join("Mods/Cool/manifest.json"), r#"{"Name":"Cool","UniqueID":"x.Cool","Version":"1.0.0","UpdateKeys":["Nexus:77"]}"#).unwrap();
+    let page = r#"{"data":{"legacyModsByDomain":{"nodes":[{"modId":77,"gameId":1303,"version":"2.0.0","game":{"domainName":"stardewvalley"}}]}}}"#;
+    let updates = || online(&h, vec![("/graphql".into(), page.into())], &["updates", "stardew"]).1;
+    assert!(updates().contains("1.0.0 → 2.0.0"), "{}", updates());
+    h.ok(&["keep", "stardew", "Cool", "on"]);
+    assert!(!updates().contains("2.0.0"));
+    h.ok(&["keep", "stardew", "Cool", "off"]);
+    assert!(updates().contains("2.0.0"));
+    // The mark goes away with the mod.
+    h.ok(&["keep", "stardew", "Cool", "on"]);
+    h.ok(&["remove", "stardew", "Cool"]);
+    assert!(h.records(413150)["labels"].is_null());
+}
+
 /// One file off: the one it had replaced comes back, and it stays off through an update,
 /// a pause of the mod and the file being asked for again.
 #[test]
@@ -2145,7 +2174,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB"].map(|k| (k, at_all.clone())))
+        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB", "LINMODS_THUNDERSTORE"].map(|k| (k, at_all.clone())))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);

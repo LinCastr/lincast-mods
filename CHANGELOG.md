@@ -17,6 +17,9 @@
   back to one, or makes one now. `lin-mods saves <game>` does the same.
 - An update of the game, or "Verify integrity" in Steam, puts the game's files back over the ones of the mods and says
   nothing. The game's page now says which mods lost files, with a link to install them again.
+- "Keep this version", in the menu of a mod: no notice of a new one, and "Update all" skips it.
+- "What changed…", in the menu of a mod with an update: what its author wrote about the versions that came after yours
+  (Nexus and Thunderstore).
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 
 ## 0.2.4

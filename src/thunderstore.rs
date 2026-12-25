@@ -207,6 +207,19 @@ pub fn package_page(community: &str, namespace: &str, name: &str) -> String {
     format!("https://thunderstore.io/c/{community}/p/{namespace}/{name}/")
 }
 
+pub fn latest(namespace: &str, name: &str) -> Result<String> {
+    Ok(fetch(&PackageRef { namespace: namespace.into(), name: name.into(), version: None })?.version)
+}
+
+/// CHANGELOG.md of a version. `None`: it has none.
+pub fn changelog(namespace: &str, name: &str, version: &str) -> Result<Option<String>> {
+    match crate::fetch::agent().get(&format!("{}/api/experimental/package/{namespace}/{name}/{version}/changelog/", site())).call() {
+        Ok(r) => Ok(r.into_json::<serde_json::Value>()?["markdown"].as_str().map(String::from)),
+        Err(ureq::Error::Status(404, _)) => Ok(None),
+        Err(e) => Err(anyhow::anyhow!("{e}")).context(tr!("couldn't reach Thunderstore", "falha ao falar com a Thunderstore")),
+    }
+}
+
 /// Thunderstore community of a game, if it has one.
 pub fn community_for(game: &SteamGame) -> Option<String> {
     community_in(&schema()?, game)

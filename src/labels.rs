@@ -15,6 +15,9 @@ pub struct Labels {
     /// Mod id → note.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notes: BTreeMap<String, String>,
+    /// Mods that stay in the version they are: no notice of a new one, and "Update all" skips them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pinned: BTreeSet<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -42,6 +45,7 @@ impl Labels {
     /// Mods that are gone lose their labels; their groups stay.
     pub fn keep_only(&mut self, there: &BTreeSet<String>) {
         self.notes.retain(|id, _| there.contains(id));
+        self.pinned.retain(|id| there.contains(id));
         self.groups.iter_mut().for_each(|g| g.mods.retain(|id| there.contains(id)));
     }
 }
@@ -114,6 +118,17 @@ pub fn fold(game: &Game, name: &str) -> Result<()> {
     edit(game, |l| {
         if let Some(g) = l.find(name) {
             g.folded = !g.folded;
+        }
+        Ok(())
+    })
+}
+
+pub fn pin(game: &Game, ids: &[String], on: bool) -> Result<()> {
+    edit(game, |l| {
+        if on {
+            l.pinned.extend(ids.iter().cloned());
+        } else {
+            l.pinned.retain(|id| !ids.contains(id));
         }
         Ok(())
     })

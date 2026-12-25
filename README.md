@@ -73,6 +73,8 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   accounts; with a free one, each page opens on the right file and one click brings the mod back.
 - **Several at once**: mark mods and press **Download selected**, or press **Update all**. With a free account their pages follow
   one another in a window of the app, and what you don't click today waits in the list.
+- **What changed** in the new version, in the author's words, before you update. **Keep this version** leaves a mod
+  as it is, without notices.
 - **Downloads** in a queue you can pause, resume and cancel, checked before they are used. The files
   are kept, to install again or go back to an older version.
 

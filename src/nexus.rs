@@ -263,6 +263,32 @@ pub fn refresh_info(info: &mut std::collections::HashMap<String, crate::meta::Ne
     Ok(())
 }
 
+/// What the author wrote about each file that came after this one, in the same line of files.
+pub fn changes(domain: &str, mod_id: u64, file_id: u64) -> Result<Vec<String>> {
+    let ids = serde_json::json!([{"gameDomain": domain, "modId": mod_id}]);
+    let v = ask("query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { gameId } } }", serde_json::json!({"ids": ids}))?;
+    let game = v["legacyModsByDomain"]["nodes"][0]["gameId"].as_u64().context("Nexus: no such mod")?;
+    let v = ask(&format!("{{ modFiles(modId: {mod_id}, gameId: {game}) {{ fileId groupId date version category changelogText }} }}"), serde_json::json!({}))?;
+    Ok(changes_of(&v["modFiles"], file_id))
+}
+
+fn changes_of(files: &serde_json::Value, file_id: u64) -> Vec<String> {
+    let mut all: Vec<&serde_json::Value> = files.as_array().into_iter().flatten().collect();
+    all.sort_by_key(|f| std::cmp::Reverse(f["date"].as_u64()));
+    let Some(mine) = all.iter().find(|f| f["fileId"].as_u64() == Some(file_id)).copied() else { return Vec::new() };
+    let group = |f: &serde_json::Value| f["groupId"].as_u64().filter(|g| *g != 0);
+    let same = |f: &&&serde_json::Value| group(f).is_some() && group(f) == group(mine) || group(mine).is_none() && f["category"] == "MAIN";
+    let mut out = Vec::new();
+    for f in all.iter().take_while(|f| f["fileId"].as_u64() != Some(file_id)).filter(same) {
+        let lines: Vec<&str> = f["changelogText"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).map(str::trim).filter(|l| !l.is_empty()).collect();
+        if !lines.is_empty() {
+            out.push(f["version"].as_str().unwrap_or("?").to_string());
+            out.extend(lines.iter().map(|l| format!("• {l}")));
+        }
+    }
+    out
+}
+
 pub fn mod_page(domain: &str, mod_id: u64) -> String {
     if crate::gamebanana::is(domain) {
         return crate::gamebanana::page(mod_id);
@@ -395,6 +421,14 @@ pub fn address(link: &NxmLink, key: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_of_the_files_that_came_after() {
+        let f = |id: u64, group: u64, date: u64, text: &[&str]| serde_json::json!({"fileId": id, "groupId": group, "date": date, "version": format!("{id}.0"), "category": "MAIN", "changelogText": text});
+        let files = serde_json::json!([f(1, 7, 10, &["first"]), f(2, 7, 20, &["two", " "]), f(3, 9, 25, &["another file"]), f(4, 7, 30, &["four"]), f(5, 7, 40, &[])]);
+        assert_eq!(changes_of(&files, 1), ["4.0", "• four", "2.0", "• two"]);
+        assert!(changes_of(&files, 4).is_empty() && changes_of(&files, 99).is_empty());
+    }
 
     #[test]
     fn compares_versions() {

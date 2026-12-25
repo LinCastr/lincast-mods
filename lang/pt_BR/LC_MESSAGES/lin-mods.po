@@ -644,3 +644,12 @@ msgstr "Continuar"
 
 msgid "Copies of the saves…"
 msgstr "Cópias dos saves…"
+
+msgid "What changed…"
+msgstr "O que mudou…"
+
+msgid "Keep this version"
+msgstr "Manter esta versão"
+
+msgid "{} (kept)"
+msgstr "{} (mantida)"

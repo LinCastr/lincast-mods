@@ -1,6 +1,6 @@
 //! "Versions…" of a mod: picks another version from its page or from the files kept.
 
-use super::{AppWindow, PickItem, State, date, download_and_install, install_package, open_download, replace_prompt, set_msg, set_progress};
+use super::{AppWindow, PickItem, State, browse_tab, date, download_and_install, install_package, open_download, replace_prompt, set_msg, set_progress};
 use crate::games::Game;
 use crate::records::NexusSource;
 use crate::thunderstore::PackageRef;
@@ -68,6 +68,29 @@ pub fn ask(ui: &AppWindow, state: &State, id: &str) {
     });
 }
 
+/// "What changed…": the words of the author, and the button to update.
+fn ask_news(ui: &AppWindow, state: &State, id: &str) {
+    let Some(game) = state.game().cloned() else { return };
+    let Some(m) = mods::list(&game).into_iter().find(|m| m.id == id) else { return };
+    let new = super::update_key(&m).and_then(|k| state.updates.get(&(game.steam.appid, k))).cloned().unwrap_or_default();
+    set_progress(ui, tr!("Reading what changed in {}…", "Lendo o que mudou em {}…", m.name));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let text = match crate::news::since(&m, Some(&new)) {
+            Ok(l) if l.is_empty() => Ok(tr!("The author wrote nothing about this version.", "O autor não escreveu nada sobre esta versão.")),
+            r => r.map(|l| l.join("\n")),
+        };
+        let title = format!("{}: {} → {new}", m.name, m.version.as_deref().unwrap_or("?"));
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            set_progress(&ui, "");
+            match text {
+                Ok(t) => ui.invoke_news_found(m.id.into(), title.into(), t.into()),
+                Err(e) => set_msg(&ui, format!("{}: {e:#}", m.name), true),
+            }
+        });
+    });
+}
+
 /// Installs the version that is installed, to put its files back.
 pub fn again(ui: &AppWindow, state: &State, id: &str) {
     let Some(game) = state.game().cloned() else { return };
@@ -122,6 +145,19 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     ui.on_show_versions(move |id| {
         if let Some(ui) = weak.upgrade() {
             ask(&ui, &st.borrow(), &id);
+        }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_show_news(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            ask_news(&ui, &st.borrow(), &id);
+        }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_news_found(move |id, title, text| {
+        // Another dialog opened meanwhile.
+        if let Some(ui) = weak.upgrade().filter(|ui| !ui.get_confirm_open()) {
+            browse_tab::confirm(&ui, &mut st.borrow_mut(), &title, &text, &tr!("Update", "Atualizar"), browse_tab::Pending::Update(id.into()));
         }
     });
     let (weak, st) = (ui.as_weak(), state.clone());

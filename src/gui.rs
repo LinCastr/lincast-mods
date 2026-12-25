@@ -199,6 +199,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     ui.set_show_author(all.iter().any(|m| m.author.is_some()));
     let q = ui.get_filter().to_lowercase();
     let mode = ui.get_filter_mode();
+    let labels = crate::records::load(g.steam.appid).labels;
     let items: Vec<ModItem> = all
         .into_iter()
         .filter(|m| q.is_empty() || m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q))
@@ -209,7 +210,8 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         })
         .map(|m| {
             let missing = state.deps.get(&m.id).map(|d| d.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-            let update = update_key(&m).and_then(|k| state.updates.get(&(g.steam.appid, k))).cloned().unwrap_or_default();
+            let pinned = labels.pinned.contains(&m.id);
+            let update = update_key(&m).filter(|_| !pinned).and_then(|k| state.updates.get(&(g.steam.appid, k))).cloned().unwrap_or_default();
             let icon_path = m
                 .icon_src
                 .as_ref()
@@ -240,6 +242,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 },
                 update: update.into(),
                 missing: missing.into(),
+                pinned,
                 enabled: m.enabled,
                 queued: nexus_id.as_ref().is_some_and(|id| browse_tab::is_picked(state, id)),
                 nexus_id: nexus_id.unwrap_or_default().into(),
@@ -257,7 +260,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         }
     };
     ui.set_counts(counts.into());
-    let items = labels_menu::arrange(items, &crate::records::load(g.steam.appid).labels, !q.is_empty() || mode != 0);
+    let items = labels_menu::arrange(items, &labels, !q.is_empty() || mode != 0);
     ui.set_mods(ModelRc::new(VecModel::from(items)));
 }
 
@@ -317,7 +320,8 @@ fn update_key(m: &mods::Mod) -> Option<String> {
 
 /// The mods of the game with a newer version on their site.
 fn updatable(state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
-    mods.into_iter().filter(|m| update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)))).collect()
+    let pinned = crate::records::load(g.steam.appid).labels.pinned;
+    mods.into_iter().filter(|m| !pinned.contains(&m.id) && update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)))).collect()
 }
 
 fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
