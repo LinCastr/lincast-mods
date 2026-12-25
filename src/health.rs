@@ -90,6 +90,10 @@ pub fn check(g: &Game) -> Vec<Damage> {
         let mine = |f: &&String| is_safe(f) && !is_shared_dir(f) && !r.replaced.contains_key(*f) && !r.hidden.contains_key(*f);
         // Nobody misses settings and texts.
         let gone: Vec<String> = r.files.iter().filter(mine).filter(|f| !there(f) && !Path::new(f).extension().is_some_and(is_setting)).cloned().collect();
+        // The list of the other loaders is what is in their folder: a mod that isn't there was deleted on purpose.
+        if g.loader != Loader::Files && gone.len() == r.files.iter().filter(mine).count() {
+            continue;
+        }
         let taken: Vec<String> = in_place(&recs, i)
             .filter(|(f, k)| written(&dir.join(f)) > r.installed_at + 60 && same_content(&dir.join(f), &dir.join(k)))
             .map(|(f, _)| f.clone())

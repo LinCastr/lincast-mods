@@ -5009,11 +5009,19 @@ export component AppWindow inherits Window {
                     font-weight: 700;
                     wrap: word-wrap;
                 }
-                if root.confirm-text != "": Text {
-                    text: root.confirm-text;
-                    color: Theme.dim;
-                    font-size: 13px;
-                    wrap: word-wrap;
+                // Long texts scroll, so the buttons stay on the screen.
+                if root.confirm-text != "": ScrollView {
+                    height: min(confirm-words.preferred-height, max(60px, root.height - 300px));
+                    confirm-words := VerticalLayout {
+                        alignment: start;
+                        padding-right: 12px;
+                        Text {
+                            text: root.confirm-text;
+                            color: Theme.dim;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
                 if root.confirm-input: Rectangle {
                     height: 32px;

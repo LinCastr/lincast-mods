@@ -5,8 +5,8 @@ use crate::{gamebanana, nexus, thunderstore};
 use anyhow::{Result, bail};
 
 /// How much of it fits in a dialog.
-const LINES: usize = 16;
-const LONG: usize = 220;
+const LINES: usize = 60;
+const LONG: usize = 400;
 
 /// The lines, the newest version first. Empty: the author wrote nothing.
 pub fn since(m: &Mod, newest: Option<&str>) -> Result<Vec<String>> {
@@ -63,7 +63,7 @@ mod tests {
         assert_eq!(from_text(text, "1.2.1"), ["1.3.0", "• Fixed the door", "• More", "v1.2.10", "• Not 1.2.1"]);
         assert_eq!(from_text(text, "1.2.10").len(), 3);
         assert_eq!(from_text(text, "").len(), 7);
-        assert_eq!(cut(vec!["a".repeat(500); 40]).len(), LINES + 1);
+        assert_eq!(cut(vec!["a".repeat(500); 99]).len(), LINES + 1);
         assert_eq!(cut(vec!["a".repeat(500)])[0].chars().count(), LONG + 1);
     }
 }
