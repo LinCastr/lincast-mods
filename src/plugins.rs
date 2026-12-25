@@ -317,7 +317,32 @@ pub fn sort(g: &Game) -> Result<usize> {
     let (_, game_type, repo) = kind.ids();
     let list = download(repo, "masterlist.yaml")?;
     let prelude = download("prelude", "prelude.yaml")?;
-    sort_with(g, game_type, &local_dir(g, kind)?, &list, &prelude)
+    let before = self::list(g)?.into_iter().map(|p| (p.name, p.active)).collect();
+    let moved = sort_with(g, game_type, &local_dir(g, kind)?, &list, &prelude)?;
+    if moved > 0 {
+        keep_order(g, Some(before))?;
+    }
+    Ok(moved)
+}
+
+fn keep_order(g: &Game, order: Option<Vec<(String, bool)>>) -> Result<()> {
+    let _lock = crate::records::lock(g.steam.appid)?;
+    let mut recs = crate::records::load(g.steam.appid);
+    recs.before_sort = order;
+    crate::records::save(g.steam.appid, &recs)
+}
+
+pub fn can_undo(g: &Game) -> bool {
+    crate::records::load(g.steam.appid).before_sort.is_some()
+}
+
+/// Puts the plugins as they were before LOOT sorted them.
+pub fn undo_sort(g: &Game) -> Result<()> {
+    let before = crate::records::load(g.steam.appid).before_sort.with_context(|| tr!("there is no order to go back to", "não há uma ordem para voltar"))?;
+    // One that was turned on or off since then stays so.
+    let now: std::collections::HashMap<String, bool> = list(g)?.into_iter().map(|p| (p.name, p.active)).collect();
+    set_order(g, &before.into_iter().filter_map(|(n, _)| now.get(&n).copied().map(|on| (n, on))).collect::<Vec<_>>())?;
+    keep_order(g, None)
 }
 
 fn sort_with(g: &Game, game_type: GameType, local: &Path, list: &Path, prelude: &Path) -> Result<usize> {

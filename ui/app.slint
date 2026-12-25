@@ -118,6 +118,8 @@ export struct BrowseItem {
     // Similar mod installed / dependencies, in a line under the summary.
     note: string,
     page: string,
+    // The user doesn't want to see it.
+    hidden: bool,
     // Marked to be installed together with others.
     picked: bool,
 }
@@ -219,6 +221,7 @@ component Press inherits TouchArea {
     in property <bool> stop: true;
     // Room between a text and the line around it.
     in property <length> room;
+    out property <bool> focused: focus.has-focus;
     public function take() {
         focus.focus();
     }
@@ -615,6 +618,7 @@ component LinkText inherits Text {
     callback clicked;
     in property <bool> over;
     in property <bool> stop: true;
+    out property <bool> active: lta.has-hover || lta.focused;
     color: lta.has-hover ? Theme.text : Theme.accent;
     font-size: 12px;
     lta := Press {
@@ -2255,6 +2259,7 @@ component BrowseRow inherits Rectangle {
     in property <bool> nexus;
     callback install();
     callback pick();
+    callback hide();
     callback open-url(string);
     height: 64px;
     border-radius: Theme.radius;
@@ -2356,6 +2361,15 @@ component BrowseRow inherits Rectangle {
                 color: item.state == 3 ? Theme.warn : Theme.faint;
                 font-size: 11px;
                 overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            hide := LinkText {
+                text: item.hidden ? @tr("Show again") : @tr("Hide");
+                color: hide.active ? Theme.text : Theme.faint;
+                opacity: ta.has-hover || hide.active || item.hidden ? 1 : 0;
+                clicked => { root.hide(); }
             }
         }
         Text {
@@ -3187,6 +3201,10 @@ export component AppWindow inherits Window {
     in-out property <int> browse-sort;
     in-out property <bool> browse-adult;
     in-out property <bool> browse-deprecated;
+    in-out property <bool> browse-hidden;
+    in property <int> browse-hidden-count;
+    callback browse-hidden-changed();
+    callback browse-hide(string);
     // Of the Nexus: order, when it was added, category, language, tags.
     in property <[FilterItem]> browse-filters;
     callback browse-filter(int);
@@ -3242,6 +3260,8 @@ export component AppWindow inherits Window {
     callback open-plugins();
     callback toggle-plugin(string, bool);
     callback sort-plugins();
+    in property <bool> can-undo-sort;
+    callback undo-sort();
     callback install-vcrun();
     callback show-add-game();
     callback install-loader(int, string);
@@ -4083,6 +4103,11 @@ export component AppWindow inherits Window {
                         wrap: word-wrap;
                         horizontal-stretch: 1;
                     }
+                    if root.can-undo-sort && root.plugins.length > 0: Button {
+                        text: @tr("Undo the sorting");
+                        enabled: !root.busy;
+                        clicked => { root.undo-sort(); }
+                    }
                     if root.plugins.length > 0: Button {
                         text: @tr("Sort with LOOT");
                         enabled: !root.busy;
@@ -4240,6 +4265,17 @@ export component AppWindow inherits Window {
                             root.browse-search();
                         }
                     }
+                    if root.browse-hidden || root.browse-hidden-count > 0: LinkText {
+                        text: root.browse-hidden ? @tr("Leave out the hidden ones") : @tr("Show hidden ({})", root.browse-hidden-count);
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        clicked => {
+                            root.browse-hidden = !root.browse-hidden;
+                            root.browse-hidden-changed();
+                        }
+                    }
                     // The Nexus doesn't mark mods as deprecated.
                     if root.browse-source != 1: LinkText {
                         text: root.browse-deprecated ? @tr("Hide deprecated mods") : @tr("Show deprecated mods");
@@ -4328,6 +4364,7 @@ export component AppWindow inherits Window {
                             nexus: root.browse-source == 1 && !root.nexus-premium;
                             install => { root.browse-install(b.id); }
                             pick => { root.browse-pick(b.id); }
+                            hide => { root.browse-hide(b.page); }
                             open-url(u) => { root.open-url(u); }
                         }
                     }

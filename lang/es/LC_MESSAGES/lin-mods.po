@@ -662,3 +662,18 @@ msgstr "En el menú de aplicaciones"
 
 msgid "Copy the list of mods"
 msgstr "Copiar la lista de mods"
+
+msgid "Undo the sorting"
+msgstr "Deshacer el orden"
+
+msgid "Show again"
+msgstr "Mostrar de nuevo"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Leave out the hidden ones"
+msgstr "Quitar los ocultos"
+
+msgid "Show hidden ({})"
+msgstr "Mostrar ocultos ({})"

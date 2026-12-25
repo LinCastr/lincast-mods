@@ -80,6 +80,9 @@ pub struct Records {
     /// The update of the game that the files kept in `originals` are of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+    /// The order of the plugins, and which were on, before LOOT sorted them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_sort: Option<Vec<(String, bool)>>,
     /// Programs the user added to the "Tools" tab.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<crate::tools::Tool>,

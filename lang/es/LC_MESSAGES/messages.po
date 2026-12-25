@@ -2144,3 +2144,9 @@ msgstr "No se pudo copiar: instala wl-clipboard o xclip."
 
 msgid "{} mods"
 msgstr "{} mods"
+
+msgid "there is no order to go back to"
+msgstr "no hay un orden al que volver"
+
+msgid "The plugins are in the order they had before."
+msgstr "Los plugins volvieron al orden que tenían."

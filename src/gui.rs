@@ -1906,6 +1906,22 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_hide(move |page| {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::hide(&ui, &state.borrow(), &page);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_hidden_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::refresh_items(&ui, &state.borrow());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_browse_pick_clear(move || {
             if let Some(ui) = weak.upgrade() {
                 browse_tab::clear_picked(&ui, &mut state.borrow_mut());

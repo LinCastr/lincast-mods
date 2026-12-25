@@ -26,6 +26,10 @@
   `lin-mods play <game> [profile]` does the same.
 - "Copy the list of mods", in the profile menu: names, versions and pages, to paste somewhere.
 - Mods that their authors marked as deprecated on Thunderstore show it in the list.
+- "Hide", in the results of Browse, for mods you don't want to see again; "Show hidden" brings them back.
+- "Undo the sorting", in the Plugins tab: the order from before LOOT.
+- A download whose connection drops, or whose server is busy, tries again by itself, from where it was.
+- Fixed: SMAPI downloaded from the Nexus said that it had no manifest.json. Now it installs SMAPI.
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 
 ## 0.2.4

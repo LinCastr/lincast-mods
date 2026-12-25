@@ -897,6 +897,13 @@ fn plugins_are_turned_on_and_sorted() {
     }
     h.ok(&["plugins", "skyrim", "sort"]);
     assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\n*Alpha.esp\n");
+    // Back, but for what was turned off meanwhile; only once.
+    h.ok(&["plugins", "skyrim", "off", "Beta.esp"]);
+    h.ok(&["plugins", "skyrim", "undo"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\nBeta.esp\n");
+    assert!(!h.run(&["plugins", "skyrim", "undo"]).0);
+    h.ok(&["plugins", "skyrim", "on", "Beta.esp"]);
+    h.ok(&["plugins", "skyrim", "sort"]);
 
     h.ok(&["plugins", "skyrim", "move", "alpha.esp", "2"]);
     assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\n*Beta.esp\n");
@@ -1411,6 +1418,24 @@ fn a_game_opens_with_a_profile() {
     h.ok(&["profiles", "stardew", "menu", "on"]);
     assert!(entries()[0].contains("(Default)") && entries()[0].contains("play 413150 \"\"\n"));
     h.ok(&["play", "stardew", ""]);
+}
+
+/// SMAPI's installer, downloaded as a mod of the Nexus, installs SMAPI.
+#[test]
+fn smapi_as_a_download_of_the_nexus() {
+    let h = Home::new("smapi-nexus");
+    let g = h.game(413150, "Stardew Valley", &["StardewValley", "Stardew Valley.deps.json", "Stardew Valley.dll"]);
+    let files = ["unix-launcher.sh", "StardewModdingAPI", "StardewModdingAPI.dll", "smapi-internal/config.json", "Mods/SaveBackup/manifest.json"];
+    let data = fs::read(h.zip("install.dat.zip", &files.map(|f| (f, "smapi")))).unwrap();
+    let archive = h.0.join("SMAPI 4.5.2-2400-4-5-2-1700000000.zip");
+    let mut z = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+    z.start_file("SMAPI 4.5.2 installer/internal/linux/install.dat", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(&data).unwrap();
+    z.finish().unwrap();
+    let out = h.ok(&["install", "stardew", archive.to_str().unwrap()]);
+    assert!(out.contains("SMAPI") && g.join("StardewModdingAPI").is_file(), "{out}");
+    let recs = h.records(413150);
+    assert!(recs["loader"]["name"].as_str().unwrap().starts_with("SMAPI 4.5.2") && recs["mods"].as_array().is_none_or(|m| m.is_empty()), "{recs}");
 }
 
 /// One file off: the one it had replaced comes back, and it stays off through an update,

@@ -372,9 +372,13 @@ pub fn on_results(ui: &AppWindow, state: &mut State, generation: i32, json: &str
 
 pub fn refresh_items(ui: &AppWindow, state: &State) {
     let domain = state.game().map(|g| g.nexus_domain()).unwrap_or_default();
+    let hidden = crate::config::load().hidden;
+    let all = ui.get_browse_hidden();
+    ui.set_browse_hidden_count(state.browse.iter().filter(|r| hidden.contains(&r.listing.page)).count() as i32);
     let items: Vec<BrowseItem> = state
         .browse
         .iter()
+        .filter(|r| all || !hidden.contains(&r.listing.page))
         .map(|r| {
             let l = &r.listing;
             let p = icon_path(l, &domain);
@@ -391,12 +395,23 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
                 downloads: downloads(l.downloads).into(),
                 state: r.state as i32,
                 note: r.note.clone().into(),
+                hidden: hidden.contains(&l.page),
                 page: l.page.clone().into(),
             }
         })
         .collect();
     ui.set_browse_items(ModelRc::new(VecModel::from(items)));
     ui.set_browse_picked(state.picked.len() as i32);
+}
+
+/// "Hide" in a result, and "Show again".
+pub fn hide(ui: &AppWindow, state: &State, page: &str) {
+    let mut cfg = crate::config::load();
+    if !cfg.hidden.remove(page) {
+        cfg.hidden.insert(page.into());
+    }
+    crate::config::save(&cfg);
+    refresh_items(ui, state);
 }
 
 /// After an install: the installed/update marks change.

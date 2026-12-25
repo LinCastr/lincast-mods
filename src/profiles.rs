@@ -124,6 +124,8 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     if crate::proton::running(&g.steam) {
         bail!("{}", tr!("close {} first", "feche {} antes", g.steam.name));
     }
+    // It was the order of the profile that is left.
+    recs.before_sort = None;
     let left = current(g, &mut recs);
     let target = recs.profiles.remove(&to).with_context(|| tr!("profile not found: {}", "perfil não encontrado: {}", label(&to)))?;
     // Mods this profile hasn't seen go to the end, like new ones.

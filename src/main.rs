@@ -102,7 +102,7 @@ Mods
   saves <game> [copy | use <n>]   list the copies of the saves, make one, or go back to one
   plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
   plugins <game> on|off <plugin>  turn a plugin on or off
-  plugins <game> sort             put them in the order LOOT suggests
+  plugins <game> sort|undo        put them in the order LOOT suggests, or as they were before it
   generated <game>                list the files that mods created while you played
   restore <game>                  send everything the app installed to the trash
   deps <game>                     list missing dependencies (SMAPI)
@@ -417,6 +417,7 @@ fn run(args: &[String]) -> Result<()> {
             0 => println!("{}", tr!("Already in LOOT's order.", "Já está na ordem do LOOT.")),
             n => println!("{}", tr!("{n} plugins changed place.", "{n} plugins mudaram de lugar.")),
         },
+        ("plugins", [q, "undo"]) => plugins::undo_sort(&game(q)?)?,
         ("plugins", [q, on @ ("on" | "off"), name]) => plugins::set_active(&game(q)?, name, *on == "on")?,
         ("plugins", [q, "move", name, place]) => {
             let place: usize = place.parse().context("the place is a number")?;
