@@ -56,6 +56,7 @@ mod vdf;
 mod versions;
 mod wabbajack;
 mod web;
+mod witcher;
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -456,6 +457,16 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("problems", [q]) => {
             let g = game(q)?;
+            if witcher::applies(&g) {
+                let found = witcher::check(&g);
+                for p in &found {
+                    println!("{}: {}", p.name, p.text());
+                }
+                if found.is_empty() {
+                    println!("{}", tr!("The scripts of the mods match the game's.", "Os scripts dos mods batem com os do jogo."));
+                }
+                return Ok(());
+            }
             let Some((_, found)) = problems::last_run(&g) else {
                 bail!("{}", tr!("{} wrote no log yet: play once with the mods", "o {} ainda não escreveu um log: jogue uma vez com os mods", g.loader.label()));
             };

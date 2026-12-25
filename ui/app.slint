@@ -3224,6 +3224,8 @@ export component AppWindow inherits Window {
     in-out property <bool> problems-open;
     in property <string> problems-link;
     in property <string> problems-note;
+    // They come from a log that can be opened.
+    in property <bool> problems-log;
     in property <[ProblemItem]> problems;
     callback open-log();
     // Looking for the mod behind a problem: 0 what it does, 1 asking, 2 found, 3 none.
@@ -4579,7 +4581,7 @@ export component AppWindow inherits Window {
                     alignment: end;
                     spacing: 8px;
                     vertical-stretch: 0;
-                    Button {
+                    if root.problems-log: Button {
                         over: true;
                         text: @tr("Open log");
                         clicked => { root.open-log(); }

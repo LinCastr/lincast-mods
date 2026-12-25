@@ -2290,6 +2290,9 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 && let Some(ui) = weak.upgrade() {
                 refresh_mods(&ui, &st);
                 check_deps(&ui, &st);
+                if crate::witcher::applies(g) {
+                    problems_prompt::check(&weak, g.clone(), None);
+                }
             }
         });
     }

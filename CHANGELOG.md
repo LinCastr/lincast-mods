@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The Witcher 3: the app says when a mod was made for another version of the game, or changes the same script as
+  another mod, as soon as it is installed and on the game's page. The game only said so when it opened.
+- "Show adult mods" and "Show deprecated" are two buttons in the Browse tab.
+- The button that starts the downloads of the mods you marked is "Download selected" for everyone. It was "Finish"
+  without Premium.
+
 ## 0.2.4
 
 - The download pages of the Nexus open in a window of lin-mods. You click the site's button; the window goes on

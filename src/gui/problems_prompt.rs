@@ -2,7 +2,7 @@
 
 use super::{AppWindow, ProblemItem, State, ago, open, refresh_mods, set_msg};
 use crate::games::Game;
-use crate::{mods, problems};
+use crate::{mods, nexus, problems, witcher};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,7 +14,9 @@ fn items(g: &Game, found: &[problems::Problem]) -> Vec<ProblemItem> {
         .iter()
         .map(|p| {
             let of = problems::of_mod(p, &mods).filter(|m| m.enabled);
-            ProblemItem { name: p.name.clone().into(), text: p.text().into(), page: p.page().unwrap_or_default().into(), id: of.map(|m| m.id.clone()).unwrap_or_default().into(), off: false }
+            // A newer version, when there is one, is on its page.
+            let newer = of.filter(|_| matches!(p.why, problems::Why::Scripts(_))).and_then(|m| m.nexus_key.as_ref()).map(|(d, id)| nexus::mod_page(d, *id));
+            ProblemItem { name: p.name.clone().into(), text: p.text().into(), page: p.page().map(String::from).or(newer).unwrap_or_default().into(), id: of.map(|m| m.id.clone()).unwrap_or_default().into(), off: false }
         })
         .collect()
 }
@@ -23,6 +25,13 @@ fn items(g: &Game, found: &[problems::Problem]) -> Vec<ProblemItem> {
 /// the game was started from here, for a notice about mods that didn't load.
 pub fn check(weak: &slint::Weak<AppWindow>, g: Game, since: Option<SystemTime>) {
     let weak = weak.clone();
+    if witcher::applies(&g) {
+        // Nothing to read after a run: this compares files, and the game's page has it already.
+        if since.is_none() {
+            std::thread::spawn(move || scripts(&weak, &g));
+        }
+        return;
+    }
     std::thread::spawn(move || {
         let run = problems::last_run(&g).filter(|(when, _)| since.is_none_or(|s| *when >= s));
         if run.is_none() && since.is_some() {
@@ -46,10 +55,34 @@ pub fn check(weak: &slint::Weak<AppWindow>, g: Game, since: Option<SystemTime>) 
             if ui.get_games().row_data(ui.get_current() as usize).is_none_or(|i| i.appid != g.steam.appid as i32) {
                 return;
             }
+            ui.set_problems_log(true);
             ui.set_problems_note(tr!("Last run: {}. What you change now shows here after the game runs again.", "Última vez que o jogo abriu: {}. O que você mudar agora aparece aqui depois que o jogo abrir de novo.", ago(secs)).into());
             ui.set_problems_link(link.into());
             ui.set_problems(ModelRc::new(VecModel::from(items)));
         });
+    });
+}
+
+/// The Witcher 3: the mods with scripts that the installed game won't take.
+fn scripts(weak: &slint::Weak<AppWindow>, g: &Game) {
+    let found = witcher::check(g);
+    let (items, appid) = (items(g, &found), g.steam.appid as i32);
+    let link = match found.len() {
+        0 => String::new(),
+        1 => tr!("1 mod has a problem", "1 mod tem problema"),
+        n => tr!("{n} mods have problems", "{n} mods têm problemas"),
+    };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        if ui.get_games().row_data(ui.get_current() as usize).is_none_or(|i| i.appid != appid) {
+            return;
+        }
+        ui.set_problems_log(false);
+        ui.set_problems_note(tr!("The game compiles the scripts of the mods when it opens. These don't fit the version that is installed, or each other.", "O jogo compila os scripts dos mods quando abre. Estes não combinam com a versão instalada, ou entre si.").into());
+        ui.set_problems_link(link.into());
+        // The open dialog keeps what was turned off in it.
+        if !ui.get_problems_open() || ui.get_problems().row_count() == 0 {
+            ui.set_problems(ModelRc::new(VecModel::from(items)));
+        }
     });
 }
 

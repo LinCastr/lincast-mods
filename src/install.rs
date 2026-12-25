@@ -1060,6 +1060,7 @@ fn install_from(
     if let Err(e) = crate::bethesda::prepare(game) {
         crate::log::line(&format!("settings of {}: {e:#}", game.steam.name));
     }
+    rec.warning = rec.warning.or_else(|| crate::witcher::warning(game, &rec.name));
     Ok(rec)
 }
 

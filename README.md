@@ -95,6 +95,8 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   files, without opening them.
 - After the game closes, the app says **which mods didn't load and why**, from the log of SMAPI, BepInEx or
   MelonLoader.
+- **The Witcher 3**: mods made for another version of the game, and two that change the same script, are pointed out
+  as soon as they are installed.
 - **Find a broken mod**: half of the mods go off at a time, you say whether the problem is still there,
   and the app narrows it down to one. Then everything goes back as it was.
 - **Restore to vanilla** sends every mod the app installed, and the loader if the app installed it, to

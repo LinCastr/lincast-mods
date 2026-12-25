@@ -75,6 +75,13 @@ pub fn report(game: Option<&Game>) -> String {
             let _ = writeln!(t, "  {}: {}", p.name, p.text());
         }
     }
+    let scripts = game.map(crate::witcher::check).unwrap_or_default();
+    if !scripts.is_empty() {
+        let _ = writeln!(t, "\nMods with scripts that don't match the game: {}", scripts.len());
+        for p in &scripts {
+            let _ = writeln!(t, "  {}: {}", p.name, p.text());
+        }
+    }
     let _ = writeln!(t, "\nLog:");
     let text = fs::read_to_string(log::path()).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();

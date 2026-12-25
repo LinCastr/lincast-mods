@@ -64,7 +64,7 @@ unity                           list Unity games without a loader
 add <game>                      add an Unreal Engine game that the app doesn't know
 loader <game> melonloader|bepinex|smapi
                                 install a mod loader
-problems <game>                 mods that did not load in the last run, and why
+problems <game>                 mods that did not load in the last run, and why (The Witcher 3: mods that won't)
 hunt <game> [yes|no|stop]       find the mod that breaks the game, half of them at a time
 diagnose [game]                 text about the system and a game, for bug reports
 fix <game>                      make Proton load the game's mod loader

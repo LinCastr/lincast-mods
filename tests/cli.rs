@@ -1670,6 +1670,27 @@ fn red_dead_mods_go_by_their_kind() {
 
 /// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.
 #[test]
+fn witcher_scripts_of_another_version() {
+    let h = Home::new("witcher-scripts");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let scripts = w.join("content/content0/scripts/game");
+    fs::create_dir_all(&scripts).unwrap();
+    fs::write(scripts.join("map.ws"), "class Map { function Show() { NewName(); } function NewName() {} }").unwrap();
+    let old = h.zip("Old Map-1-1-0-1.zip", &[("modOldMap/content/scripts/game/map.ws", "class Map { function Show() { OldName(); } function NewName() {} }")]);
+    let out = h.ok(&["install", "292030", old.to_str().unwrap()]);
+    assert!(out.contains("won't work") && out.contains("OldName"), "{out}");
+    let good = h.zip("Good Map-2-1-0-1.zip", &[("modGoodMap/Content/Scripts/game/Map.ws", "class Map { function Show() { NewName(); } function NewName() { Show(); } }")]);
+    let out = h.ok(&["install", "292030", good.to_str().unwrap()]);
+    assert!(out.contains("same script") && out.contains("Old Map"), "{out}");
+    let out = h.ok(&["problems", "292030"]);
+    assert!(out.contains("Old Map: ") && out.contains("Good Map: "), "{out}");
+    // A mod that is off is out of the game's sight.
+    h.ok(&["disable", "292030", "Old Map"]);
+    let out = h.ok(&["problems", "292030"]);
+    assert!(out.contains("match the game's"), "{out}");
+}
+
+#[test]
 fn mods_packed_in_odd_ways_find_their_place() {
     let h = Home::new("odd");
     let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
