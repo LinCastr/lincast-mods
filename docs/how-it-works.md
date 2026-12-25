@@ -90,6 +90,8 @@ keeps a record of every file it puts there, and this page says what that record 
 | `Morrowind.ini` | The plugins that are on, in `[Game Files]`. |
 | `re_chunk_000.pak.patch_NNN.pak` in RE Engine games | Links to the `.pak` files of the mods that are on, which are in `.lin-mods-paks/`. The numbers follow the game's own patches, and are done again when a mod or the game changes. |
 | Baldur's Gate 3's `modsettings.lsx` | The mods that are on. The game uses the last one, so the top of the Order tab goes last. Entries of mods from the game's own manager stay. |
+| The Witcher 3's `mods.settings` | The `Priority` of the mods that are on, when there are two or more: the top of the Order tab gets the lowest number, which wins. A mod that the game turned off stays off, and what other programs wrote stays. |
+| Kingdom Come: Deliverance's `Mods/mod_order.txt` | The folders of the mods, when the order isn't the alphabetical one that the game uses by itself. With a space or a dot in the name of a folder the app doesn't write it: the game might leave that mod out. Kingdom Come II isn't covered. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 
 ## Why no hardlinks, symlinks or overlay

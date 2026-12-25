@@ -84,6 +84,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/dragonage.rs` | Dragon Age: Origins: override folder, .dazip add-ins and AddIns.xml. |
 | `src/witcher.rs` | The Witcher 3: compares the scripts of the mods with the game's, to find the ones of another version and the ones that change the same script. |
 | `src/patches.rs` | RE Engine: links that give the .pak files of mods the next patch numbers. |
+| `src/folders.rs` | The order of games whose mods have a folder each: `mods.settings` (The Witcher 3), `Mods/mod_order.txt` (Kingdom Come). |
 | `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
 | `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |
 | `src/gallery.rs` | The lists of Wabbajack's gallery (one JSON per author, read in parallel, cached). |

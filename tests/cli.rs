@@ -1669,6 +1669,60 @@ fn red_dead_mods_go_by_their_kind() {
     assert!(!g.join("Camp.asi").exists() && !g.join("lml/stream").exists() && g.join("lml/Brawl/a.meta").is_file());
 }
 
+/// The order of the app reaches the lists that these games read.
+#[test]
+fn the_order_goes_to_the_games_own_list() {
+    let h = Home::new("folders");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let docs = prefix(&h, 292030).join("drive_c/users/steamuser/Documents/The Witcher 3");
+    let list = docs.join("mods.settings");
+    for n in ["One", "Two", "Three"] {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("mod{n}/content/a.bundle"), n)]);
+        h.ok(&["install", "292030", z.to_str().unwrap()]);
+        // The game wasn't opened yet.
+        assert!(!docs.exists());
+    }
+    fs::create_dir_all(&docs).unwrap();
+    let before = "[modthree]\r\nEnabled=false\r\n\r\n";
+    fs::write(&list, before).unwrap();
+    // The mods of the list from the first to the last that wins.
+    let order = || {
+        let t = read(list.clone()).to_lowercase();
+        let n = |m: &str| t.split(&format!("[mod{m}]")).nth(1).and_then(|s| s.split('[').next()?.split("priority=").nth(1)?.lines().next()?.parse::<u32>().ok());
+        let mut v: Vec<(u32, &str)> = ["one", "two", "three"].into_iter().filter_map(|m| Some((n(m)?, m))).collect();
+        v.sort();
+        v.into_iter().map(|(_, m)| m).collect::<Vec<_>>().join(" ")
+    };
+    h.ok(&["order", "292030", "One", "1"]);
+    assert_eq!(order(), "one three two");
+    assert!(read(list.clone()).contains("Enabled=false"), "the game turned it off, not the app");
+    h.ok(&["disable", "292030", "One"]);
+    assert_eq!(order(), "three two");
+    h.ok(&["enable", "292030", "One"]);
+    assert_eq!(order(), "one three two");
+    h.ok(&["restore", "292030"]);
+    assert_eq!(read(list), before);
+    assert_eq!(fs::read_dir(w.join("Mods")).unwrap().count(), 0);
+
+    let k = h.game(379430, "KingdomComeDeliverance", &["Bin/Win64/KingdomCome.exe", "Data/a.pak"]);
+    let list = k.join("Mods/mod_order.txt");
+    for n in ["alpha", "beta"] {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("{n}/mod.manifest"), "m"), (&format!("{n}/Data/{n}.pak"), n)]);
+        h.ok(&["install", "379430", z.to_str().unwrap()]);
+    }
+    assert!(!list.exists(), "the game's own order is the same");
+    h.ok(&["order", "379430", "alpha", "1"]);
+    assert_eq!(read(list.clone()), "beta\nalpha");
+    // A mod put there by hand isn't left out.
+    fs::create_dir_all(k.join("Mods/byhand")).unwrap();
+    h.ok(&["disable", "379430", "beta"]);
+    assert!(!list.exists());
+    h.ok(&["enable", "379430", "beta"]);
+    assert_eq!(read(list.clone()), "byhand\nbeta\nalpha");
+    h.ok(&["restore", "379430"]);
+    assert!(!list.exists() && k.join("Mods/byhand").is_dir());
+}
+
 /// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.
 #[test]
 fn witcher_scripts_of_another_version() {

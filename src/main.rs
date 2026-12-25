@@ -16,6 +16,7 @@ mod downloads;
 mod dragonage;
 mod fetch;
 mod files;
+mod folders;
 mod fomod;
 mod gallery;
 mod gamebanana;

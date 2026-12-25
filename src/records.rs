@@ -71,9 +71,12 @@ pub struct Records {
     /// The game's .ini was changed so that it uses the mods' loose files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<crate::bethesda::Loose>,
-    /// Modules the app put in the game's list of mods (Baldur's Gate 3).
+    /// What the app put in the game's own list of mods: modules (Baldur's Gate 3) or folders (`folders`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listed: Vec<String>,
+    /// The app made that list (Kingdom Come).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub order_file: bool,
     /// Programs the user added to the "Tools" tab.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<crate::tools::Tool>,
