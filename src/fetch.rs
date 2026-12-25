@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
@@ -44,8 +44,31 @@ pub fn part(to: &Path) -> PathBuf {
 }
 
 /// Downloads `url` to `to`. `go_on` is asked on every block: false stops with `Stopped`.
+/// When the connection drops or the server is busy it tries again, from where it was.
 /// Errors never carry the address, which can have a key.
 pub fn file(url: &str, to: &Path, want: &Expected, go_on: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64, u64)) -> Result<()> {
+    for wait in WAITS {
+        let mut passing = false;
+        match once(url, to, want, go_on, progress, &mut passing) {
+            Err(e) if passing => crate::log::line(&format!("download: {e:#}; trying again")),
+            r => return r,
+        }
+        let start = Instant::now();
+        while start.elapsed() < wait {
+            if !go_on() {
+                return Err(Stopped.into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    once(url, to, want, go_on, progress, &mut false)
+}
+
+/// Before the second and the third try.
+const WAITS: [Duration; 2] = if cfg!(debug_assertions) { [Duration::ZERO; 2] } else { [Duration::from_secs(2), Duration::from_secs(8)] };
+
+/// `passing`: it failed for something that may be over in a moment.
+fn once(url: &str, to: &Path, want: &Expected, go_on: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64, u64), passing: &mut bool) -> Result<()> {
     if let Some(dir) = to.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -66,6 +89,7 @@ pub fn file(url: &str, to: &Path, want: &Expected, go_on: &dyn Fn() -> bool, pro
             }
             r => r,
         };
+        *passing = matches!(resp, Err(ureq::Error::Transport(_) | ureq::Error::Status(429 | 500..=599, _)));
         let resp = resp.map_err(|e| match e {
             ureq::Error::Status(code, _) => anyhow::anyhow!("HTTP {code}"),
             ureq::Error::Transport(t) => anyhow::anyhow!("{}", t.kind()),
@@ -84,7 +108,7 @@ pub fn file(url: &str, to: &Path, want: &Expected, go_on: &dyn Fn() -> bool, pro
             if !go_on() {
                 return Err(Stopped.into());
             }
-            let n = reader.read(&mut buf).context(tr!("the connection dropped", "a conexão caiu"))?;
+            let n = reader.read(&mut buf).inspect_err(|_| *passing = true).context(tr!("the connection dropped", "a conexão caiu"))?;
             if n == 0 {
                 break;
             }
@@ -94,6 +118,7 @@ pub fn file(url: &str, to: &Path, want: &Expected, go_on: &dyn Fn() -> bool, pro
         }
         out.flush()?;
         if length.is_some_and(|l| done - start != l) {
+            *passing = true;
             bail!("{}", tr!("the connection dropped", "a conexão caiu"));
         }
     }
@@ -198,15 +223,20 @@ mod tests {
     fn a_dropped_download_continues() {
         let d = dir("resume");
         let to = d.join("f.bin");
-        let (url, t) = serve(vec![8, 20]);
         let want = Expected { size: Some(20), ..Default::default() };
+        let (url, t) = serve(vec![8, 20]);
+        file(&url, &to, &want, &|| true, &mut |_, _| {}).unwrap();
+        assert_eq!((fs::read(&to).unwrap().as_slice(), t.join().unwrap()), (DATA, vec!["8-".to_string()]));
+        fs::remove_file(&to).unwrap();
+        // It gives up after some tries, and goes on when asked again.
+        let (url, t) = serve(vec![3, 3, 3, 20]);
         assert!(file(&url, &to, &want, &|| true, &mut |_, _| {}).is_err());
         assert!(!to.exists() && part(&to).exists());
         let mut seen = Vec::new();
         file(&url, &to, &want, &|| true, &mut |a, b| seen.push((a, b))).unwrap();
         assert_eq!(fs::read(&to).unwrap(), DATA);
-        assert_eq!(t.join().unwrap(), ["8-"]);
-        assert_eq!((seen[0], *seen.last().unwrap()), ((8, 20), (20, 20)));
+        assert_eq!(t.join().unwrap(), ["3-", "6-", "9-"]);
+        assert_eq!((seen[0], *seen.last().unwrap()), ((9, 20), (20, 20)));
         assert!(!part(&to).exists());
         fs::remove_dir_all(d).unwrap();
     }
