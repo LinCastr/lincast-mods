@@ -79,7 +79,7 @@ fn unity(g: &Game) -> Option<(String, PathBuf)> {
 
 /// What makes the set: a name in the store and the place where the game looks for it. `kept`:
 /// a set in the store, whose files may be of mods that have none in use.
-fn places(g: &Game, w: What, kept: Option<&Path>) -> Vec<(String, PathBuf)> {
+pub fn places(g: &Game, w: What, kept: Option<&Path>) -> Vec<(String, PathBuf)> {
     let mut out: Vec<(String, PathBuf)> = Vec::new();
     if let Some(d) = g.def {
         let list = if w == What::Saves { &d.saves } else { &d.settings };
@@ -164,7 +164,7 @@ pub fn replace(g: &Game, files: &std::collections::BTreeMap<String, String>) -> 
     Ok(())
 }
 
-fn copy_all(tx: &mut Deploy, from: &Path, to: &Path) -> Result<()> {
+pub fn copy_all(tx: &mut Deploy, from: &Path, to: &Path) -> Result<()> {
     tx.copy_tree(from, to)?;
     // Games list the saves by date.
     let mut files = if from.is_dir() { Vec::new() } else { vec![from.to_path_buf()] };

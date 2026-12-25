@@ -79,6 +79,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/fetch.rs`, `downloads.rs`, `versions.rs` | Checked downloads that resume; the queue and the files kept; changing versions. |
 | `src/order.rs`, `files.rs`, `labels.rs` | Who wins in `Loader::Files` games; single files off; groups and notes. |
 | `src/mod_settings.rs` | Reads and changes .cfg, .ini, .json and .toml settings in place. |
+| `src/backups.rs` | Copies of the saves when the mods change (`save-copies/<appid>/`), and going back to one. |
 | `src/sets.rs` | Settings and saves of a profile's own. |
 | `src/rdr2.rs` | Red Dead Redemption 2: which part of an archive goes where, and versions of the same file. |
 | `src/dragonage.rs` | Dragon Age: Origins: override folder, .dazip add-ins and AddIns.xml. |

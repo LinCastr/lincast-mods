@@ -689,6 +689,7 @@ component ProfilePicker inherits Rectangle {
     callback merge();
     in property <bool> has-collections;
     callback collections();
+    callback save-copies();
     height: 30px;
     width: row.preferred-width;
     border-radius: Theme.radius;
@@ -785,6 +786,10 @@ component ProfilePicker inherits Rectangle {
                     text: @tr("Saves of its own");
                     checked: root.own-saves == 1;
                     clicked => { root.own("saves", root.own-saves == 0); }
+                }
+                if root.own-saves >= 0: MenuItem {
+                    text: @tr("Copies of the saves…");
+                    clicked => { root.save-copies(); }
                 }
                 if root.has-collections: MenuItem {
                     text: @tr("Collections…");
@@ -3301,6 +3306,7 @@ export component AppWindow inherits Window {
     callback merge-profile();
     in property <bool> has-collections;
     callback show-collections();
+    callback show-save-copies();
     in property <bool> has-tools;
     in property <[ToolItem]> tools;
     callback open-tools();
@@ -3591,6 +3597,7 @@ export component AppWindow inherits Window {
                                 merge => { root.merge-profile(); }
                                 has-collections: root.has-collections;
                                 collections => { root.show-collections(); }
+                                save-copies => { root.show-save-copies(); }
                                     share => { root.share-profile(); }
                                     own(what, on) => { root.own-set(what, on); }
                                 delete => { root.delete-profile(); }

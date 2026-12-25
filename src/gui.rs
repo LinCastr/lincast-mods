@@ -24,6 +24,7 @@ mod plugins_tab;
 mod problems_prompt;
 mod profile_menu;
 mod replace_prompt;
+mod saves_menu;
 mod selection;
 mod settings_tab;
 mod tools_tab;
@@ -184,6 +185,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     profile_menu::refresh(ui, g);
     hunt_prompt::refresh(ui, g);
     let mut all = mods::list(g);
+    saves_menu::watch(g, &all);
     let community = crate::thunderstore::community_cached(&g.steam);
     ui.set_updatable(updatable(state, g, all.clone()).len() as i32);
     ui.set_pages_left(import_list::left(g.steam.appid) as i32);
@@ -439,7 +441,7 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
 }
 
 /// "2026-10-11" from a Unix time (UTC), without pulling a date crate.
-fn date(secs: u64) -> String {
+pub fn date(secs: u64) -> String {
     let days = (secs / 86400) as i64;
     let z = days + 719468;
     let era = z.div_euclid(146097);
@@ -1664,6 +1666,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 if let Err(e) = crate::bethesda::prepare(&g) {
                     log::line(&format!("settings of {}: {e:#}", g.steam.name));
                 }
+                saves_menu::copy(&g);
                 let watch = crate::generated::Watch::new(&g);
                 let started = std::time::SystemTime::now();
                 let cmd = g.steam.run_command();
@@ -2203,6 +2206,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);
+    saves_menu::connect(&ui, &state);
     update_check::connect(&ui);
     {
         let (weak, state) = (ui.as_weak(), state.clone());

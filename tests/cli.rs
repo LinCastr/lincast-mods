@@ -1669,6 +1669,51 @@ fn red_dead_mods_go_by_their_kind() {
     assert!(!g.join("Camp.asi").exists() && !g.join("lml/stream").exists() && g.join("lml/Brawl/a.meta").is_file());
 }
 
+/// The saves are copied when the mods change, only if they changed too, and can come back.
+#[test]
+fn the_saves_are_copied_when_the_mods_change() {
+    let h = Home::new("save-copies");
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let saves = h.0.join(".config/StardewValley/Saves");
+    let put = |text: &str| {
+        fs::create_dir_all(saves.join("Farm_1")).unwrap();
+        fs::write(saves.join("Farm_1/Farm_1"), text).unwrap();
+    };
+    let count = || h.ok(&["saves", "413150"]).lines().count();
+    let copy = |n: u32| read(h.0.join(format!(".local/share/lin-mods/save-copies/413150/{n}/home/.config/StardewValley/Saves/Farm_1/Farm_1")));
+    let mods: Vec<PathBuf> = ["A", "B"].iter().map(|n| h.zip(&format!("{n}.zip"), &[(&format!("{n}/manifest.json"), &format!(r#"{{"Name":"{n}","Version":"1.0","UniqueID":"x.{n}"}}"#))])).collect();
+    h.ok(&["install", "413150", mods[0].to_str().unwrap()]);
+    assert_eq!(count(), 0, "there are no saves yet");
+    put("one");
+    h.ok(&["install", "413150", mods[1].to_str().unwrap()]);
+    assert_eq!((count(), copy(1).as_str()), (1, "one"));
+    h.ok(&["disable", "413150", "A"]);
+    h.ok(&["enable", "413150", "A"]);
+    assert_eq!(count(), 1, "the saves are the same");
+    put("two!");
+    h.ok(&["enable", "413150", "A"]);
+    assert_eq!(count(), 1, "the mods are the same");
+    h.ok(&["disable", "413150", "A"]);
+    assert_eq!((count(), copy(2).as_str()), (2, "two!"));
+    put("three");
+    fs::write(saves.join("later"), "x").unwrap();
+    h.ok(&["saves", "413150", "use", "1"]);
+    assert_eq!((read(saves.join("Farm_1/Farm_1")).as_str(), saves.join("later").exists()), ("one", false));
+    assert_eq!((count(), copy(3).as_str()), (3, "three"), "the saves of before were copied");
+    // Copies of the user don't make room for the automatic ones, and the last 5 stay.
+    for i in 0..7 {
+        put(&"x".repeat(i + 10));
+        h.ok(&["saves", "413150", "copy"]);
+    }
+    assert_eq!(count(), 3 + 5);
+    assert!(h.ok(&["saves", "413150", "copy"]).contains("same as"));
+    let (ok, _) = h.run(&["saves", "413150", "use", "4"]);
+    assert!(!ok, "it is gone");
+    h.ok(&["restore", "413150"]);
+    assert_eq!(count(), 8);
+    assert!(g.join("Mods").is_dir());
+}
+
 /// The order of the app reaches the lists that these games read.
 #[test]
 fn the_order_goes_to_the_games_own_list() {

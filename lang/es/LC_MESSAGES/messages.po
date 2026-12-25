@@ -1988,3 +1988,54 @@ msgstr "el archivo no llegó entero; descárgalo de nuevo"
 
 msgid "Starting the download…"
 msgstr "Iniciando la descarga…"
+
+msgid "the app found no saves of this game"
+msgstr "la app no encontró partidas guardadas de este juego"
+
+msgid "the saves changed while they were copied; try again"
+msgstr "las partidas cambiaron mientras se copiaban; inténtalo de nuevo"
+
+msgid "there is no copy {n} of the saves"
+msgstr "no existe la copia {n} de las partidas"
+
+msgid "1 mod on"
+msgstr "1 mod activado"
+
+msgid "{n} mods on"
+msgstr "{n} mods activados"
+
+msgid "copied by you"
+msgstr "copiado por ti"
+
+msgid "before another copy took their place"
+msgstr "antes de que otra copia ocupara su lugar"
+
+msgid "Copy them now"
+msgstr "Copiarlas ahora"
+
+msgid "The app copies them by itself when the mods change, and keeps the last 5."
+msgstr "La app las copia sola cuando cambian los mods, y guarda las 5 últimas."
+
+msgid "Copies of the saves"
+msgstr "Copias de las partidas"
+
+msgid "Saves copied."
+msgstr "Partidas copiadas."
+
+msgid "The saves are the same as in the last copy."
+msgstr "Las partidas son las mismas de la última copia."
+
+msgid "{}. The saves of now are copied first, and then go away. If this game uses the Steam Cloud, Steam may ask which ones to keep: choose the ones on this computer."
+msgstr "{}. Las partidas de ahora se copian antes, y luego salen. Si este juego usa Steam Cloud, Steam puede preguntar cuáles conservar: elige las de este equipo."
+
+msgid "Go back to the saves of {}?"
+msgstr "¿Volver a las partidas de {}?"
+
+msgid "The saves of that copy are in use."
+msgstr "Las partidas de esa copia están en uso."
+
+msgid "Copying the saves…"
+msgstr "Copiando las partidas…"
+
+msgid "The saves were not copied: {e:#}"
+msgstr "Las partidas no se copiaron: {e:#}"

@@ -641,3 +641,6 @@ msgstr "Esquecer"
 
 msgid "Continue"
 msgstr "Continuar"
+
+msgid "Copies of the saves…"
+msgstr "Cópias dos saves…"

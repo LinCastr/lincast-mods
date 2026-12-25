@@ -13,6 +13,8 @@
   Nothing changes in the game: the lists you already have are shown the other way around.
 - The Order tab now also decides in The Witcher 3 and Kingdom Come: Deliverance, whose mods have a folder each: the app
   writes the order to the list that the game reads.
+- The saves are copied when the mods change, and the last 5 copies are kept: profile menu › "Copies of the saves…" goes
+  back to one, or makes one now. `lin-mods saves <game>` does the same.
 
 ## 0.2.4
 

@@ -45,6 +45,8 @@ pub enum Pending {
     Share,
     /// Settings or saves of its own for the profile in use.
     Own(crate::sets::What, bool),
+    /// Put this copy of the saves back.
+    Saves(u64),
     /// Remove a mod that other profiles use too.
     RemoveMod(String),
     RemoveSelected,
@@ -584,6 +586,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::ToolOptions(p)) => super::tools_tab::set_options(ui, state, p),
         Some(Pending::Share) => super::profile_menu::share(ui, state),
         Some(Pending::Own(what, on)) => super::profile_menu::own(ui, state, what, on),
+        Some(Pending::Saves(n)) => super::saves_menu::restore(ui, state, n),
         Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
         Some(Pending::NewGroup(ids)) => super::labels_menu::create(ui, state, &ids),
         Some(Pending::RenameGroup(name)) => super::labels_menu::rename(ui, state, &name),

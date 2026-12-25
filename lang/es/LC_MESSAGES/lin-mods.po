@@ -641,3 +641,6 @@ msgstr "Olvidarlos"
 
 msgid "Continue"
 msgstr "Continuar"
+
+msgid "Copies of the saves…"
+msgstr "Copias de las partidas…"

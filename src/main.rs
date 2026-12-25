@@ -1,6 +1,7 @@
 // First, so `tr!` is visible in every module below.
 #[macro_use]
 mod i18n;
+mod backups;
 mod bethesda;
 mod bsa;
 mod browse;
@@ -92,6 +93,7 @@ Mods
                                   start a profile with the mods that are on (or none)
   profiles <game> use|delete <name>
   profiles <game> rename <name> <new name>
+  saves <game> [copy | use <n>]   list the copies of the saves, make one, or go back to one
   plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
   plugins <game> on|off <plugin>  turn a plugin on or off
   plugins <game> sort             put them in the order LOOT suggests
@@ -239,11 +241,14 @@ fn run(args: &[String]) -> Result<()> {
                     println!("  warning: {w}");
                 }
             }
+            copy_saves(&g);
         }
         ("enable" | "disable", [q, id]) => {
-            if let Some(w) = mods::set_enabled(&game(q)?, id, cmd == "enable")? {
+            let g = game(q)?;
+            if let Some(w) = mods::set_enabled(&g, id, cmd == "enable")? {
                 println!("{}", tr!("Warning: {w}", "Aviso: {w}"));
             }
+            copy_saves(&g);
         }
         ("remove", [q, id]) => {
             let g = game(q)?;
@@ -252,7 +257,18 @@ fn run(args: &[String]) -> Result<()> {
             if !others.is_empty() {
                 println!("{}", tr!("It also left these profiles: {}", "Ele também saiu destes perfis: {}", others.join(", ")));
             }
+            copy_saves(&g);
         }
+        ("saves", [q]) => {
+            for c in backups::list(&game(q)?) {
+                println!("{:3}  {}  {}", c.n, gui::date(c.at), c.text());
+            }
+        }
+        ("saves", [q, "copy"]) => match backups::now(&game(q)?, backups::Why::Asked)? {
+            Some(c) => println!("{:3}  {}", c.n, c.text()),
+            None => println!("{}", tr!("The saves are the same as in the last copy.", "Os saves são os mesmos da última cópia.")),
+        },
+        ("saves", [q, "use", n]) => backups::restore(&game(q)?, n.parse().context("the number of the copy")?)?,
         ("files", [q, id]) => {
             for (f, used) in files::list(&game(q)?, id)?.list {
                 match used {
@@ -733,6 +749,13 @@ pub fn restored_text(r: &mods::Restored) -> String {
 
 /// Nexus versions of the game's mods (cached for 6 h, like the window) against the
 /// installed ones.
+/// The saves are copied when the mods change; failing at it doesn't undo the change.
+fn copy_saves(g: &games::Game) {
+    if let Err(e) = backups::after_change(g) {
+        eprintln!("{}", tr!("The saves were not copied: {e:#}", "Os saves não foram copiados: {e:#}"));
+    }
+}
+
 fn updates(g: &games::Game) -> Result<()> {
     let (bananas, list): (Vec<_>, Vec<_>) = mods::list(g).into_iter().filter(|m| m.nexus_key.is_some()).partition(|m| m.source == mods::Source::GameBanana);
     if list.is_empty() && bananas.is_empty() {
