@@ -3140,14 +3140,13 @@ export component AppWindow inherits Window {
     // 1 Nexus, 2 Thunderstore.
     in-out property <int> browse-source: 1;
     in property <int> browse-picked;
-    // Some of them need a click on a page of the Nexus.
-    in property <bool> picked-pages;
     callback browse-pick(string);
     callback browse-pick-clear();
     callback browse-pick-get();
     in-out property <string> browse-query;
     in-out property <int> browse-sort;
-    in-out property <bool> browse-hidden;
+    in-out property <bool> browse-adult;
+    in-out property <bool> browse-deprecated;
     // Of the Nexus: order, when it was added, category, language, tags.
     in property <[FilterItem]> browse-filters;
     callback browse-filter(int);
@@ -4173,13 +4172,25 @@ export component AppWindow inherits Window {
                     }
                     Rectangle { }
                     LinkText {
-                        text: root.browse-hidden ? @tr("Hide adult and deprecated") : @tr("Show adult and deprecated");
+                        text: root.browse-adult ? @tr("Hide adult mods") : @tr("Show adult mods");
                         font-size: 12px;
                         vertical-alignment: center;
                         overflow: elide;
                         min-width: 0px;
                         clicked => {
-                            root.browse-hidden = !root.browse-hidden;
+                            root.browse-adult = !root.browse-adult;
+                            root.browse-search();
+                        }
+                    }
+                    // The Nexus doesn't mark mods as deprecated.
+                    if root.browse-source != 1: LinkText {
+                        text: root.browse-deprecated ? @tr("Hide deprecated mods") : @tr("Show deprecated mods");
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        clicked => {
+                            root.browse-deprecated = !root.browse-deprecated;
                             root.browse-search();
                         }
                     }
@@ -4292,7 +4303,7 @@ export component AppWindow inherits Window {
                     clicked => { root.browse-pick-clear(); }
                 }
                 Button {
-                    text: root.picked-pages ? @tr("Finish") : @tr("Download selected");
+                    text: @tr("Download selected");
                     primary: true;
                     enabled: !root.busy;
                     clicked => { root.browse-pick-get(); }

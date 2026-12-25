@@ -500,9 +500,9 @@ fn run(args: &[String]) -> Result<()> {
                 "nexus" => browse::nexus_search(&g.nexus_domain(), &query, &Default::default(), false)?.0,
                 "ts" | "thunderstore" => {
                     let c = thunderstore::community_for(&g.steam).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
-                    browse::ts_search(&c, &query, browse::Sort::Popular, false)?
+                    browse::ts_search(&c, &query, browse::Sort::Popular, false, false)?
                 }
-                "gb" | "gamebanana" => gamebanana::search(&g, &query, browse::Sort::Popular, false)?,
+                "gb" | "gamebanana" => gamebanana::search(&g, &query, browse::Sort::Popular, false, false)?,
                 _ => bail!("search: nexus, ts or gb"),
             };
             for l in list.iter().take(15) {

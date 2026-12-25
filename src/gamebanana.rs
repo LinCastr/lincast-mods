@@ -76,7 +76,7 @@ pub fn game_id(g: &Game) -> Result<Option<u64>> {
     let v = get("Util/Game/NameMatch", &[("_sName", &g.steam.name)])?;
     let mut id = v["_aRecords"][0]["_idRow"].as_u64().unwrap_or(0);
     // Many games have a page and no mods.
-    if id != 0 && listing(id, "", Sort::Popular, true)?.is_empty() {
+    if id != 0 && listing(id, "", Sort::Popular, true, true)?.is_empty() {
         id = 0;
     }
     let mut all = ids();
@@ -88,12 +88,12 @@ pub fn game_id(g: &Game) -> Result<Option<u64>> {
 
 // ---- Search ---------------------------------------------------------------------
 
-pub fn search(g: &Game, query: &str, sort: Sort, adult: bool) -> Result<Vec<Listing>> {
+pub fn search(g: &Game, query: &str, sort: Sort, adult: bool, deprecated: bool) -> Result<Vec<Listing>> {
     let id = game_id(g)?.with_context(|| tr!("this game is not on GameBanana", "este jogo não está no GameBanana"))?;
-    listing(id, query, sort, adult)
+    listing(id, query, sort, adult, deprecated)
 }
 
-fn listing(game: u64, query: &str, sort: Sort, adult: bool) -> Result<Vec<Listing>> {
+fn listing(game: u64, query: &str, sort: Sort, adult: bool, deprecated: bool) -> Result<Vec<Listing>> {
     let (game, q) = (game.to_string(), query.trim());
     let v = if q.chars().count() >= 2 {
         let order = if sort == Sort::Updated { "udate" } else { "best_match" };
@@ -106,7 +106,7 @@ fn listing(game: u64, query: &str, sort: Sort, adult: bool) -> Result<Vec<Listin
         };
         get("Mod/Index", &[("_nPerpage", "50"), ("_nPage", "1"), ("_aFilters[Generic_Game]", &game), ("_sSort", order)])?
     };
-    let mut list = parse(&v, adult);
+    let mut list = parse(&v, adult, deprecated);
     if sort == Sort::Name {
         list.sort_by_key(|l| l.name.to_lowercase());
     }
@@ -123,10 +123,10 @@ fn picture(v: &Value) -> Option<String> {
     Some(format!("{}/{file}", i["_sBaseUrl"].as_str()?))
 }
 
-fn parse(v: &Value, adult: bool) -> Vec<Listing> {
+fn parse(v: &Value, adult: bool, deprecated: bool) -> Vec<Listing> {
     let shown = |m: &&Value| {
         let rated = m["_bHasContentRatings"].as_bool() == Some(true) || m["_sInitialVisibility"].as_str().is_some_and(|v| v != "show");
-        m["_bHasFiles"].as_bool() != Some(false) && m["_bIsObsolete"].as_bool() != Some(true) && (adult || !rated)
+        m["_bHasFiles"].as_bool() != Some(false) && (deprecated || m["_bIsObsolete"].as_bool() != Some(true)) && (adult || !rated)
     };
     v["_aRecords"]
         .as_array()
@@ -328,10 +328,12 @@ mod tests {
              "_aPreviewMedia": {"_aImages": [{"_sBaseUrl": "https://i", "_sFile": "a.jpg", "_sFile220": "220-a.jpg"}]}},
             {"_idRow": 8, "_sName": "Old", "_bIsObsolete": true},
             {"_idRow": 9, "_sName": "Rated", "_bHasContentRatings": true}]});
-        let l = parse(&v, false);
+        let l = parse(&v, false, false);
         assert_eq!(l.len(), 1);
         assert_eq!((l[0].id.as_str(), l[0].author.as_str(), l[0].icon_url.as_deref()), ("7", "Ann", Some("https://i/220-a.jpg")));
-        assert_eq!(parse(&v, true).len(), 2);
+        let names = |adult, deprecated| parse(&v, adult, deprecated).into_iter().map(|l| l.name).collect::<Vec<_>>();
+        assert_eq!(names(true, false), ["Hat", "Rated"]);
+        assert_eq!(names(false, true), ["Hat", "Old"]);
         assert_eq!(parse_id("https://gamebanana.com/mods/123?x"), Some(123));
         assert_eq!(parse_id("123"), Some(123));
         assert_eq!(parse_id("https://gamebanana.com/tools/1"), None);

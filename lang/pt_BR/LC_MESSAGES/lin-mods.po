@@ -198,11 +198,17 @@ msgstr "Recentes"
 msgid "Name"
 msgstr "Nome"
 
-msgid "Hide adult and deprecated"
-msgstr "Esconder adultos e descontinuados"
+msgid "Hide adult mods"
+msgstr "Esconder mods adultos"
 
-msgid "Show adult and deprecated"
-msgstr "Mostrar adultos e descontinuados"
+msgid "Hide deprecated mods"
+msgstr "Esconder descontinuados"
+
+msgid "Show adult mods"
+msgstr "Mostrar mods adultos"
+
+msgid "Show deprecated mods"
+msgstr "Mostrar descontinuados"
 
 msgid "Searching…"
 msgstr "Buscando…"
@@ -578,9 +584,6 @@ msgstr "A janela se fecha sozinha depois que você clica no botão de download. 
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Sair do Nexus nesta janela"
-
-msgid "Finish"
-msgstr "Finalizar"
 
 msgid "Selected"
 msgstr "Selecionado"

@@ -71,7 +71,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   Manager"**, open straight in lin-mods.
 - **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium
   accounts; with a free one, each page opens on the right file and one click brings the mod back.
-- **Several at once**: mark mods and press **Finish**, or press **Update all**. With a free account their pages follow
+- **Several at once**: mark mods and press **Download selected**, or press **Update all**. With a free account their pages follow
   one another in a window of the app, and what you don't click today waits in the list.
 - **Downloads** in a queue you can pause, resume and cancel, checked before they are used. The files
   are kept, to install again or go back to an older version.
@@ -171,7 +171,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 ### With a free Nexus account
 
 The Nexus lets an app download by itself only for Premium accounts. With a free one, each file needs a click
-on the site, and lin-mods doesn't go around that. It keeps it short: choose everything first, press **Finish**, and
+on the site, and lin-mods doesn't go around that. It keeps it short: choose everything first, press **Download selected**, and
 the pages come one after the other, already on the right file.
 
 | | Free | Premium |

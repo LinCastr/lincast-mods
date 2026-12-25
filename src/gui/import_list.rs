@@ -45,7 +45,7 @@ pub fn gallery(ui: &AppWindow, state: &State) {
     let Some(game) = state.game().cloned() else { return };
     ui.set_confirm_open(false);
     set_progress(ui, tr!("Looking for lists…", "Procurando listas…"));
-    let (weak, adult) = (ui.as_weak(), ui.get_browse_hidden());
+    let (weak, adult) = (ui.as_weak(), ui.get_browse_adult());
     std::thread::spawn(move || {
         let found = crate::gallery::lists(&game, adult);
         let appid = game.steam.appid as i32;

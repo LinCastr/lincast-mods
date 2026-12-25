@@ -300,7 +300,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         2 => Sort::Name,
         _ => Sort::Popular,
     };
-    let hidden = ui.get_browse_hidden();
+    let (adult, deprecated) = (ui.get_browse_adult(), ui.get_browse_deprecated());
     let filter = state.filter.clone();
     ui.set_browse_loading(true);
     ui.set_browse_status(SharedString::new());
@@ -309,11 +309,11 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         let domain = game.nexus_domain();
         let found = match source {
             2 => match crate::thunderstore::community_for(&game.steam) {
-                Some(c) => browse::ts_search(&c, &query, sort, hidden),
+                Some(c) => browse::ts_search(&c, &query, sort, adult, deprecated),
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },
-            3 => gamebanana::search(&game, &query, sort, hidden),
-            _ => browse::nexus_search(&domain, &query, &filter, hidden).map(|(list, facets)| {
+            3 => gamebanana::search(&game, &query, sort, adult, deprecated),
+            _ => browse::nexus_search(&domain, &query, &filter, adult).map(|(list, facets)| {
                 *FACETS.lock().unwrap_or_else(|e| e.into_inner()) = (domain.clone(), facets);
                 list
             }),
@@ -464,7 +464,6 @@ fn show_picked(ui: &AppWindow, state: &State) {
         }
     }
     ui.set_browse_picked(state.picked.len() as i32);
-    ui.set_picked_pages(!ui.get_nexus_premium() && state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus)));
 }
 
 pub fn clear_picked(ui: &AppWindow, state: &mut State) {

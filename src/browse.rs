@@ -169,7 +169,8 @@ struct TsPackage {
     listing: Listing,
     updated: String,
     rating: i64,
-    hidden: bool,
+    adult: bool,
+    deprecated: bool,
 }
 
 type TsCache = HashMap<String, (Instant, Vec<TsPackage>)>;
@@ -259,7 +260,8 @@ fn parse_ts(community: &str, text: &str) -> Result<Vec<TsPackage>> {
                 },
                 updated: s(p, "date_updated"),
                 rating: p["rating_score"].as_i64().unwrap_or(0),
-                hidden: p["is_deprecated"].as_bool().unwrap_or(false) || p["has_nsfw_content"].as_bool().unwrap_or(false),
+                adult: p["has_nsfw_content"].as_bool().unwrap_or(false),
+                deprecated: p["is_deprecated"].as_bool().unwrap_or(false),
             })
         })
         .collect())
@@ -295,11 +297,11 @@ fn unix_time(s: &str) -> u64 {
     u64::try_from(days * 86400).unwrap_or(0)
 }
 
-pub fn ts_search(community: &str, query: &str, sort: Sort, show_hidden: bool) -> Result<Vec<Listing>> {
+pub fn ts_search(community: &str, query: &str, sort: Sort, adult: bool, deprecated: bool) -> Result<Vec<Listing>> {
     let q = normalize(query);
     let mut list: Vec<TsPackage> = ts_packages(community)?
         .into_iter()
-        .filter(|p| show_hidden || !p.hidden)
+        .filter(|p| (adult || !p.adult) && (deprecated || !p.deprecated))
         .filter(|p| q.is_empty() || normalize(&p.listing.name).contains(&q) || normalize(&p.listing.author).contains(&q))
         .collect();
     match sort {
@@ -420,6 +422,6 @@ mod tests {
         let cool = &list[0].listing;
         assert_eq!((cool.id.as_str(), cool.name.as_str(), cool.downloads), ("A-Cool_Mod", "Cool Mod", 15));
         assert_eq!(cool.deps, ["B-Lib"]);
-        assert!(list[1].hidden);
+        assert!(list[1].deprecated && !list[1].adult && !list[0].deprecated);
     }
 }

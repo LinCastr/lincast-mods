@@ -198,11 +198,17 @@ msgstr "Actualizados"
 msgid "Name"
 msgstr "Nombre"
 
-msgid "Hide adult and deprecated"
-msgstr "Ocultar adultos y obsoletos"
+msgid "Hide adult mods"
+msgstr "Ocultar mods para adultos"
 
-msgid "Show adult and deprecated"
-msgstr "Mostrar adultos y obsoletos"
+msgid "Hide deprecated mods"
+msgstr "Ocultar obsoletos"
+
+msgid "Show adult mods"
+msgstr "Mostrar mods para adultos"
+
+msgid "Show deprecated mods"
+msgstr "Mostrar obsoletos"
 
 msgid "Searching…"
 msgstr "Buscando…"
@@ -578,9 +584,6 @@ msgstr "La ventana se cierra sola después de que haces clic en el botón de des
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Cerrar la sesión de Nexus en esta ventana"
-
-msgid "Finish"
-msgstr "Finalizar"
 
 msgid "Selected"
 msgstr "Seleccionado"
