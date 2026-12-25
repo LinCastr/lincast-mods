@@ -978,6 +978,12 @@ fn install_from(
     if !is_plain_name(&stem) {
         bail!("{}", tr!("invalid archive name: {}", "nome de arquivo inválido: {}", archive.display()));
     }
+    if game.loader == Loader::Smapi && crate::loaders::is_smapi(&tmp.0) {
+        let archive = archive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        crate::loaders::install_smapi(&game.steam, &tmp.0, &archive)?;
+        // It isn't in the list of mods, but in the record of the loader.
+        return Ok(Record { name: "SMAPI".into(), archive, nexus, installed_at: records::now(), ..Default::default() });
+    }
     // A Thunderstore package downloaded by hand ("Owner-Name-1.0.0.zip", manifest.json with
     // version_number at the root) goes in r2modman's layout, like `ts install`.
     let ts_manifest = fs::read_to_string(tmp.0.join("manifest.json"))

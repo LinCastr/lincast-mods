@@ -251,6 +251,17 @@ fn smapi_files(game: &Path, src: &Path) -> Result<crate::install::TempDir> {
     Ok(out)
 }
 
+/// SMAPI's installer, got as a mod of the Nexus: is this it?
+pub fn is_smapi(src: &Path) -> bool {
+    let mut files = Vec::new();
+    crate::install::walk(src, &mut files);
+    files.iter().any(|f| f.ends_with("internal/linux/install.dat"))
+}
+
+pub fn install_smapi(game: &SteamGame, src: &Path, name: &str) -> Result<()> {
+    place(game, Loader::Smapi, &smapi_files(&game.dir, src)?.0, name)
+}
+
 /// Tells the script which program is the game, and lets it run.
 fn ready_script(game: &Path, src: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
