@@ -137,6 +137,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `docs/how-it-works.md` | For users: what the app writes, keeps and undoes. Keep it true. |
 | `packaging/` | AppImage script, desktop entry, PKGBUILD. |
 | `docs/amethyst-research.md` | Research notes on Amethyst Mod Manager (how Nexus/loaders behave on Linux). |
+| `docs/what-people-ask-for.md` | Complaints and wishes about other mod managers, with sources: what was built from them, and what was left out. |
 
 ## Rules learned the hard way
 
