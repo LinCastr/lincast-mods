@@ -57,6 +57,8 @@ keeps a record of every file it puts there, and this page says what that record 
   game whose profiles have their own saves: it would mix them.
 - Sharing a profile sends the list of mods and, if you leave it on, their settings. Thunderstore keeps
   the codes, and whoever has one can read it.
+- "In the applications menu" writes `lin-mods-<game>-<number>.desktop` in `~/.local/share/applications/`. It changes
+  when the profile gets another name, and goes away with the profile.
 
 ## Lists
 

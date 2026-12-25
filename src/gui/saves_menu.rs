@@ -2,7 +2,7 @@
 
 use super::browse_tab::{self, Pending};
 use super::versions_prompt::{self, Pick};
-use super::{AppWindow, PickItem, State, ago, log, set_msg, set_progress};
+use super::{AppWindow, PickItem, State, ago, set_msg, set_progress};
 use crate::backups::{self, Copy, Why};
 use crate::games::Game;
 use slint::ComponentHandle;
@@ -23,16 +23,7 @@ pub fn watch(g: &Game, all: &[crate::mods::Mod]) {
         return;
     }
     let g = g.clone();
-    std::thread::spawn(move || copy(&g));
-}
-
-/// Not for the window's thread.
-pub fn copy(g: &Game) {
-    match backups::after_change(g) {
-        Ok(true) => log::line(&format!("{}: the mods changed, so the saves were copied", g.steam.name)),
-        Ok(false) => {}
-        Err(e) => log::line(&format!("{}: the saves were not copied: {e:#}", g.steam.name)),
-    }
+    std::thread::spawn(move || crate::play::copy_saves(&g));
 }
 
 pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {

@@ -1,8 +1,10 @@
 //! Applications-menu entry and registration as the handler of the websites' "mod manager"
 //! links: nxm:// (Nexus) and ror2mm:// (Thunderstore, the scheme r2modman uses).
 
+use crate::games::Game;
 use anyhow::{Context, Result, bail};
 use std::fs;
+use std::path::PathBuf;
 use std::process::Command;
 
 const DESKTOP_ID: &str = "lin-mods.desktop";
@@ -103,6 +105,47 @@ pub fn replace_old_entry(old: &str) {
     }
 }
 
+/// Entry that opens a game with one of its profiles. By a number: names can have any letter.
+fn profile_entry(g: &Game, key: &str) -> PathBuf {
+    let mut crc = flate2::Crc::new();
+    crc.update(key.to_lowercase().as_bytes());
+    apps_dir().join(format!("lin-mods-{}-{:08x}.desktop", g.steam.appid, crc.sum()))
+}
+
+pub fn has_profile(g: &Game, key: &str) -> bool {
+    profile_entry(g, key).is_file()
+}
+
+pub fn remove_profile(g: &Game, key: &str) -> Result<()> {
+    let file = profile_entry(g, key);
+    if file.is_file() {
+        fs::remove_file(file)?;
+    }
+    Ok(())
+}
+
+/// An argument of `Exec`: quoted, then escaped as every text of the file is.
+fn argument(s: &str) -> String {
+    let quoted: String = s.chars().flat_map(|c| "\"`$\\".contains(c).then_some('\\').into_iter().chain([c])).collect();
+    format!("\"{}\"", quoted.replace('\\', "\\\\").replace('%', "%%"))
+}
+
+pub fn add_profile(g: &Game, key: &str, label: &str) -> Result<()> {
+    let icon = crate::steam::icon(g.steam.appid).map_or("lin-mods".into(), |p| p.to_string_lossy().into_owned());
+    let line = |s: &str| s.replace('\\', "\\\\").replace(['\n', '\r'], " ");
+    fs::create_dir_all(apps_dir())?;
+    let text = format!(
+        "[Desktop Entry]\nType=Application\nName={}\nExec={} play {} {}\nIcon={}\nTerminal=false\nCategories=Game;\n",
+        line(&format!("{} ({label})", g.steam.name)),
+        argument(&exe_path()?),
+        g.steam.appid,
+        argument(if key.is_empty() { "" } else { label }),
+        line(&icon),
+    );
+    fs::write(profile_entry(g, key), text)?;
+    Ok(())
+}
+
 fn write_desktop(exe: &str) -> Result<()> {
     // Quotes only when there is a space: xdg-mime doesn't understand Exec="..." and, not
     // finding the program, ignores the choice and sends the link to another handler.
@@ -142,4 +185,15 @@ pub fn register_nxm_handler() -> Result<()> {
         bail!("{}", tr!("xdg-mime failed (is the xdg-utils package installed?)", "o xdg-mime falhou (o pacote xdg-utils está instalado?)"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_survive_the_entry() {
+        assert_eq!(argument("My mods"), "\"My mods\"");
+        assert_eq!(argument(r#"50% "x" $a \b"#), r#""50%% \\"x\\" \\$a \\\\b""#);
+    }
 }

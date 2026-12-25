@@ -1369,6 +1369,50 @@ fn news_of_a_mod_and_keeping_its_version() {
     assert!(h.records(413150)["labels"].is_null());
 }
 
+/// The entry in the applications menu goes to its profile and opens the game.
+#[test]
+fn a_game_opens_with_a_profile() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("play");
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "StardewValley", "Mods/"]);
+    for m in ["A", "B"] {
+        fs::create_dir_all(g.join("Mods").join(m)).unwrap();
+        fs::write(g.join("Mods").join(m).join("manifest.json"), format!(r#"{{"Name":"{m}","UniqueID":"x.{m}","Version":"1.0","UpdateKeys":["Nexus:7"]}}"#)).unwrap();
+    }
+    let text = h.ok(&["mods", "stardew", "--text"]);
+    assert!(text.starts_with("Stardew Valley (Default, 2 mods)\nA 1.0 https://www.nexusmods.com/stardewvalley/mods/7\n"), "{text}");
+    // In the place of Steam: a "game" that is open for a moment.
+    fs::create_dir_all(h.0.join("bin")).unwrap();
+    let opener = h.0.join("bin/xdg-open");
+    fs::write(&opener, format!("#!/bin/sh\necho \"$1\" >> {0}/opened\ncp \"$(command -v sleep)\" '{1}/game-sleep'\nexec '{1}/game-sleep' 1\n", h.0.display(), g.display())).unwrap();
+    fs::set_permissions(&opener, fs::Permissions::from_mode(0o755)).unwrap();
+
+    h.ok(&["profiles", "stardew", "new", "100% \"mine\""]);
+    h.ok(&["disable", "stardew", "B"]);
+    h.ok(&["profiles", "stardew", "menu", "on"]);
+    let entries = || -> Vec<String> {
+        let dir = fs::read_dir(h.0.join(".local/share/applications")).into_iter().flatten().flatten();
+        dir.filter(|e| e.file_name().to_string_lossy().starts_with("lin-mods-4")).map(|e| fs::read_to_string(e.path()).unwrap()).collect()
+    };
+    let e = entries().remove(0);
+    assert!(e.contains("Name=Stardew Valley (100% \"mine\")\n") && e.contains(r#" play 413150 "100%% \\"mine\\"""#), "{e}");
+    h.ok(&["profiles", "stardew", "use", "default"]);
+    assert!(g.join("Mods/B").exists());
+    h.ok(&["play", "stardew", "100% \"mine\""]);
+    assert!(!g.join("Mods/B").exists());
+    assert_eq!(read(h.0.join("opened")), "steam://rungameid/413150\n");
+    // Without a name: the one in use. The entry follows the name, and goes with the profile.
+    h.ok(&["play", "stardew"]);
+    assert!(!g.join("Mods/B").exists());
+    h.ok(&["profiles", "stardew", "rename", "100% \"mine\"", "Vanilla+"]);
+    assert!(entries().len() == 1 && entries()[0].contains("\"Vanilla+\""), "{:?}", entries());
+    h.ok(&["profiles", "stardew", "delete", "Vanilla+"]);
+    assert!(entries().is_empty());
+    h.ok(&["profiles", "stardew", "menu", "on"]);
+    assert!(entries()[0].contains("(Default)") && entries()[0].contains("play 413150 \"\"\n"));
+    h.ok(&["play", "stardew", ""]);
+}
+
 /// One file off: the one it had replaced comes back, and it stays off through an update,
 /// a pause of the mod and the file being asked for again.
 #[test]

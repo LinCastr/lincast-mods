@@ -275,6 +275,11 @@ pub fn ts_latest(community: &str) -> Result<HashMap<String, String>> {
         .collect())
 }
 
+/// The packages of the community that their authors marked as deprecated, as above.
+pub fn ts_deprecated(community: &str) -> Result<Vec<String>> {
+    Ok(ts_packages(community)?.into_iter().filter(|p| p.deprecated).map(|p| p.listing.id.to_lowercase()).collect())
+}
+
 /// Every version of a package and when it came out (Unix time), newest first.
 pub fn ts_versions(community: &str, ns: &str, name: &str) -> Result<Vec<(String, u64)>> {
     ts_packages(community)?;

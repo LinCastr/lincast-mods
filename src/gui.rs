@@ -36,6 +36,8 @@ struct State {
     current: Option<usize>,
     /// Newer versions on the Nexus: (appid, mod_id) → version. Checked once per game.
     updates: std::collections::HashMap<(u32, String), String>,
+    /// Thunderstore packages that their authors marked as deprecated ("namespace-name").
+    deprecated: std::collections::HashSet<String>,
     checked: std::collections::HashSet<u32>,
     icons: RefCell<std::collections::HashMap<PathBuf, Image>>,
     /// Last "Browse" results, and a counter so an old search can't overwrite a newer one.
@@ -243,6 +245,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 update: update.into(),
                 missing: missing.into(),
                 pinned,
+                deprecated: m.ts_key.as_ref().is_some_and(|(ns, n)| state.deprecated.contains(&format!("{ns}-{n}").to_lowercase())),
                 enabled: m.enabled,
                 queued: nexus_id.as_ref().is_some_and(|id| browse_tab::is_picked(state, id)),
                 nexus_id: nexus_id.unwrap_or_default().into(),
@@ -368,6 +371,9 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         if !packages.is_empty()
             && let Some(c) = crate::thunderstore::community_for(&steam)
         {
+            for full in crate::browse::ts_deprecated(&c).unwrap_or_default().into_iter().filter(|p| packages.iter().any(|(full, _)| full == p)) {
+                found.insert(format!("old:{full}"), "".into());
+            }
             match crate::browse::ts_latest(&c) {
                 Ok(latest) => {
                     for (full, local) in &packages {
@@ -1415,6 +1421,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         games: games::moddable_games(),
         current: None,
         updates: Default::default(),
+        deprecated: Default::default(),
         checked: Default::default(),
         icons: Default::default(),
         browse: Vec::new(),
@@ -1646,22 +1653,10 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(g) = state.borrow().game().cloned() else { return };
             let weak = weak.clone();
             std::thread::spawn(move || {
-                if let Err(e) = crate::bethesda::prepare(&g) {
-                    log::line(&format!("settings of {}: {e:#}", g.steam.name));
-                }
-                saves_menu::copy(&g);
-                let watch = crate::generated::Watch::new(&g);
                 let started = std::time::SystemTime::now();
-                let cmd = g.steam.run_command();
-                match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
-                    Err(e) => log::line(&format!("{}: {e}", cmd.join(" "))),
-                    Ok(mut c) => {
-                        std::thread::spawn(move || c.wait());
-                        if let Err(e) = watch.record() {
-                            log::line(&format!("files created in {}: {e:#}", g.steam.name));
-                        }
-                        problems_prompt::check(&weak, g, Some(started));
-                    }
+                match crate::play::run(&g) {
+                    Err(e) => log::line(&format!("{e:#}")),
+                    Ok(()) => problems_prompt::check(&weak, g, Some(started)),
                 }
             });
         });
@@ -2103,6 +2098,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             let map: std::collections::HashMap<String, String> = serde_json::from_str(&json).unwrap_or_default();
+            let (old, map): (Vec<_>, Vec<_>) = map.into_iter().partition(|(k, _)| k.starts_with("old:"));
+            st.deprecated.extend(old.into_iter().map(|(k, _)| k[4..].to_string()));
             let n = map.len();
             for (k, v) in map {
                 st.updates.insert((appid as u32, k), v);

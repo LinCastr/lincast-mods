@@ -42,6 +42,7 @@ mod nexus;
 mod nexus_login;
 mod order;
 mod patches;
+mod play;
 mod plugins;
 mod problems;
 mod profile_code;
@@ -94,6 +95,9 @@ Mods
   profiles <game> new [--empty] <name>
                                   start a profile with the mods that are on (or none)
   profiles <game> use|delete <name>
+  profiles <game> menu on|off     an entry in the applications menu that opens the game with the
+                                  profile in use
+  play <game> [profile]           open the game, going to the profile first
   profiles <game> rename <name> <new name>
   saves <game> [copy | use <n>]   list the copies of the saves, make one, or go back to one
   plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
@@ -205,6 +209,14 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{on}  {}{ver}{by}   ({})", m.name, m.id);
             }
         }
+        ("mods", [q, "--text"]) => print!("{}", mods::as_text(&game(q)?)),
+        ("play", [q, name @ ..]) if name.len() < 2 => {
+            let g = game(q)?;
+            let done = play::with_profile(&g, name.first().copied().unwrap_or(&profiles::names(&g)[0]));
+            // The entries of the applications menu have no terminal.
+            done.inspect_err(|e| gui::tell(&format!("{}: {e:#}", g.steam.name)))?;
+        }
+        ("profiles", [q, "menu", on @ ("on" | "off")]) => profiles::set_in_menu(&game(q)?, *on == "on")?,
         ("install", [_, _, ..]) => {
             let mut how = install::How::default();
             let mut options = Vec::new();

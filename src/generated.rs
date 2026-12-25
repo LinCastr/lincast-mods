@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 /// How long the game has to show up after "Play".
 const START: Duration = Duration::from_secs(5 * 60);
-const EVERY: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(5) };
+const EVERY: Duration = if cfg!(debug_assertions) { Duration::from_millis(50) } else { Duration::from_secs(5) };
 
 pub fn files(g: &Game) -> BTreeSet<String> {
     let mut out = Vec::new();

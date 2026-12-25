@@ -111,6 +111,8 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 
 - **Profiles**: several lists of mods for one game, each with its order and, if you want, its own
   settings and saves. The mods are on disk once.
+- **A profile in the applications menu**: an entry that opens the game with it. `lin-mods play <game> [profile]`
+  does the same.
 - **Copies of the saves** every time the mods change, to go back to when a mod breaks one.
 - **Share** a profile as a code or a file. Codes from r2modman and the Thunderstore app work here, and
   the ones made here work there.

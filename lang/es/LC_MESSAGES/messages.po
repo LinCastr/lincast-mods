@@ -2126,3 +2126,21 @@ msgstr "Otros mods lo necesitan, y dejan de funcionar:\n{}"
 
 msgid "Couldn't disable {id}: {e:#}"
 msgstr "No se pudo desactivar {id}: {e:#}"
+
+msgid "{} is already open"
+msgstr "{} ya está abierto"
+
+msgid "{} ({}) is in the applications menu. It opens the game with this profile."
+msgstr "{} ({}) está en el menú de aplicaciones. Abre el juego con este perfil."
+
+msgid "Taken off the applications menu."
+msgstr "Quitado del menú de aplicaciones."
+
+msgid "List of mods copied."
+msgstr "Lista de mods copiada."
+
+msgid "Couldn't copy: install wl-clipboard or xclip."
+msgstr "No se pudo copiar: instala wl-clipboard o xclip."
+
+msgid "{} mods"
+msgstr "{} mods"

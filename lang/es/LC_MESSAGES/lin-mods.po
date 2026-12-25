@@ -653,3 +653,12 @@ msgstr "Mantener esta versión"
 
 msgid "{} (kept)"
 msgstr "{} (mantenida)"
+
+msgid "deprecated"
+msgstr "descontinuado"
+
+msgid "In the applications menu"
+msgstr "En el menú de aplicaciones"
+
+msgid "Copy the list of mods"
+msgstr "Copiar la lista de mods"

@@ -16,6 +16,7 @@ pub fn refresh(ui: &AppWindow, g: &Game) {
     let state = |w| if !sets::known(g, w) { -1 } else { (own.of(w) != 0) as i32 };
     ui.set_own_settings(state(What::Settings));
     ui.set_own_saves(state(What::Saves));
+    ui.set_profile_in_menu(profiles::in_menu(g));
     let mut names = profiles::names(g);
     ui.set_profile(names[0].clone().into());
     ui.set_has_collections(!crate::records::load(g.steam.appid).collections.is_empty());
@@ -64,6 +65,29 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let title = tr!("Turn on in {} the mods of…", "Ligar em {} os mods de…", names.remove(0));
         let items = names.iter().map(|n| PickItem { title: n.into(), ..Default::default() }).collect();
         versions_prompt::show(&ui, &mut st, &title, items, Pick::Merge(names));
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_toggle_menu_entry(move || {
+        let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game().cloned()) else { return };
+        let on = !profiles::in_menu(&g);
+        match profiles::set_in_menu(&g, on) {
+            Ok(()) if on => set_msg(&ui, tr!("{} ({}) is in the applications menu. It opens the game with this profile.", "{} ({}) está no menu de aplicativos. Ele abre o jogo com este perfil.", g.steam.name, ui.get_profile()), false),
+            Ok(()) => set_msg(&ui, tr!("Taken off the applications menu.", "Tirado do menu de aplicativos."), false),
+            Err(e) => set_msg(&ui, format!("{e:#}"), true),
+        }
+        refresh(&ui, &g);
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_copy_mod_list(move || {
+        let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game().cloned()) else { return };
+        let weak = ui.as_weak();
+        // The name of the game on Thunderstore may have to be asked.
+        std::thread::spawn(move || {
+            let copied = copy_text(&crate::mods::as_text(&g));
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                set_msg(&ui, if copied { tr!("List of mods copied.", "Lista de mods copiada.") } else { tr!("Couldn't copy: install wl-clipboard or xclip.", "Não deu para copiar: instale o wl-clipboard ou o xclip.") }, !copied);
+            });
+        });
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_show_collections(move || {

@@ -22,6 +22,10 @@
   (Nexus and Thunderstore).
 - Turning off or removing a mod that others need says which ones stop working, and can turn them off too. Removing one
   also says which mods no other needs any more, and can remove them.
+- "In the applications menu", in the profile menu: an entry that opens the game with that profile, going to it first.
+  `lin-mods play <game> [profile]` does the same.
+- "Copy the list of mods", in the profile menu: names, versions and pages, to paste somewhere.
+- Mods that their authors marked as deprecated on Thunderstore show it in the list.
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 
 ## 0.2.4
