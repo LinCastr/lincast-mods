@@ -157,6 +157,38 @@ pub fn add(appid: u32, game: &str, link: NxmLink) -> u64 {
     })
 }
 
+/// Takes in a file that the user downloaded on the site's page: it goes to the place it would have had. It is
+/// installed as the others are, when its link is added.
+pub fn adopt(appid: u32, game: &str, info: &nexus::FileInfo, from: &Path) -> Result<()> {
+    let size = fs::metadata(from)?.len();
+    if info.size.is_some_and(|s| s != size) {
+        bail!("{}", tr!("the file didn't come whole; download it again", "o arquivo não veio inteiro; baixe de novo"));
+    }
+    let path = dir().join(info.source.file_id.to_string()).join(&info.file_name);
+    fs::create_dir_all(path.parent().context("folder")?)?;
+    fs::rename(from, &path)?;
+    let _ = from.parent().map(fs::remove_dir);
+    with(|l| {
+        l.items.retain(|i| !(i.appid == appid && i.source.mod_id == info.source.mod_id && i.source.file_id == info.source.file_id && i.source.domain == info.source.domain));
+        let id = l.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+        l.items.push(Item {
+            id,
+            appid,
+            game: game.into(),
+            name: info.mod_name.clone(),
+            path,
+            size,
+            done: size,
+            state: State::Paused,
+            error: String::new(),
+            source: info.source.clone(),
+            installed: false,
+        });
+        save(l);
+    });
+    Ok(())
+}
+
 /// Is there a link that still works for it? (They last a few minutes, and not over a restart.)
 pub fn has_link(id: u64) -> bool {
     with(|l| l.links.get(&id).is_some_and(|l| l.key.is_some() && !l.expired()))

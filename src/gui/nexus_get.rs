@@ -7,6 +7,7 @@ use crate::collections::{ANY_FILE, Item};
 use crate::games::Game;
 use crate::versions::{self, From, Version};
 use crate::{gamebanana, log, nexus};
+use anyhow::Context;
 use slint::ComponentHandle;
 
 /// A mod to get. `have`: the file of it that is installed.
@@ -51,8 +52,66 @@ fn find(want: &Want, key: Option<&str>) -> anyhow::Result<Vec<Version>> {
 
 fn open_page(weak: &slint::Weak<AppWindow>, page: &str) {
     super::open_download(page);
-    let _ = weak.upgrade_in_event_loop(|ui| {
-        set_msg(&ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
+    let text = match super::own_window() {
+        // There, both buttons of the site work.
+        true => tr!("On the page, click a download button: the mod comes back here and installs.", "Na página, clique em um botão de download: o mod volta para cá e instala."),
+        false => tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."),
+    };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        set_msg(&ui, text, false);
+    });
+}
+
+/// A file that came through "Manual Download" in the app's own window (`web::FILE`): finds out which one it is, and
+/// goes on as with a link of the site. When the site doesn't know it, it installs as a file dropped on the window.
+pub fn by_hand(ui: &AppWindow, state: &mut super::State, msg: &str) {
+    let Some((path, page)) = msg.split_once('\t') else { return };
+    let path = std::path::PathBuf::from(path);
+    // Only what the window saves.
+    if !path.is_file() || !path.starts_with(crate::downloads::dir()) || path.components().any(|c| c == std::path::Component::ParentDir) {
+        return log::line("a file that isn't among the downloads was refused");
+    }
+    let about = nexus::page_of(page);
+    if let Some((domain, ..)) = &about {
+        let Some(i) = state.games.iter().position(|g| g.matches_nexus(domain)) else {
+            return set_msg(ui, tr!("The file is for \"{domain}\", which is not among the games here. It is in {}", "O arquivo é de \"{domain}\", que não está entre os jogos daqui. Ele está em {}", path.display()), true);
+        };
+        if state.current != Some(i) {
+            ui.set_current(i as i32);
+            super::select(ui, state, i);
+        }
+    }
+    let Some(game) = state.game().cloned() else { return };
+    set_progress(ui, tr!("Installing…", "Instalando…"));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let found = about.context("no page").and_then(|(domain, mod_id, on_page)| {
+            let key = nexus::load_key().context("no key")?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let list = nexus::files(&domain, mod_id, &key)?;
+            let file_id = nexus::which_file(&list, &name, path.metadata()?.len(), on_page).context("not a file of the page")?;
+            let link = nexus::NxmLink { domain, mod_id, file_id, key: None, expires: None };
+            nexus::file_info(&link, &key).map(|info| (link, info))
+        });
+        match found {
+            Ok((link, info)) => match crate::downloads::adopt(game.steam.appid, &game.steam.name, &info, &path) {
+                Ok(()) => {
+                    let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_nxm_received(link.redacted().into()));
+                }
+                Err(e) => {
+                    let msg = format!("{}: {e:#}", info.mod_name);
+                    log::line(&msg);
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        set_progress(&ui, "");
+                        set_msg(&ui, msg, true);
+                    });
+                }
+            },
+            Err(e) => {
+                log::line(&format!("file downloaded by hand: {e:#}"));
+                let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_file_received(path.to_string_lossy().as_ref().into()));
+            }
+        }
     });
 }
 

@@ -1955,3 +1955,36 @@ msgstr "{n} mods tienen problemas"
 
 msgid "The game compiles the scripts of the mods when it opens. These don't fit the version that is installed, or each other."
 msgstr "El juego compila los scripts de los mods cuando se abre. Estos no encajan con la versión instalada, o entre sí."
+
+msgid "Downloaded to {}"
+msgstr "Descargado en {}"
+
+msgid "Downloaded: lin-mods is installing it"
+msgstr "Descargado: lin-mods lo está instalando"
+
+msgid "Downloading {name}: {percent}%"
+msgstr "Descargando {name}: {percent}%"
+
+msgid "Downloading {name}…"
+msgstr "Descargando {name}…"
+
+msgid "Not downloaded: the file is from {host}, not from the Nexus"
+msgstr "No descargado: el archivo es de {host}, no del Nexus"
+
+msgid "On the page, click a download button: the mod comes back here and installs."
+msgstr "En la página, haz clic en un botón de descarga: el mod vuelve aquí y se instala."
+
+msgid "The app can't write in {}"
+msgstr "La app no puede escribir en {}"
+
+msgid "The download failed. Try again."
+msgstr "La descarga falló. Inténtalo de nuevo."
+
+msgid "The file is for \"{domain}\", which is not among the games here. It is in {}"
+msgstr "El archivo es de \"{domain}\", que no está entre los juegos de aquí. Está en {}"
+
+msgid "the file didn't come whole; download it again"
+msgstr "el archivo no llegó entero; descárgalo de nuevo"
+
+msgid "Starting the download…"
+msgstr "Iniciando la descarga…"

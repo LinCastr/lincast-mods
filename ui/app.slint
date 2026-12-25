@@ -3266,6 +3266,8 @@ export component AppWindow inherits Window {
     callback deps-found(int, string);
     callback deps-prompt(int, string, string);
     callback nxm-received(string);
+    // A file on disk, to install in the game that is open.
+    callback file-received(string);
     callback open-panel();
     callback clear-notices();
     callback dismiss-toast(int);

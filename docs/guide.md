@@ -52,6 +52,7 @@ Any of these:
 - The **Browse** tab: search the Nexus, Thunderstore or GameBanana, and install. With a free Nexus account the
   app opens the page of the file, and you click **Mod Manager Download** there. That is the site's
   rule; Premium accounts download at once, without the site.
+  Some files only have **Manual Download**: in lin-mods' own window it works the same way.
   To get several, mark them and use **Download selected**. The marks stay while you search
   for others. The pages come one after the other; if you stop halfway, **Continue** goes on with the rest.
 - The download button on the site.

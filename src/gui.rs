@@ -1751,7 +1751,9 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let weak = ui.as_weak();
         ui.on_nxm_received(move |url| {
             if let Some(ui) = weak.upgrade() {
-                if url.starts_with("ror2mm://") {
+                if let Some(file) = url.strip_prefix(crate::web::FILE) {
+                    nexus_get::by_hand(&ui, &mut state.borrow_mut(), file);
+                } else if url.starts_with("ror2mm://") {
                     handle_thunderstore(&ui, &state.borrow(), &url);
                 } else if let Some(l) = crate::collections::parse(&url) {
                     log::line(&format!("received collection {} of {}", l.slug, l.domain));
@@ -1759,6 +1761,15 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 } else {
                     handle_nxm(&ui, &mut state.borrow_mut(), &url);
                 }
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_file_received(move |path| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_page(0);
+                install_files(&ui, &state.borrow(), vec![path.as_str().into()]);
             }
         });
     }
@@ -2301,7 +2312,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     {
         let weak = ui.as_weak();
         ipc::listen(move |msg| {
-            if msg.starts_with("nxm://") || msg.starts_with("ror2mm://") {
+            if msg.starts_with("nxm://") || msg.starts_with("ror2mm://") || msg.starts_with(crate::web::FILE) {
                 let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_nxm_received(msg.into()));
             }
         });

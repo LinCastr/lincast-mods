@@ -1,6 +1,7 @@
 //! A window of the app's own for the download pages of the Nexus, for accounts without Premium. The user
 //! clicks on the site's button, as in any browser, and the nxm:// link that comes out of it goes to the app.
-//! It never clicks, fills in or reads anything on the page.
+//! It never clicks, fills in or reads anything on the page. Files that the site gives itself ("Manual
+//! Download") are saved with the other downloads, and the app hears where.
 //!
 //! It is another process (`lin-mods web <page>`): a page that breaks doesn't take the app with it. WebKitGTK
 //! is loaded while running, so the app starts without it, and then pages open in the user's browser.
@@ -15,6 +16,11 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::Relaxed};
 
 const WEBKIT: &CStr = c"libwebkit2gtk-4.1.so.0";
 const SITE: &str = "https://www.nexusmods.com/";
+
+/// Starts the message about a file that was downloaded: its path, a tab, and the page it came from.
+pub const FILE: &str = "file\t";
+/// The start of the names of the folders where those files arrive.
+const FOLDER: &str = "manual-";
 
 type P = *mut c_void;
 
@@ -156,9 +162,146 @@ fn go(uri: &str) -> Go {
     }
 }
 
-/// WebKit asks before each page (0), and before each new window (1).
+/// Is it an address of the Nexus? Ads can start downloads too: those of others are refused.
+fn from_nexus(uri: &str) -> bool {
+    if cfg!(debug_assertions) && std::env::var_os("LINMODS_NEXUS_SITE").is_some() && uri.starts_with(&site()) {
+        return true;
+    }
+    uri.strip_prefix("https://").is_some_and(|r| {
+        let host = r.split(['/', '?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+        ["nexusmods.com", "nexus-cdn.com"].iter().any(|d| host == *d || host.strip_suffix(d).is_some_and(|h| h.ends_with('.')))
+    })
+}
+
+/// The name of a file, from what the server suggests: never a path, nor something hidden.
+fn file_name(suggested: &str) -> String {
+    let name = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim().trim_start_matches('.');
+    if name.is_empty() { "download".into() } else { name.into() }
+}
+
+/// A file that is on its way.
+struct Job {
+    /// The address of WebKit's object: only the main thread uses it.
+    download: usize,
+    page: String,
+    path: PathBuf,
+    percent: u32,
+}
+
+static JOBS: Mutex<Vec<Job>> = Mutex::new(Vec::new());
+
+fn jobs() -> std::sync::MutexGuard<'static, Vec<Job>> {
+    JOBS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What the window says above the page.
+fn say(text: String) {
+    if let Ok(text) = CString::new(text) {
+        c!(gtk_header_bar_set_subtitle(BAR.load(Relaxed) => P, text.as_ptr() => *const c_char));
+    }
+}
+
+/// A download starts: only what comes out of the page that shows has a place to go.
+unsafe extern "C" fn on_download(_: P, download: P, _: P) {
+    let view = c!(webkit_download_get_web_view(download => P) -> P);
+    if view.is_null() || view != VIEW.load(Relaxed) {
+        c!(webkit_download_cancel(download => P));
+        return;
+    }
+    let null: P = std::ptr::null_mut();
+    connect(download, c"decide-destination", on_destination as *const () as P, null);
+    connect(download, c"received-data", on_data as *const () as P, null);
+    connect(download, c"failed", on_failed as *const () as P, null);
+    connect(download, c"finished", on_finished as *const () as P, null);
+    say(tr!("Starting the download…", "Iniciando o download…"));
+}
+
+/// The site answered: the file goes to a folder of its own, beside the other downloads.
+unsafe extern "C" fn on_destination(download: P, suggested: *const c_char, _: P) -> c_int {
+    let response = c!(webkit_download_get_response(download => P) -> P);
+    let from = text(c!(webkit_uri_response_get_uri(response => P) -> *const c_char));
+    if !from_nexus(&from) {
+        let host = from.split("://").nth(1).and_then(|r| r.split(['/', '?']).next()).unwrap_or_default().to_string();
+        crate::log::line(&format!("a file of {host} was refused in the app's window"));
+        say(tr!("Not downloaded: the file is from {host}, not from the Nexus", "Não baixado: o arquivo é de {host}, não do Nexus"));
+        c!(webkit_download_cancel(download => P));
+        return 1;
+    }
+    let view = c!(webkit_download_get_web_view(download => P) -> P);
+    let page = if view.is_null() { String::new() } else { text(c!(webkit_web_view_get_uri(view => P) -> *const c_char)) };
+    let folder = (0..).map(|n| crate::downloads::dir().join(format!("{FOLDER}{}-{n}", std::process::id()))).find(|d| !d.exists());
+    let path = folder.unwrap_or_default().join(file_name(&text(suggested)));
+    let made = path.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok());
+    // WebKit took only a file:// address before 2.40.
+    let old = c!(webkit_get_major_version() -> u32) == 2 && c!(webkit_get_minor_version() -> u32) < 40;
+    let to = CString::new(path.as_os_str().as_encoded_bytes()).ok().filter(|_| made);
+    let Some(to) = to else {
+        say(tr!("The app can't write in {}", "O app não consegue gravar em {}", crate::downloads::dir().display()));
+        c!(webkit_download_cancel(download => P));
+        return 1;
+    };
+    if old {
+        let uri = c!(g_filename_to_uri(to.as_ptr() => *const c_char, std::ptr::null() => *const c_char, std::ptr::null_mut() => P) -> *mut c_char);
+        c!(webkit_download_set_destination(download => P, uri => *const c_char));
+        c!(g_free(uri as P => P));
+    } else {
+        c!(webkit_download_set_destination(download => P, to.as_ptr() => *const c_char));
+    }
+    crate::log::line("manual download in the app's window");
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    say(tr!("Downloading {name}…", "Baixando {name}…"));
+    jobs().push(Job { download: download as usize, page, path, percent: 0 });
+    1
+}
+
+unsafe extern "C" fn on_data(download: P, _: u64, _: P) {
+    let percent = (c!(webkit_download_get_estimated_progress(download => P) -> f64) * 100.0) as u32;
+    let mut jobs = jobs();
+    if let Some(j) = jobs.iter_mut().find(|j| j.download == download as usize && j.percent != percent) {
+        j.percent = percent;
+        let name = j.path.file_name().unwrap_or_default().to_string_lossy();
+        say(tr!("Downloading {name}: {percent}%", "Baixando {name}: {percent}%"));
+    }
+}
+
+/// Before `on_finished`, when it didn't work.
+unsafe extern "C" fn on_failed(download: P, _: P, _: P) {
+    let mut jobs = jobs();
+    let Some(at) = jobs.iter().position(|j| j.download == download as usize) else { return };
+    let j = jobs.remove(at);
+    crate::log::line("the manual download failed");
+    say(tr!("The download failed. Try again.", "O download falhou. Tente de novo."));
+    let _ = std::fs::remove_file(&j.path);
+    let _ = j.path.parent().map(std::fs::remove_dir);
+    // The window was closed while it came: here is the place to say that it didn't.
+    c!(gtk_window_present(WINDOW.load(Relaxed) => P));
+}
+
+unsafe extern "C" fn on_finished(download: P, _: P) {
+    let mut jobs = jobs();
+    let Some(at) = jobs.iter().position(|j| j.download == download as usize) else { return };
+    let j = jobs.remove(at);
+    let sent = crate::ipc::send(&format!("{FILE}{}\t{}", j.path.display(), j.page));
+    say(match sent {
+        true => tr!("Downloaded: lin-mods is installing it", "Baixado: o lin-mods está instalando"),
+        false => tr!("Downloaded to {}", "Baixado em {}", j.path.display()),
+    });
+    close_soon();
+}
+
+/// WebKit asks before each page (0), before each new window (1), and when it knows what an address has (2).
 unsafe extern "C" fn on_decide(view: P, decision: P, kind: c_int, _: P) -> c_int {
-    if kind > 1 {
+    if kind == 2 {
+        // Something that doesn't show in a page is a file. Left alone, WebKit drops it without a word.
+        if view != VIEW.load(Relaxed) || c!(webkit_response_policy_decision_is_mime_type_supported(decision => P) -> c_int) != 0 {
+            return 0;
+        }
+        c!(webkit_policy_decision_download(decision => P));
+        return 1;
+    }
+    if kind > 2 {
         return 0;
     }
     let action = c!(webkit_navigation_policy_decision_get_navigation_action(decision => P) -> P);
@@ -176,9 +319,7 @@ unsafe extern "C" fn on_decide(view: P, decision: P, kind: c_int, _: P) -> c_int
     if what == Go::App {
         let sent = crate::ipc::send(&uri);
         crate::log::line(&format!("download from the app's window{}", if sent { "" } else { ": the app isn't open" }));
-        // The app opens the next page when there is one; otherwise this is over.
-        let now = PAGES.load(Relaxed);
-        c!(g_timeout_add(4000 => u32, close_if_idle => unsafe extern "C" fn(P) -> c_int, now as usize as P => P) -> u32);
+        close_soon();
     } else if kind == 1 && c!(webkit_navigation_action_is_user_gesture(action => P) -> c_int) != 0 && uri.starts_with("https://") {
         // Ads and links to other sites: in the user's browser.
         std::thread::spawn(move || Command::new("xdg-open").arg(uri).status());
@@ -186,8 +327,14 @@ unsafe extern "C" fn on_decide(view: P, decision: P, kind: c_int, _: P) -> c_int
     1
 }
 
+/// The app opens the next page when there is one; otherwise this is over.
+fn close_soon() {
+    let now = PAGES.load(Relaxed);
+    c!(g_timeout_add(4000 => u32, close_if_idle => unsafe extern "C" fn(P) -> c_int, now as usize as P => P) -> u32);
+}
+
 unsafe extern "C" fn close_if_idle(pages: P) -> c_int {
-    if PAGES.load(Relaxed) as usize == pages as usize {
+    if PAGES.load(Relaxed) as usize == pages as usize && jobs().is_empty() {
         c!(gtk_widget_destroy(WINDOW.load(Relaxed) => P));
     }
     0
@@ -201,19 +348,21 @@ fn visit(page: &CStr) {
         true => tr!("At the bottom of the page, create your personal key and copy it to lin-mods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do lin-mods"),
         false => tr!("Click the download button: the mod goes to lin-mods", "Clique no botão de download: o mod vai para o lin-mods"),
     };
-    if let Ok(hint) = CString::new(hint) {
-        c!(gtk_header_bar_set_subtitle(BAR.load(Relaxed) => P, hint.as_ptr() => *const c_char));
-    }
+    say(hint);
     c!(webkit_web_view_load_uri(VIEW.load(Relaxed) => P, page.as_ptr() => *const c_char));
 }
 
 /// What was copied goes away with the program it came from: after the page of the key, closing the window only
-/// hides it, and the process ends with the app.
+/// hides it, and the process ends with the app. A download that is on its way goes on too.
 unsafe extern "C" fn on_close(window: P, _: P, _: P) -> c_int {
-    if !KEY_PAGE.load(Relaxed) {
+    let coming = !jobs().is_empty();
+    if !KEY_PAGE.load(Relaxed) && !coming {
         return 0;
     }
     c!(gtk_widget_hide(window => P));
+    if coming {
+        return 1;
+    }
     c!(webkit_web_view_load_uri(VIEW.load(Relaxed) => P, c"about:blank".as_ptr() => *const c_char));
     1
 }
@@ -292,6 +441,20 @@ fn connect(object: P, signal: &CStr, f: P, data: P) {
     c!(g_signal_connect_data(object => P, signal.as_ptr() => *const c_char, f => P, data => P, std::ptr::null_mut() => P, 0 => c_int) -> u64);
 }
 
+/// Downloads that a window left halfway. The files that came whole stay.
+fn clean() {
+    let folders = std::fs::read_dir(crate::downloads::dir()).into_iter().flatten().flatten();
+    for d in folders.filter(|d| d.file_name().to_string_lossy().starts_with(FOLDER)) {
+        for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "wkdownload")) {
+            // WebKit holds the final name with an empty file.
+            let _ = std::fs::remove_file(f.path().with_extension(""));
+            let _ = std::fs::remove_file(f.path());
+        }
+        // Only an empty one goes.
+        let _ = std::fs::remove_dir(d.path());
+    }
+}
+
 /// `lin-mods web <page>`: the window. More pages come through stdin, one per line; it closes with the app.
 pub fn run(page: &str) -> Result<()> {
     if !page.starts_with(&site()) {
@@ -300,6 +463,7 @@ pub fn run(page: &str) -> Result<()> {
     if symbol(c"webkit_web_view_new_with_context").is_none() {
         bail!("{}", tr!("WebKitGTK is not installed", "o WebKitGTK não está instalado"));
     }
+    clean();
     let null: P = std::ptr::null_mut();
     c!(g_set_prgname(c"lin-mods".as_ptr() => *const c_char));
     if c!(gtk_init_check(null => P, null => P) -> c_int) == 0 {
@@ -330,6 +494,7 @@ pub fn run(page: &str) -> Result<()> {
     BAR.store(bar, Relaxed);
     STACK.store(stack, Relaxed);
     CONTEXT.store(context, Relaxed);
+    connect(context, c"download-started", on_download as *const () as P, null);
     let view = new_view();
     let back = c!(gtk_button_new_from_icon_name(c"go-previous-symbolic".as_ptr() => *const c_char, 1 => c_int) -> P);
     let back_name = CString::new(tr!("Back", "Voltar"))?;
@@ -378,6 +543,19 @@ mod tests {
         for bad in ["nxm://../mods/x", "file:///etc/passwd", "steam://run/1", "javascript:alert(1)", ""] {
             assert_eq!(go(bad), Go::Nowhere, "{bad}");
         }
+    }
+
+    #[test]
+    fn only_files_of_the_nexus_are_saved() {
+        assert!(from_nexus("https://cf-files.nexusmods.com/cdn/3024/1472/a.zip?md5=x"));
+        assert!(from_nexus("https://supporter-files.nexus-cdn.com/1/2/a.7z"));
+        for bad in ["https://example.com/nexusmods.com/a.zip", "https://evilnexusmods.com/a.zip", "https://nexusmods.com.example.org/a", "http://cf-files.nexusmods.com/a.zip", "https://example.com?.nexusmods.com", "https://user@example.com#.nexus-cdn.com", ""] {
+            assert!(!from_nexus(bad), "{bad}");
+        }
+        assert_eq!(file_name("Script Hook-1-2.zip"), "Script Hook-1-2.zip");
+        assert_eq!(file_name("../../.bashrc"), "bashrc");
+        assert_eq!(file_name("a\\b\tc.zip"), "bc.zip");
+        assert_eq!(file_name(".."), "download");
     }
 
     #[test]

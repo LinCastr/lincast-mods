@@ -7,6 +7,8 @@
 - "Show adult mods" and "Show deprecated" are two buttons in the Browse tab.
 - The button that starts the downloads of the mods you marked is "Download selected" for everyone. It was "Finish"
   without Premium.
+- "Manual Download" works in lin-mods' window for the pages of the Nexus: the file downloads, installs, and the next page
+  opens. Nothing happened before, and some files have no other button. Files that don't come from the Nexus are refused.
 - In the Order tab, and in `lin-mods order`, the mod at the top of the list wins. It was the one at the bottom.
   Nothing changes in the game: the lists you already have are shown the other way around.
 

@@ -270,6 +270,32 @@ pub fn mod_page(domain: &str, mod_id: u64) -> String {
     format!("https://www.nexusmods.com/{domain}/mods/{mod_id}?tab=files")
 }
 
+/// The mod that an address of the site is about, and the file when it says one.
+pub fn page_of(url: &str) -> Option<(String, u64, Option<u64>)> {
+    let rest = url.split_once("://")?.1.split_once('/')?.1;
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let path = path.split('#').next()?;
+    let parts: Vec<&str> = path.strip_prefix("games/").unwrap_or(path).split('/').collect();
+    let [domain, "mods", id, ..] = parts.as_slice() else { return None };
+    let file = query.split(['&', '#']).find_map(|kv| kv.strip_prefix("file_id=")?.parse().ok());
+    // The same rules as in the links.
+    let l = NxmLink::parse(&format!("nxm://{domain}/mods/{id}/files/{}", file.unwrap_or(0))).ok()?;
+    Some((l.domain, l.mod_id, file))
+}
+
+/// Which file of a mod's page (`list`: as from `files`) a downloaded one is. `on_page`: the one its page was about.
+pub fn which_file(list: &serde_json::Value, name: &str, size: u64, on_page: Option<u64>) -> Option<u64> {
+    // Sites and browsers write spaces and signs in their own ways.
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let all = || list["files"].as_array().into_iter().flatten();
+    let id = |f: &serde_json::Value| f["file_id"].as_u64();
+    let same: Vec<u64> = all().filter(|f| f["file_name"].as_str().is_some_and(|n| plain(n) == plain(name))).filter_map(id).collect();
+    on_page
+        .filter(|p| same.contains(p))
+        .or(same.last().copied())
+        .or_else(|| on_page.filter(|p| all().any(|f| id(f) == Some(*p) && f["size_in_bytes"].as_u64() == Some(size))))
+}
+
 /// Is `remote` newer than `local`? Compares number by number ("1.10" > "1.9");
 /// when that isn't possible, any difference counts.
 pub fn is_newer(remote: &str, local: &str) -> bool {
@@ -393,6 +419,27 @@ mod tests {
         assert!(NxmLink::parse("nxm://x/mods/1/files/2?key=a%26b&expires=1").is_err());
         assert!(NxmLink::parse("nxm://x/mods/1/files/2?key=abc&expires=1x").is_err());
         assert!(NxmLink::parse("nxm://stardewvalley/mods/1/files/2").is_ok());
+    }
+
+    #[test]
+    fn knows_a_file_that_was_downloaded_by_hand() {
+        let of = |u: &str| page_of(u);
+        let rdr = |f| Some(("reddeadredemption2".to_string(), 1472, f));
+        assert_eq!(of("https://www.nexusmods.com/reddeadredemption2/mods/1472?tab=files&file_id=16307&nmm=1"), rdr(Some(16307)));
+        assert_eq!(of("https://www.nexusmods.com/games/reddeadredemption2/mods/1472?tab=files#top"), rdr(None));
+        for bad in ["https://www.nexusmods.com/", "https://www.nexusmods.com/x/mods/../1", "https://www.nexusmods.com/x/mods/y", "about:blank", ""] {
+            assert_eq!(of(bad), None, "{bad}");
+        }
+        let list = serde_json::json!({"files": [
+            {"file_id": 1, "file_name": "Hook V2-10-1-0.zip", "size_in_bytes": 5},
+            {"file_id": 2, "file_name": "Hook V2-10-1-1.zip", "size_in_bytes": 6},
+            {"file_id": 3, "file_name": "Hook V2-10-1-1.zip", "size_in_bytes": 7},
+        ]});
+        assert_eq!(which_file(&list, "Hook_V2-10-1-0.zip", 5, None), Some(1));
+        assert_eq!(which_file(&list, "Hook V2-10-1-0.zip", 5, Some(3)), Some(1), "the name says more than the page");
+        assert_eq!(which_file(&list, "Hook V2-10-1-1.zip", 6, Some(2)), Some(2));
+        assert_eq!(which_file(&list, "other.zip", 7, Some(3)), Some(3));
+        assert_eq!(which_file(&list, "other.zip", 8, Some(3)), None);
     }
 
     #[test]
