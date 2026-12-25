@@ -2364,8 +2364,10 @@ component BrowseRow inherits Rectangle {
             }
         }
         VerticalLayout {
+            width: 90px;
             alignment: center;
             hide := LinkText {
+                horizontal-alignment: right;
                 text: item.hidden ? @tr("Show again") : @tr("Hide");
                 color: hide.active ? Theme.text : Theme.faint;
                 opacity: ta.has-hover || hide.active || item.hidden ? 1 : 0;
