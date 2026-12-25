@@ -1114,7 +1114,7 @@ fn profiles_come_back_as_they_were() {
     h.ok(&["enable", "skyrim", "C"]);
     h.ok(&["enable", "skyrim", "A"]);
     assert_eq!(read(shared.clone()), "C", "A comes before C");
-    h.ok(&["order", "skyrim", "A", "3"]);
+    h.ok(&["order", "skyrim", "A", "1"]);
     let second = in_use(&game);
     assert_eq!(read(shared.clone()), "A");
     for _ in 0..2 {
@@ -1386,7 +1386,7 @@ fn single_files_can_be_turned_off() {
     assert!(!g.join(".lin-mods-replaced").exists());
 }
 
-/// The last mod of the list wins: when it is moved, turned on again or updated.
+/// The first mod of the list wins: when it is moved, turned on again or updated.
 #[test]
 fn the_order_says_which_mod_wins() {
     let h = Home::new("order");
@@ -1396,24 +1396,24 @@ fn the_order_says_which_mod_wins() {
     for n in ["A", "B", "C"] {
         h.ok(&["install", "--replace", "489830", z(n, n).to_str().unwrap()]);
     }
-    assert_eq!(h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), "1A2B3C");
-    h.ok(&["order", "489830", "A", "3"]);
-    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    assert_eq!(h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), "1C2B3A");
+    h.ok(&["order", "489830", "A", "1"]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1A2C3B".into(), "A".into()));
     h.ok(&["disable", "489830", "A"]);
     assert_eq!(read("x.dds"), "C");
     h.ok(&["disable", "489830", "B"]);
     h.ok(&["enable", "489830", "B"]);
-    assert_eq!(read("x.dds"), "C", "a mod that is on again took the place of one after it");
+    assert_eq!(read("x.dds"), "C", "a mod that is on again took the place of one above it");
     h.ok(&["install", "489830", z("B", "B2").to_str().unwrap()]);
-    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds"), read("B.dds")), ("1B2C3A".into(), "C".into(), "B2".into()));
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds"), read("B.dds")), ("1A2C3B".into(), "C".into(), "B2".into()));
     h.ok(&["enable", "489830", "A"]);
     assert_eq!(read("x.dds"), "A");
     // Each profile has its own order.
     h.ok(&["profiles", "489830", "new", "Other"]);
-    h.ok(&["order", "489830", "A", "1"]);
+    h.ok(&["order", "489830", "A", "3"]);
     assert_eq!(read("x.dds"), "C");
     h.ok(&["profiles", "489830", "use", "Default"]);
-    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1A2C3B".into(), "A".into()));
     h.ok(&["restore", "489830"]);
     assert!(!g.join("Data/textures").exists() && !g.join(".lin-mods-replaced").exists());
 }
@@ -1578,7 +1578,8 @@ fn baldurs_gate_3_mods_go_in_the_games_list() {
     assert!(user.join("Mods/Alpha.pak").is_file() && !user.join("Mods/info.json").exists());
     let at = |name: &str| read(list.clone()).find(&format!("value=\"{name}\""));
     assert!(at("GustavX") < at("Alpha") && at("Alpha") < at("Beta"));
-    h.ok(&["order", "1086940", "Beta", "1"]);
+    // The first of the list is the last one the game loads.
+    h.ok(&["order", "1086940", "Beta", "2"]);
     assert!(at("GustavX") < at("Beta") && at("Beta") < at("Alpha"));
     h.ok(&["disable", "1086940", "Beta"]);
     assert!(at("Beta").is_none() && at("Alpha").is_some() && !user.join("Mods/Beta.pak").exists());

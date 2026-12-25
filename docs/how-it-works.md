@@ -89,7 +89,7 @@ keeps a record of every file it puts there, and this page says what that record 
 | Dragon Age: Origins' `AddIns.xml` | The add-ins (.dazip) that are on. The other entries stay. |
 | `Morrowind.ini` | The plugins that are on, in `[Game Files]`. |
 | `re_chunk_000.pak.patch_NNN.pak` in RE Engine games | Links to the `.pak` files of the mods that are on, which are in `.lin-mods-paks/`. The numbers follow the game's own patches, and are done again when a mod or the game changes. |
-| Baldur's Gate 3's `modsettings.lsx` | The mods that are on, in order. Entries of mods from the game's own manager stay. |
+| Baldur's Gate 3's `modsettings.lsx` | The mods that are on. The game uses the last one, so the top of the Order tab goes last. Entries of mods from the game's own manager stay. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 
 ## Why no hardlinks, symlinks or overlay

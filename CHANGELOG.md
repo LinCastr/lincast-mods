@@ -7,6 +7,8 @@
 - "Show adult mods" and "Show deprecated" are two buttons in the Browse tab.
 - The button that starts the downloads of the mods you marked is "Download selected" for everyone. It was "Finish"
   without Premium.
+- In the Order tab, and in `lin-mods order`, the mod at the top of the list wins. It was the one at the bottom.
+  Nothing changes in the game: the lists you already have are shown the other way around.
 
 ## 0.2.4
 

@@ -21,7 +21,7 @@ conflicts <game>                files that more than one mod has, and whose is i
 prefer <game> <mod> <other>     use the first mod's copies instead of the other's
 config <game> [<file> [<setting> <value>]]
                                 list or change the mods' settings
-order <game> [<mod> <place>]    list who wins (the last one), or move a mod
+order <game> [<mod> <place>]    list who wins (the first one), or move a mod
 files <game> <mod>              list a mod's files
 files <game> <mod> on|off <file>
                                 turn a single file on or off

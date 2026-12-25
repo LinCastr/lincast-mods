@@ -84,7 +84,7 @@ The app asks before a mod replaces another mod's file. Nothing is lost: the othe
 ![The Order tab](screenshots/order.png)
 
 You can change your mind in the **Order** tab (**Conflicts**, in games with a mod loader). The mod
-lower in the list wins. Skyrim, Fallout, Oblivion and Starfield also have the **Plugins** tab, with
+higher in the list wins. Skyrim, Fallout, Oblivion and Starfield also have the **Plugins** tab, with
 **Sort with LOOT**.
 
 ## Profiles
