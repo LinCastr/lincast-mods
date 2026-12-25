@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.4
+
+- The download pages of the Nexus open in a window of lin-mods. You click the site's button; the window goes on
+  to the next mod and closes after the last one. It needs WebKitGTK (`webkit2gtk-4.1`). Without it, or if you
+  choose so in Settings ("Website links"), they open in the browser as before.
+- Without Premium, "Download" and "Update" on mods of the Nexus gather them instead of opening each page at once.
+  "Finish", at the bottom of the Mods and Browse tabs, opens the pages one after the other.
+- The first time it opens, the app helps to get the API key of the Nexus and to save it, in three steps. A download
+  without the key opens the same help.
+- Mods whose page wasn't clicked yet stay in a list, also after closing the window or the app: "Continue", at the
+  bottom of the Mods and Browse tabs, goes on with them. In lin-mods' window, the next two pages load ahead.
+- Updates of the Nexus go by the file you have, not by the number on the page: no more notices when only the page
+  changed, and each file of a page with several is looked at by itself.
+- The Browse tab filters the Nexus as the site does: when a mod was added, category, language and tags, and nine ways
+  to sort.
+- Updates of mods from the Nexus are found without an API key, and "Update all" is in the Browse tab too.
+- The page where the key is made opens in lin-mods' window too.
+- Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
+  instead of taking its place.
+- Fixed: pages of the Nexus didn't open when the browser is a Flatpak and Flatpak's documents folder had
+  stopped working. When no browser opens, the app now says so.
+
 ## 0.2.3
 
 - **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the

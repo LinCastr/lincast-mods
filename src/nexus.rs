@@ -191,11 +191,76 @@ pub fn validate(key: &str) -> Result<(String, bool)> {
     Ok((name, premium))
 }
 
-/// Current version and main picture of a mod on the Nexus.
-pub fn mod_info(domain: &str, mod_id: u64, key: &str) -> Result<crate::meta::NexusInfo> {
-    let v = get_json(&format!("/games/{domain}/mods/{mod_id}.json"), key)?;
-    let s = |k: &str| v[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    Ok(crate::meta::NexusInfo { version: s("version"), picture: s("picture_url"), fetched: crate::records::now() })
+/// One of the site's own queries, which need no key.
+fn ask(query: &str, variables: serde_json::Value) -> Result<serde_json::Value> {
+    let body = serde_json::json!({"query": query, "variables": variables});
+    let r = crate::loaders::agent().post(&graphql()).timeout(std::time::Duration::from_secs(30)).send_json(body);
+    let mut v: serde_json::Value = r.map_err(|e| anyhow!("{e}")).context(tr!("couldn't reach the Nexus", "falha ao falar com o Nexus"))?.into_json()?;
+    if let Some(e) = v["errors"][0]["message"].as_str() {
+        bail!("Nexus: {e}");
+    }
+    Ok(v["data"].take())
+}
+
+/// Asks the Nexus again about the mods whose information is old (`all`: about every one), by
+/// `meta::info_key`: version, picture and, for a mod whose file is known, the files of its page. Many at once.
+/// What the site hides is left out.
+pub fn refresh_info(info: &mut std::collections::HashMap<String, crate::meta::NexusInfo>, mods: &[crate::mods::Mod], all: bool) -> Result<()> {
+    use crate::meta::{self, NexusInfo, PageFile};
+    // Domain and ID → the files that are installed of it.
+    let mut old = std::collections::BTreeMap::<(String, u64), Vec<u64>>::new();
+    for m in mods {
+        let Some((d, id)) = m.nexus_key.clone() else { continue };
+        let file = m.nexus.as_ref().map(|n| n.file_id);
+        let known = info.get(&meta::info_key(&d, id)).is_some_and(|i| meta::is_fresh(i) && file.is_none_or(|f| i.has_file(f)));
+        if all || !known {
+            old.entry((d, id)).or_default().extend(file);
+        }
+    }
+    let old: Vec<_> = old.into_iter().collect();
+    for some in old.chunks(50) {
+        let ids: Vec<_> = some.iter().map(|((d, id), _)| serde_json::json!({"gameDomain": d, "modId": id})).collect();
+        let v = ask(
+            "query($ids: [CompositeDomainWithIdInput!]!, $count: Int) { legacyModsByDomain(ids: $ids, count: $count) { nodes { modId gameId version pictureUrl thumbnailUrl game { domainName } } } }",
+            serde_json::json!({"ids": ids, "count": some.len()}),
+        )?;
+        let mut files = String::new();
+        let mut keys = Vec::new();
+        for n in v["legacyModsByDomain"]["nodes"].as_array().into_iter().flatten() {
+            let s = |k: &str| n[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+            let (Some(id), Some(domain)) = (n["modId"].as_u64(), n["game"]["domainName"].as_str()) else { continue };
+            let Some(((d, _), have)) = some.iter().find(|((d, i), _)| *i == id && d.eq_ignore_ascii_case(domain)) else { continue };
+            let key = meta::info_key(d, id);
+            if let Some(game) = n["gameId"].as_u64().filter(|_| !have.is_empty()) {
+                files += &format!(" m{}: modFiles(modId: {id}, gameId: {game}) {{ fileId groupId date version category }}", keys.len());
+                keys.push(key.clone());
+            }
+            info.insert(key, NexusInfo { version: s("version"), picture: s("thumbnailUrl").or(s("pictureUrl")), fetched: crate::records::now(), files: Vec::new() });
+        }
+        if keys.is_empty() {
+            continue;
+        }
+        // Without the files, the number on the page is what there is to go by.
+        let v = ask(&format!("{{{files} }}"), serde_json::json!({})).inspect_err(|e| crate::log::line(&format!("files of the mods: {e:#}"))).unwrap_or_default();
+        for (i, key) in keys.iter().enumerate() {
+            let Some(info) = info.get_mut(key) else { continue };
+            let list = v[format!("m{i}")].as_array().into_iter().flatten();
+            info.files = list
+                .filter_map(|f| {
+                    let kind = f["category"].as_str().unwrap_or_default();
+                    Some(PageFile {
+                        id: f["fileId"].as_u64()?,
+                        group: f["groupId"].as_u64().unwrap_or(0),
+                        date: f["date"].as_u64().unwrap_or(0),
+                        version: f["version"].as_str().unwrap_or_default().trim().into(),
+                        old: matches!(kind, "" | "OLD_VERSION" | "ARCHIVED" | "REMOVED" | "DELETED"),
+                        main: kind == "MAIN",
+                    })
+                })
+                .collect();
+        }
+    }
+    Ok(())
 }
 
 pub fn mod_page(domain: &str, mod_id: u64) -> String {

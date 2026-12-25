@@ -7,39 +7,80 @@
 **A native Linux mod manager for Steam, Heroic, Lutris, Bottles and Faugus games.**<br>
 Installs mods in the right place, keeps a record of every file, and can undo all of it.
 
-![Linux](https://img.shields.io/badge/platform-Linux-1d2026?style=flat-square&logo=linux&logoColor=white)
-![Rust](https://img.shields.io/badge/made%20with-Rust-1d2026?style=flat-square&logo=rust&logoColor=white)
-![Slint](https://img.shields.io/badge/UI-Slint-1d2026?style=flat-square)
-![License](https://img.shields.io/badge/license-GPL--3.0-4d8eff?style=flat-square)
-![Status](https://img.shields.io/badge/status-early%20but%20usable-e0b04a?style=flat-square)
+[![Release](https://img.shields.io/github/v/release/LinCastr/lincast-mods?style=flat-square&color=4d8eff&label=release)](https://github.com/LinCastr/lincast-mods/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/LinCastr/lincast-mods/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/LinCastr/lincast-mods/actions/workflows/ci.yml)
+![License](https://img.shields.io/badge/license-GPL--3.0-1d2026?style=flat-square)
+![Rust and Slint](https://img.shields.io/badge/Rust%20%2B%20Slint-1d2026?style=flat-square&logo=rust&logoColor=white)
 
-<img src="docs/screenshots/main.png" alt="lin-mods showing Stardew Valley mods" width="860">
+[**Download**](https://github.com/LinCastr/lincast-mods/releases/latest) ·
+[Guide](docs/guide.md) ·
+[Supported games](#supported-games) ·
+[Command line](docs/cli.md) ·
+[Discussions](https://github.com/LinCastr/lincast-mods/discussions)
+
+<img src="docs/screenshots/main.png" alt="lin-mods with a list of Stardew Valley mods" width="860">
 
 </div>
 
 ## Why
 
-Modding a Windows game on Linux means unzipping archives, guessing which folder each file
-goes to, and then finding out Proton silently ignored the mod loader. lin-mods does the
-boring part: it finds your games, installs mods in the right place, keeps track of
-what each mod put where, and tells you when something won't load.
+Modding a Windows game on Linux means unzipping archives, guessing which folder each file goes to, and then
+finding out that Proton silently ignored the mod loader. lin-mods finds your games, puts each mod where it
+belongs, remembers what came from where, and tells you when something won't load.
 
-It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine inside.
+## Get started
 
-## Features
+1. Download the AppImage from the [releases page](https://github.com/LinCastr/lincast-mods/releases/latest), allow
+   it to run and open it:
 
-**Finding mods**
+   ```sh
+   chmod +x lin-mods-x86_64.AppImage
+   ./lin-mods-x86_64.AppImage
+   ```
+
+2. The first time, the app helps you get your **Nexus key**. It is free, and you do it once. Thunderstore and
+   GameBanana need none.
+3. Pick a game on the left, open **Browse**, choose mods, and press **Play**.
+
+The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profiles, collections, tools.
+
+## What it does
+
+<img src="docs/screenshots/browse.png" alt="The Browse tab, with mods of the Nexus filtered by category" width="860">
+
+- **Find mods inside the app.** The Nexus, Thunderstore and GameBanana, with the filters of the Nexus (date,
+  category, language, tags). Results show what you already have and what has a new version.
+- **Undo anything.** Every file is recorded. Removing a mod brings back what it had replaced, and **Restore to
+  vanilla** takes out everything the app installed.
+- **Keep several lists.** Profiles for the same game, with their own order, settings and saves.
+- **Install other people's lists.** Nexus collections, Wabbajack lists, r2modman profiles and codes.
+- **Find out what is wrong.** Which mods didn't load and why, which one breaks the game, which files clash, what is
+  missing.
+- **Make Proton cooperate.** Mod loaders installed and fixed in one click, script extenders that start from
+  Steam, tools like xEdit in the game's own prefix.
+
+### Everything, by subject
+
+<details>
+<summary><b>Finding and updating mods</b></summary>
+
 - **Browse** tab in every game: search the **Nexus**, **Thunderstore** or **GameBanana** without
   leaving the app. Results show what you already have, what has a newer version, and the same mod installed
-  from another site.
+  from another site. The Nexus can be filtered by date, category, language and tags.
 - The website buttons, Nexus **"Mod Manager Download"** and Thunderstore **"Install with Mod
   Manager"**, open straight in lin-mods.
 - **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium
   accounts; with a free one, each page opens on the right file and one click brings the mod back.
+- **Several at once**: mark mods and press **Finish**, or press **Update all**. With a free account their pages follow
+  one another in a window of the app, and what you don't click today waits in the list.
 - **Downloads** in a queue you can pause, resume and cancel, checked before they are used. The files
   are kept, to install again or go back to an older version.
 
-**Mods**
+</details>
+
+<details>
+<summary><b>Installing and organizing</b></summary>
+
 - Install from `.zip`, `.7z` or `.rar`, by button or by **dragging files** onto the window. An
   install that fails partway is undone.
 - Turn mods on and off without deleting them. Removing sends to the trash everything the mod
@@ -59,7 +100,11 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 - **Restore to vanilla** sends every mod the app installed, and the loader if the app installed it, to
   the trash, with the files that the mods created while you played. Mods you installed by hand stay.
 
-**Lists of mods**
+</details>
+
+<details>
+<summary><b>Profiles, collections and other lists</b></summary>
+
 - **Profiles**: several lists of mods for one game, each with its order and, if you want, its own
   settings and saves. The mods are on disk once.
 - **Share** a profile as a code or a file. Codes from r2modman and the Thunderstore app work here, and
@@ -71,7 +116,11 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   and the app says so before downloading.
 - **Import an r2modman profile** into the game folder, so the game runs modded straight from Steam.
 
-**Skyrim, Fallout, Oblivion and Starfield**
+</details>
+
+<details>
+<summary><b>Skyrim, Fallout, Oblivion and Starfield</b></summary>
+
 - **Plugins** turned on with their mod, in load order, with the ones that need a missing file marked,
   and sorted by LOOT's own library and lists.
 - **Script extenders** (SKSE, F4SE, NVSE and the others) start with the game, from Steam too, and loose
@@ -80,21 +129,25 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
   and Pandora for you. What they create
   becomes a mod.
 
-**Knowing what you have**
+</details>
+
+<details>
+<summary><b>Problems, loaders and dependencies</b></summary>
+
 - Icons, names, versions and authors, and a mark for where each mod came from.
-- **Update check** for Nexus and Thunderstore mods. Thunderstore mods update in one click.
+- **Update check** for the mods of the Nexus, Thunderstore and GameBanana. On the Nexus it goes by the file you have, so a
+  change of number on the page alone is not an update.
 - **Missing dependencies**, with the pages to get them. Thunderstore's install by themselves.
 - Warns when a mod is installed twice, or was made for a different loader.
 - Warns when Proton will ignore the mod loader and **fixes it in one click**, in the game's own prefix.
   Installs the Visual C++ runtime through protontricks when it is missing (Steam games).
 - Installs **MelonLoader** or **BepInEx** in Unity games.
 
-**Updates**
-- The AppImage and the binary from the releases page update themselves: once a day the app looks for a
-  new version, checks its checksum and that it starts, and uses it from the next time you open it.
-  There is a switch in Settings.
+</details>
 
-**Looks**
+<details>
+<summary><b>Looks, controller and languages</b></summary>
+
 - Dark and minimal, with the game art from your Steam library.
 - Optional colors from your wallpaper (wallust or pywal palette), updated live.
 - Works with a **controller**, a finger or the keyboard alone, and with screen readers. Full screen in
@@ -102,10 +155,31 @@ It is a small native app (Rust + Slint): about 30 MB of RAM, no browser engine i
 - English, Brazilian Portuguese and Spanish, following the system language
   ([add yours](docs/translating.md)).
 
-<div align="center">
-<img src="docs/screenshots/wallust.png" alt="lin-mods with wallpaper colors" width="720">
-<br><sub>Wallpaper colors (wallust).</sub>
-</div>
+<img src="docs/screenshots/wallust.png" alt="lin-mods with the colors of the wallpaper" width="720">
+
+</details>
+
+<details>
+<summary><b>Updates of the app</b></summary>
+
+- The AppImage and the binary from the releases page update themselves: once a day the app looks for a
+  new version, checks its checksum and that it starts, and uses it from the next time you open it.
+  There is a switch in Settings.
+
+</details>
+
+### With a free Nexus account
+
+The Nexus lets an app download by itself only for Premium accounts. With a free one, each file needs a click
+on the site, and lin-mods doesn't go around that. It keeps it short: choose everything first, press **Finish**, and
+the pages come one after the other, already on the right file.
+
+| | Free | Premium |
+| --- | --- | --- |
+| Search, filters, update check | yes | yes |
+| Download and update mods | one click on each page | in one go |
+| Nexus collections | one click on each page | in one go |
+| Thunderstore and GameBanana | in one go | in one go |
 
 ## Supported games
 
@@ -139,24 +213,21 @@ Most of these were tested with made-up games and mods, not with every real one: 
 wrong place, [say so](https://github.com/LinCastr/lincast-mods/issues). You can
 [add a game with a few lines of TOML](docs/games.md).
 
+<details>
+<summary><b>What happens with Proton</b></summary>
+
 Games that run through Proton need the loader DLL to be loaded from the game folder
 (`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). lin-mods
 checks for it and sets it in the prefix (`user.reg`, backed up first) when you press **Fix**.
 
+</details>
+
 What the app writes, keeps and undoes is in [docs/how-it-works.md](docs/how-it-works.md).
 
-## Install
+## Other ways to install
 
-Download the AppImage from the [releases page](https://github.com/LinCastr/lincast-mods/releases/latest),
-allow it to run and open it:
-
-```sh
-chmod +x lin-mods-x86_64.AppImage
-./lin-mods-x86_64.AppImage
-```
-
-The same page has the program alone (`lin-mods-x86_64`). Both need glibc 2.35 or newer (Ubuntu
-22.04, Debian 12, Fedora 36, Arch) and update themselves.
+The releases page also has the program alone (`lin-mods-x86_64`). Both need glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+Fedora 36, Arch) and update themselves.
 
 On Arch, [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) builds a package with `makepkg -si`. To build
 it yourself anywhere, with Rust and the headers of dbus and fontconfig:
@@ -168,94 +239,32 @@ cargo build --release
 ./target/release/lin-mods
 ```
 
-New to modding? The [guide](docs/guide.md) goes from the first mod to profiles and lists, with pictures.
+Optional: `7zip` or `libarchive` for `.7z` and `.rar` archives; `webkit2gtk-4.1` to open the pages of the Nexus in a
+window of the app instead of your browser; `wl-copy` or `xclip` for copying launch options.
 
-The first run adds lin-mods to your applications menu. To use the Nexus button, open
-**Settings**, paste your API key (nexusmods.com → Settings → API Keys) and turn on
-**website links**. The key is stored in the system keyring.
-
-Optional: `7zip` or `libarchive` for `.7z`/`.rar` archives, `wl-copy` (or `xclip`) for
-copying launch options.
+The first run adds lin-mods to your applications menu. The key of the Nexus is kept in the system keyring.
 
 ## Command line
 
-Without a command, `lin-mods` opens the window. The commands go after the name, as in `lin-mods games`:
+Most of it works without the window too:
 
-```
-update                          update the app itself (the builds from the releases page)
---version                       show the version
-
-Mods
-mods <game>                     list a game's mods
-install [--replace] [--clean] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
-                                --replace: go ahead when it replaces another mod's files
-                                (they come back when this mod is removed)
-                                --clean: another version of a mod that is installed; the
-                                files that only the installed one has go away
-                                --option: answer a mod's installer (FOMOD); the options
-                                you don't name are the ones it suggests
-enable|disable <game> <mod>
-remove <game> <mod>             send it to the trash
-conflicts <game>                files that more than one mod has, and whose is in use
-prefer <game> <mod> <other>     use the first mod's copies instead of the other's
-config <game> [<file> [<setting> <value>]]
-                                list or change the mods' settings
-order <game> [<mod> <place>]    list who wins (the last one), or move a mod
-files <game> <mod>              list a mod's files
-files <game> <mod> on|off <file>
-                                turn a single file on or off
-versions <game> <mod> [version] list a mod's versions, or change to one of them
-profiles <game>                 list the profiles; * is the one in use
-profiles <game> new [--empty] <name>
-                                start a profile with the mods that are on (or none)
-profiles <game> use|delete <name>
-profiles <game> rename <name> <new name>
-plugins <game>                  list the plugins (.esp, .esm, .esl) in load order
-plugins <game> on|off <plugin>  turn a plugin on or off
-plugins <game> sort             put them in the order LOOT suggests
-generated <game>                list the files that mods created while you played
-restore <game>                  send everything the app installed to the trash
-deps <game>                     list missing dependencies (SMAPI)
-updates <game>                  check the game's mods for new versions
-search <game> <site> [words]    search mods on a site: nexus, ts (Thunderstore) or gb (GameBanana)
-gb install <game> <mod> [file]  install a mod from GameBanana (its address or number)
-ts install <game> <package>     install a Thunderstore package and its dependencies
-                                (Owner-Name[-1.2.3], a thunderstore.io page or ror2mm:// link)
-tools <game> [get <name> | add <file> [options] | run <name> | remove <name>]
-                                programs that run in the game's Windows (xEdit, DynDOLOD...)
-collection <game> <address> [install]
-                                list what is missing of a Nexus collection, or install it (Premium)
-lists <game> [<name> get]       lists of Wabbajack's gallery for this game, or download one
-wabbajack <game> <file.wabbajack> [install]
-                                say what a list of Wabbajack has, or install it in a new profile
-share <game> <file.r2z>         save the profile in use to a file for somebody else
-profile <game> <code> [--new]   install the mods of a profile code or file (.r2z), here or in a
-                                new profile
-r2modman                        list r2modman profiles of installed games
-r2modman import <game> [profile]
-                                copy an r2modman profile (with BepInEx) into the game
-
-Games
-games                           list games with a mod loader
-games update                    download the list of games the app knows
-others                          list Heroic, Lutris, Bottles and Faugus games
-unity                           list Unity games without a loader
-add <game>                      add an Unreal Engine game that the app doesn't know
-loader <game> melonloader|bepinex|smapi
-                                install a mod loader
-problems <game>                 mods that did not load in the last run, and why
-hunt <game> [yes|no|stop]       find the mod that breaks the game, half of them at a time
-diagnose [game]                 text about the system and a game, for bug reports
-fix <game>                      make Proton load the game's mod loader
-vcrun <game>                    install the Visual C++ runtime in the game's prefix
+```sh
+lin-mods games
+lin-mods install skyrim SomeMod.7z
+lin-mods updates witcher
 ```
 
-`<game>` is the number shown in the lists (the Steam AppID) or part of the name.
+The other commands are in [docs/cli.md](docs/cli.md).
 
-## Questions
+## Help out
 
-Ask in the [discussions](https://github.com/LinCastr/lincast-mods/discussions). For something that doesn't
-work, [open an issue](https://github.com/LinCastr/lincast-mods/issues/new/choose).
+The app is young. Most games were tested with made-up mods, so a report from a real one is worth a lot:
+
+- Something doesn't work: [open an issue](https://github.com/LinCastr/lincast-mods/issues/new/choose). **Copy
+  report**, in Settings, writes the technical part, without personal data.
+- A question or an idea: [discussions](https://github.com/LinCastr/lincast-mods/discussions).
+- A game that is missing: [a few lines of TOML](docs/games.md).
+- A language: [how to translate](docs/translating.md).
 
 ## Credits
 

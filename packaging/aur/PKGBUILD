@@ -1,6 +1,6 @@
 # Maintainer: LinCastr
 pkgname=lin-mods
-pkgver=0.2.3
+pkgver=0.2.4
 pkgrel=1
 pkgdesc="Native mod manager for Steam, Heroic, Lutris and Bottles games"
 arch=(x86_64)
@@ -9,7 +9,8 @@ license=(GPL-3.0-or-later)
 depends=(dbus fontconfig gcc-libs glibc xdg-utils)
 makedepends=(cargo git)
 optdepends=('7zip: .7z and .rar archives'
-            'protontricks: install the Visual C++ runtime')
+            'protontricks: install the Visual C++ runtime'
+            'webkit2gtk-4.1: open download pages of the Nexus in a window of the app')
 # C code compiled for GCC's LTO (ring) doesn't link with Rust's linker.
 options=(!lto)
 source=("$pkgname::git+$url.git#tag=v$pkgver")

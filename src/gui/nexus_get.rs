@@ -50,13 +50,26 @@ fn find(want: &Want, key: Option<&str>) -> anyhow::Result<Vec<Version>> {
 }
 
 fn open_page(weak: &slint::Weak<AppWindow>, page: &str) {
-    super::open(page);
+    super::open_download(page);
     let _ = weak.upgrade_in_event_loop(|ui| {
         set_msg(&ui, tr!("On the page, click \"Mod Manager Download\": the mod comes back here and installs.", "Na página, clique em \"Mod Manager Download\": o mod volta para cá e instala."), false);
     });
 }
 
+/// The Nexus gives nothing to an app without the user's key, not even after the click on the page: asks for
+/// it first. False: there is none yet.
+pub fn ready(ui: &AppWindow) -> bool {
+    if nexus::load_key().is_some() {
+        return true;
+    }
+    ui.invoke_show_setup(1);
+    false
+}
+
 pub fn one(ui: &AppWindow, game: Game, want: Want) {
+    if !gamebanana::is(&want.domain) && !ready(ui) {
+        return;
+    }
     set_progress(ui, tr!("Looking for the files of {}…", "Procurando os arquivos de {}…", want.name));
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -90,6 +103,9 @@ pub fn one(ui: &AppWindow, game: Game, want: Want) {
 /// Several at once: updates, or what a mod needs. With Premium they are downloaded and installed;
 /// otherwise their pages open, the next one when the one before arrives.
 pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
+    if wants.iter().any(|w| !gamebanana::is(&w.domain)) && !ready(ui) {
+        return;
+    }
     set_progress(ui, tr!("Looking for the files…", "Procurando os arquivos…"));
     ui.set_busy(true);
     let weak = ui.as_weak();
@@ -116,16 +132,8 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
             let to = if direct { &mut now } else { &mut pages };
             to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
         }
-        if key.is_none() && !pages.is_empty() {
-            for i in &pages {
-                super::open(&nexus::mod_page(&i.domain, i.mod_id));
-            }
-            let _ = weak.upgrade_in_event_loop(|ui| {
-                ui.set_busy(false);
-                set_msg(&ui, tr!("On each page, click \"Mod Manager Download\": they come back here and install.", "Em cada página, clique em \"Mod Manager Download\": eles voltam para cá e instalam."), false);
-            });
-        } else if !pages.is_empty() {
-            import_list::open_pages(&weak, pages, std::mem::take(&mut unclear));
+        if !pages.is_empty() {
+            import_list::open_pages(&weak, game.steam.appid, pages, std::mem::take(&mut unclear));
         }
         if !now.is_empty() || !unclear.is_empty() {
             let _lock = INSTALL_LOCK.lock();

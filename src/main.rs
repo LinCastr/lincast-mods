@@ -55,6 +55,7 @@ mod update;
 mod vdf;
 mod versions;
 mod wabbajack;
+mod web;
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -290,6 +291,8 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("Installed: {} {number}", "Instalado: {} {number}", r.name));
             }
         }
+        // The app starts this one itself.
+        ("web", [page]) => web::run(page)?,
         ("diagnose", []) => print!("{}", diagnose::report(None)),
         ("diagnose", [q]) => print!("{}", diagnose::report(Some(&game(q)?))),
         ("fix", [q]) => {
@@ -494,7 +497,7 @@ fn run(args: &[String]) -> Result<()> {
             let query = words.join(" ");
             let installed = mods::list(&g);
             let list = match *site {
-                "nexus" => browse::nexus_search(&g.nexus_domain(), &query, browse::Sort::Popular, false)?,
+                "nexus" => browse::nexus_search(&g.nexus_domain(), &query, &Default::default(), false)?.0,
                 "ts" | "thunderstore" => {
                     let c = thunderstore::community_for(&g.steam).context(tr!("this game is not on Thunderstore", "este jogo não está na Thunderstore"))?;
                     browse::ts_search(&c, &query, browse::Sort::Popular, false)?
@@ -739,30 +742,14 @@ fn updates(g: &games::Game) -> Result<()> {
         }
         return Ok(());
     }
-    let key = nexus::load_key().context(tr!("no Nexus API key: add it in the window's Settings", "sem chave da API do Nexus: coloque em Configurações, na janela"))?;
     let mut info = meta::load_info();
+    nexus::refresh_info(&mut info, &list, false)?;
     let mut newer = 0;
     for m in &list {
-        let Some((domain, id)) = m.nexus_key.clone() else { continue };
-        let k = meta::info_key(&domain, id);
-        let i = match info.get(&k).filter(|i| meta::is_fresh(i)).cloned() {
-            Some(i) => i,
-            None => match nexus::mod_info(&domain, id, &key) {
-                Ok(i) => {
-                    info.insert(k, i.clone());
-                    i
-                }
-                Err(e) => {
-                    eprintln!("{}: {e:#}", m.name);
-                    continue;
-                }
-            },
-        };
-        if let (Some(remote), Some(local)) = (&i.version, &m.version)
-            && nexus::is_newer(remote, local) {
-            newer += 1;
-            println!("{}  {local} → {remote}   {}", m.name, nexus::mod_page(&domain, id));
-        }
+        let Some(v) = meta::of(&info, m).and_then(|i| i.newer(m)) else { continue };
+        newer += 1;
+        let page = m.nexus_key.as_ref().map(|(d, id)| nexus::mod_page(d, *id)).unwrap_or_default();
+        println!("{}  {} → {v}   {page}", m.name, m.version.as_deref().unwrap_or("?"));
     }
     meta::save_info(&info);
     if newer == 0 {

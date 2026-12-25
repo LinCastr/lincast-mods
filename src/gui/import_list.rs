@@ -12,7 +12,7 @@ use crate::records::NexusSource;
 use crate::wabbajack::{self, List};
 use crate::{downloads, log, mods, nexus, profile_code, profiles};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -232,11 +232,71 @@ enum Ready {
 
 /// Read by a thread, shown by `list_ready` in the window's.
 static READY: Mutex<Option<Ready>> = Mutex::new(None);
-/// Files whose pages are still to be opened, for free accounts: one page at a time.
-static PAGES: Mutex<VecDeque<Item>> = Mutex::new(VecDeque::new());
+/// A file whose page is still to be opened, and the game it is for.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Page {
+    appid: u32,
+    item: Item,
+}
 
-fn pages() -> std::sync::MutexGuard<'static, VecDeque<Item>> {
-    PAGES.lock().unwrap_or_else(|e| e.into_inner())
+/// For free accounts: one page at a time. Kept in a file, to go on another day.
+static PAGES: Mutex<Option<Vec<Page>>> = Mutex::new(None);
+/// How many pages load before their turn.
+const AHEAD: usize = 2;
+
+fn pages_file() -> PathBuf {
+    crate::records::data_dir().join("pages.json")
+}
+
+/// Reads or changes the list, and saves it when it changed.
+fn pages<R>(f: impl FnOnce(&mut Vec<Page>) -> R) -> R {
+    let mut all = PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let all = all.get_or_insert_with(|| std::fs::read(pages_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    let before = all.clone();
+    let r = f(all);
+    if *all != before {
+        let saved = match all.is_empty() {
+            true => std::fs::remove_file(pages_file()),
+            false => std::fs::create_dir_all(crate::records::data_dir()).and_then(|_| std::fs::write(pages_file(), serde_json::to_vec(all).unwrap_or_default())),
+        };
+        if let Err(e) = saved {
+            log::line(&format!("list of pages: {e}"));
+        }
+    }
+    r
+}
+
+/// These come first, then the ones that this game already had waiting.
+fn put(all: &mut Vec<Page>, appid: u32, items: Vec<Item>) {
+    all.retain(|p| p.appid != appid || !items.iter().any(|i| i.mod_id == p.item.mod_id && i.domain == p.item.domain));
+    all.splice(0..0, items.into_iter().map(|item| Page { appid, item }));
+}
+
+/// Takes the file that arrived out of the list. The game it was for, when it was there.
+fn take(all: &mut Vec<Page>, l: &nexus::NxmLink) -> Option<u32> {
+    let at = all.iter().position(|p| p.item.domain.eq_ignore_ascii_case(&l.domain) && p.item.mod_id == l.mod_id && (p.item.file_id == l.file_id || p.item.file_id == collections::ANY_FILE))?;
+    Some(all.remove(at).appid)
+}
+
+/// The addresses that wait, of a game.
+fn waiting(appid: u32) -> Vec<String> {
+    pages(|all| all.iter().filter(|p| p.appid == appid).map(|p| collections::page(&p.item)).collect())
+}
+
+/// How many mods of the game were chosen and didn't come yet.
+pub fn left(appid: u32) -> usize {
+    pages(|all| all.iter().filter(|p| p.appid == appid).count())
+}
+
+/// Goes on with the mods that didn't come, or forgets them.
+pub fn go_on(ui: &AppWindow, appid: u32, on: bool) {
+    if !on {
+        pages(|all| all.retain(|p| p.appid != appid));
+        ui.set_pages_left(0);
+    } else if super::nexus_get::ready(ui)
+        && let Some(p) = waiting(appid).first() {
+        super::open_download(p);
+    }
 }
 
 /// A link from the site, or pasted.
@@ -389,14 +449,14 @@ fn collect(weak: slint::Weak<AppWindow>, mut plan: Plan, new: bool) {
     }
     let appid = plan.game.steam.appid as i32;
     let first = plan.items.first().map(collections::page);
-    *pages() = plan.items.into();
+    pages(|all| put(all, plan.game.steam.appid, std::mem::take(&mut plan.items)));
     let msg = if first.is_none() { tr!("{}: every mod is on.", "{}: todos os mods estão ligados.", plan.name) } else { String::new() };
     let _ = weak.upgrade_in_event_loop(move |ui| {
         ui.set_busy(false);
         ui.invoke_nxm_finished(appid, msg.into(), false);
     });
     if let Some(p) = first {
-        super::open(&p);
+        super::open_download(&p);
     }
 }
 
@@ -444,13 +504,14 @@ pub fn list(ui: &AppWindow, state: &mut State) {
 /// A download from the site arrived. When it is of those whose pages wait, opens the next one and
 /// returns true.
 pub fn arrived(ui: &AppWindow, l: &nexus::NxmLink) -> bool {
-    let mut q = pages();
-    let Some(at) = q.iter().position(|i| i.mod_id == l.mod_id && (i.file_id == l.file_id || i.file_id == collections::ANY_FILE)) else { return false };
-    q.remove(at);
-    match q.front() {
-        Some(next) => {
-            super::open(&collections::page(next));
-            log::line(&format!("collection: {} pages left", q.len()));
+    let Some(appid) = pages(|all| take(all, l)) else { return false };
+    let next = waiting(appid);
+    match next.split_first() {
+        Some((first, rest)) => {
+            super::open_download(first);
+            // Not before the first download: by now the user is signed in on the site.
+            super::open_ahead(&rest[..rest.len().min(AHEAD)]);
+            log::line(&format!("{} pages left", next.len()));
         }
         None => set_msg(ui, tr!("That was the last one.", "Esse foi o último."), false),
     }
@@ -465,9 +526,10 @@ pub fn get_items(weak: slint::Weak<AppWindow>, game: Game, items: Vec<Item>, fai
 }
 
 /// Opens the page of the first file; the others follow as each one arrives.
-pub fn open_pages(weak: &slint::Weak<AppWindow>, items: Vec<Item>, left_out: Vec<String>) {
-    let (first, total) = (items.first().map(collections::page), items.len());
-    *pages() = items.into();
+pub fn open_pages(weak: &slint::Weak<AppWindow>, appid: u32, items: Vec<Item>, left_out: Vec<String>) {
+    pages(|all| put(all, appid, items));
+    let waiting = waiting(appid);
+    let (first, total) = (waiting.first().cloned(), waiting.len());
     let mut msg = match total {
         0 => String::new(),
         1 => tr!("Click the download button on the page that opened: the mod comes back here and installs.", "Clique no botão de download da página que abriu: o mod volta para cá e instala."),
@@ -479,10 +541,11 @@ pub fn open_pages(weak: &slint::Weak<AppWindow>, items: Vec<Item>, left_out: Vec
     log::line(&msg);
     let _ = weak.upgrade_in_event_loop(move |ui| {
         ui.set_busy(false);
+        ui.invoke_pages_changed();
         set_msg(&ui, msg.trim_start(), !left_out.is_empty());
     });
     if let Some(p) = first {
-        super::open(&p);
+        super::open_download(&p);
     }
 }
 
@@ -525,4 +588,26 @@ fn download_rest(weak: slint::Weak<AppWindow>, plan: Plan, left_out: Vec<String>
         ui.invoke_nxm_finished(appid, msg.into(), err);
     });
     replace_prompt::ask(&weak, game, stopped);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_list_of_pages_goes_on() {
+        let item = |id: u64, file: u64| Item { domain: "witcher3".into(), mod_id: id, file_id: file, name: format!("Mod{id}"), optional: false };
+        let link = |id: u64, file: u64| nexus::NxmLink::parse(&format!("nxm://witcher3/mods/{id}/files/{file}?key=a&expires=1")).unwrap();
+        let mut all = Vec::new();
+        put(&mut all, 1, vec![item(1, 10), item(2, 20)]);
+        put(&mut all, 2, vec![item(9, 90)]);
+        // Chosen again, and one more: once each, the new ones first.
+        put(&mut all, 1, vec![item(3, 30), item(2, collections::ANY_FILE)]);
+        let of = |all: &[Page], g: u32| all.iter().filter(|p| p.appid == g).map(|p| p.item.mod_id).collect::<Vec<_>>();
+        assert_eq!((of(&all, 1), of(&all, 2)), (vec![3, 2, 1], vec![9]));
+        assert_eq!(take(&mut all, &link(3, 31)), None);
+        assert_eq!(take(&mut all, &link(2, 21)), Some(1));
+        assert_eq!(take(&mut all, &link(9, 90)), Some(2));
+        assert_eq!(of(&all, 1), [3, 1]);
+    }
 }

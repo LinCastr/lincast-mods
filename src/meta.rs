@@ -73,6 +73,53 @@ pub struct NexusInfo {
     pub picture: Option<String>,
     #[serde(default)]
     pub fetched: u64,
+    /// The files of its page, for the mods whose file is known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PageFile>,
+}
+
+/// A file of a mod's page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PageFile {
+    pub id: u64,
+    /// The files that take the place of each other, version after version, are of the same group.
+    pub group: u64,
+    pub date: u64,
+    pub version: String,
+    /// Taken off the page, or put among the old ones.
+    pub old: bool,
+    pub main: bool,
+}
+
+impl NexusInfo {
+    pub fn has_file(&self, id: u64) -> bool {
+        self.files.iter().any(|f| f.id == id)
+    }
+
+    /// The file of the page that took the place of this one.
+    fn next(&self, id: u64) -> Option<&PageFile> {
+        let mine = self.files.iter().find(|f| f.id == id)?;
+        let later = || self.files.iter().filter(|f| !f.old && f.date > mine.date);
+        let same = later().filter(|f| f.group == mine.group && f.group != 0).max_by_key(|f| f.date);
+        // The author put the new one apart: only when there is no doubt about which it is.
+        let mut mains = later().filter(|f| f.main && mine.old);
+        same.or_else(|| mains.next().filter(|_| mains.next().is_none()))
+    }
+
+    /// The version to update this mod to. By its file, when it is known: the number on the page can change
+    /// without a new file, and a page can have several files, each with its own number.
+    pub fn newer(&self, m: &crate::mods::Mod) -> Option<String> {
+        let page = self.version.as_deref();
+        match m.nexus.as_ref().filter(|n| self.has_file(n.file_id)) {
+            Some(n) => self.next(n.file_id).map(|f| if f.version.is_empty() { page.unwrap_or("?").into() } else { f.version.clone() }),
+            None => page.filter(|p| m.version.as_deref().is_some_and(|v| crate::nexus::is_newer(p, v))).map(String::from),
+        }
+    }
+}
+
+/// What the Nexus says about this mod, when it was asked.
+pub fn of<'a>(info: &'a HashMap<String, NexusInfo>, m: &crate::mods::Mod) -> Option<&'a NexusInfo> {
+    m.nexus_key.as_ref().and_then(|(d, id)| info.get(&info_key(d, *id)))
 }
 
 fn info_path() -> PathBuf {
@@ -120,6 +167,30 @@ use std::io::Read as _;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updates_go_by_the_file() {
+        let f = |id, group, old, main| PageFile { id, group, date: id, version: format!("v{id}"), old, main };
+        let info = |files| NexusInfo { version: Some("9.0".into()), files, ..Default::default() };
+        let have = |id| {
+            let mut m = crate::mods::Mod::bare("Mod");
+            m.version = Some("1.0".into());
+            m.nexus = Some(crate::records::NexusSource { domain: "witcher3".into(), mod_id: 1, file_id: id, version: None });
+            m
+        };
+        // The page's number changed, the file didn't.
+        assert_eq!(info(vec![f(1, 7, false, true)]).newer(&have(1)), None);
+        // An extra file doesn't follow the main one.
+        let two = info(vec![f(1, 7, true, true), f(2, 8, false, false), f(3, 7, false, true)]);
+        assert_eq!(two.newer(&have(1)).as_deref(), Some("v3"));
+        assert_eq!(two.newer(&have(2)), None);
+        assert_eq!(two.newer(&have(3)), None);
+        // Put apart by the author: one main file is clear, two aren't.
+        assert_eq!(info(vec![f(1, 7, true, false), f(4, 9, false, true)]).newer(&have(1)).as_deref(), Some("v4"));
+        assert_eq!(info(vec![f(1, 7, true, false), f(4, 9, false, true), f(5, 10, false, true)]).newer(&have(1)), None);
+        // A file that the page doesn't know: by the number.
+        assert_eq!(info(vec![f(3, 7, false, true)]).newer(&have(99)).as_deref(), Some("9.0"));
+    }
 
     #[test]
     fn square_thumbnail() {

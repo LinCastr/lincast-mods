@@ -563,3 +563,78 @@ msgstr "Ver las listas de Wabbajack"
 
 msgid "Download selected"
 msgstr "Descargar seleccionados"
+
+msgid "Open the download pages of the Nexus in"
+msgstr "Abrir las páginas de descarga de Nexus en"
+
+msgid "My browser"
+msgstr "Mi navegador"
+
+msgid "A window of lin-mods"
+msgstr "Una ventana de lin-mods"
+
+msgid "The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page."
+msgstr "La ventana se cierra sola después de que haces clic en el botón de descarga. La primera vez, inicias sesión en Nexus allí, en la página del propio sitio."
+
+msgid "Sign out of the Nexus in this window"
+msgstr "Cerrar la sesión de Nexus en esta ventana"
+
+msgid "Finish"
+msgstr "Finalizar"
+
+msgid "Selected"
+msgstr "Seleccionado"
+
+msgid "Unselect the update"
+msgstr "Quitar la actualización de la selección"
+
+msgid "Clear filters"
+msgstr "Quitar los filtros"
+
+msgid "Step {} of 3"
+msgstr "Paso {} de 3"
+
+msgid "Welcome to lin-mods"
+msgstr "Te damos la bienvenida a lin-mods"
+
+msgid "Your key of the Nexus"
+msgstr "Tu clave de Nexus"
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Most mods are on Nexus Mods, and the site only gives files to an app that has a key of yours. It is free, takes a minute, and you do it once."
+msgstr "La mayoría de los mods está en Nexus Mods, y el sitio solo da archivos a una app que tenga una clave tuya. Es gratis, lleva un minuto y se hace una sola vez."
+
+msgid "Thunderstore and GameBanana work without it."
+msgstr "Thunderstore y GameBanana funcionan sin ella."
+
+msgid "Open the page and sign in to the Nexus, or create an account."
+msgstr "Abre la página y entra en Nexus, o crea una cuenta."
+
+msgid "Open the page of the key"
+msgstr "Abrir la página de la clave"
+
+msgid "At the bottom of the page, under \"Personal API Key\", ask for a key and copy it."
+msgstr "Al final de la página, en \"Personal API Key\", pide una clave y cópiala."
+
+msgid "Paste it here:"
+msgstr "Pégala aquí:"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Not now"
+msgstr "Ahora no"
+
+msgid "1 mod you chose is still to be downloaded"
+msgstr "Falta descargar 1 mod que elegiste"
+
+msgid "{} mods you chose are still to be downloaded"
+msgstr "Faltan por descargar {} mods que elegiste"
+
+msgid "Forget them"
+msgstr "Olvidarlos"
+
+msgid "Continue"
+msgstr "Continuar"

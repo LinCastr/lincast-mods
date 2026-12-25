@@ -1,8 +1,9 @@
 //! "Browse" tab of a game: search the Nexus, Thunderstore or GameBanana and install from the results.
 
 use super::nexus_get::{self, Want};
-use super::{AppWindow, BrowseItem, State, install_package};
-use crate::browse::{self, Listing, Match, Sort};
+use super::versions_prompt::{self, Pick};
+use super::{AppWindow, BrowseItem, FilterItem, PickItem, State, install_package};
+use crate::browse::{self, Facets, Filter, Listing, Match, Sort};
 use crate::gamebanana;
 use crate::mods::{self, Source};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -85,8 +86,19 @@ fn downloads(n: u64) -> String {
     }
 }
 
+/// Is there a new version of the files installed from this page? `None`: they aren't known.
+fn by_file(l: &Listing, installed: &[mods::Mod], info: &std::collections::HashMap<String, crate::meta::NexusInfo>) -> Option<bool> {
+    if l.source != Some(Source::Nexus) {
+        return None;
+    }
+    let of_page = installed.iter().filter(|m| m.source == Source::Nexus && m.nexus.as_ref().is_some_and(|n| n.mod_id.to_string() == l.id));
+    let known: Vec<bool> = of_page.filter_map(|m| crate::meta::of(info, m).filter(|i| m.nexus.as_ref().is_some_and(|n| i.has_file(n.file_id))).map(|i| i.newer(m).is_some())).collect();
+    (!known.is_empty()).then(|| known.contains(&true))
+}
+
 /// Marks each result against the installed mods.
 fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn(&str) -> bool) -> Vec<Result> {
+    let info = crate::meta::load_info();
     list.into_iter()
         .map(|l| {
             // "Owner-Some_Lib" → "Some Lib".
@@ -100,7 +112,9 @@ fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn
                 0 => String::new(),
                 n => tr!("Also installs {n}: {}", "Instala junto {n}: {}", missing.join(", ")),
             };
+            let by_file = by_file(&l, installed, &info);
             let (state, note) = match browse::match_installed(&l, installed) {
+                Match::Installed { .. } if by_file.is_some() => (if by_file == Some(true) { 2 } else { 1 }, String::new()),
                 Match::Installed { newer: true } => (2, String::new()),
                 Match::Installed { .. } => (1, String::new()),
                 Match::Similar { name, from } => (3, similar_note(&name, from)),
@@ -141,9 +155,17 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     ui.set_browse_query(SharedString::new());
     ui.set_browse_items(ModelRc::default());
     ui.set_browse_status(SharedString::new());
+    let appid = g.steam.appid;
     state.browse.clear();
-    state.picked.clear();
-    ui.set_browse_picked(0);
+    // The same game again, after the Settings for example, keeps its marks.
+    if state.picked_in != appid {
+        state.picked.clear();
+        state.picked_in = appid;
+        // Categories and tags are the game's own.
+        state.filter = Filter::default();
+    }
+    show_filter(ui, state);
+    show_picked(ui, state);
     if ui.get_game_tab() == 1 {
         search(ui, state);
     }
@@ -159,6 +181,114 @@ fn find_on_gamebanana(ui: &AppWindow, g: &crate::games::Game) {
     });
 }
 
+/// What the last search on the Nexus found to filter by, and for which game.
+static FACETS: std::sync::Mutex<(String, Facets)> = std::sync::Mutex::new((String::new(), Facets { categories: Vec::new(), languages: Vec::new(), tags: Vec::new() }));
+
+/// The choices of "Added".
+const DAYS: [u64; 6] = [0, 1, 7, 14, 28, 365];
+
+fn sort_names() -> [String; 9] {
+    [
+        tr!("Downloads", "Downloads"),
+        tr!("Endorsements", "Recomendações"),
+        tr!("Unique downloads", "Downloads únicos"),
+        tr!("Newest", "Mais novos"),
+        tr!("Last updated", "Última atualização"),
+        tr!("Last comment", "Último comentário"),
+        tr!("Name", "Nome"),
+        tr!("File size", "Tamanho do arquivo"),
+        tr!("Random", "Aleatório"),
+    ]
+}
+
+fn days_name(days: u64) -> String {
+    match days {
+        0 => tr!("Any time", "Qualquer data"),
+        1 => tr!("Last 24 hours", "Últimas 24 horas"),
+        365 => tr!("Last year", "Último ano"),
+        n => tr!("Last {n} days", "Últimos {n} dias"),
+    }
+}
+
+/// The buttons of the filters, in the order of `ask_filter`.
+fn show_filter(ui: &AppWindow, state: &State) {
+    let f = &state.filter;
+    let any = || tr!("Any", "Qualquer");
+    let item = |name: String, value: String, on: bool| FilterItem { name: name.into(), value: value.into(), on };
+    let tags = if f.tags.is_empty() { any() } else { f.tags.join(", ") };
+    let items = vec![
+        item(tr!("Sort by", "Ordenar por"), sort_names()[f.sort].clone(), f.sort > 0),
+        item(tr!("Added", "Adicionado"), days_name(f.days), f.days > 0),
+        item(tr!("Category", "Categoria"), f.category.clone().unwrap_or_else(any), f.category.is_some()),
+        item(tr!("Language", "Idioma"), f.language.clone().unwrap_or_else(any), f.language.is_some()),
+        item(tr!("Tags", "Etiquetas"), tags, !f.tags.is_empty()),
+    ];
+    ui.set_browse_filters(ModelRc::new(VecModel::from(items)));
+}
+
+/// Opens the choices of a filter: 0 order, 1 when it was added, 2 category, 3 language, 4 tags.
+pub fn ask_filter(ui: &AppWindow, state: &mut State, which: usize) {
+    let f = state.filter.clone();
+    let plain = |title: String, current: bool| PickItem { title: title.into(), detail: Default::default(), current };
+    let (title, items, values) = match which {
+        0 => (tr!("Sort by", "Ordenar por"), sort_names().into_iter().enumerate().map(|(i, n)| plain(n, i == f.sort)).collect::<Vec<_>>(), Vec::new()),
+        1 => (tr!("Added", "Adicionado"), DAYS.iter().map(|d| plain(days_name(*d), *d == f.days)).collect(), Vec::new()),
+        _ => {
+            let domain = state.game().map(|g| g.nexus_domain()).unwrap_or_default();
+            let facets = FACETS.lock().unwrap_or_else(|e| e.into_inner());
+            let all = match which {
+                2 => &facets.1.categories,
+                3 => &facets.1.languages,
+                _ => &facets.1.tags,
+            };
+            if facets.0 != domain || all.is_empty() {
+                return super::set_msg(ui, tr!("The Nexus hasn't sent this list yet.", "O Nexus ainda não enviou esta lista."), false);
+            }
+            let (title, chosen) = match which {
+                2 => (tr!("Category", "Categoria"), f.category.into_iter().collect::<Vec<_>>()),
+                3 => (tr!("Language", "Idioma"), f.language.into_iter().collect()),
+                _ => (tr!("Tags", "Etiquetas"), f.tags),
+            };
+            // The chosen tags come first, to be taken out.
+            let mut all = all.clone();
+            all.sort_by_key(|(name, _)| !(which == 4 && chosen.contains(name)));
+            let mut items = vec![plain(tr!("Any", "Qualquer"), chosen.is_empty())];
+            items.extend(all.iter().map(|(name, n)| {
+                let on = chosen.contains(name);
+                let detail = if on && which == 4 { tr!("Chosen: click to take it out", "Escolhida: clique para tirar") } else { tr!("{n} mods", "{n} mods") };
+                PickItem { title: name.clone().into(), detail: detail.into(), current: on && which != 4 }
+            }));
+            (title, items, all.into_iter().map(|(name, _)| name).collect())
+        }
+    };
+    versions_prompt::show(ui, state, &title, items, Pick::Filter(which, values));
+}
+
+/// The choice `i` of a filter.
+pub fn set_filter(ui: &AppWindow, state: &mut State, which: usize, values: Vec<String>, i: usize) {
+    let value = i.checked_sub(1).and_then(|i| values.get(i)).cloned();
+    let f = &mut state.filter;
+    match which {
+        0 => f.sort = i.min(browse::NEXUS_SORTS.len() - 1),
+        1 => f.days = DAYS.get(i).copied().unwrap_or(0),
+        2 => f.category = value,
+        3 => f.language = value,
+        _ => match value {
+            None => f.tags.clear(),
+            Some(t) if f.tags.contains(&t) => f.tags.retain(|x| *x != t),
+            Some(t) => f.tags.push(t),
+        },
+    }
+    show_filter(ui, state);
+    search(ui, state);
+}
+
+pub fn clear_filter(ui: &AppWindow, state: &mut State) {
+    state.filter = Filter { sort: state.filter.sort, ..Default::default() };
+    show_filter(ui, state);
+    search(ui, state);
+}
+
 pub fn search(ui: &AppWindow, state: &mut State) {
     let Some(game) = state.game().cloned() else { return };
     state.browse_gen += 1;
@@ -171,6 +301,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         _ => Sort::Popular,
     };
     let hidden = ui.get_browse_hidden();
+    let filter = state.filter.clone();
     ui.set_browse_loading(true);
     ui.set_browse_status(SharedString::new());
     let weak = ui.as_weak();
@@ -182,7 +313,10 @@ pub fn search(ui: &AppWindow, state: &mut State) {
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },
             3 => gamebanana::search(&game, &query, sort, hidden),
-            _ => browse::nexus_search(&domain, &query, sort, hidden),
+            _ => browse::nexus_search(&domain, &query, &filter, hidden).map(|(list, facets)| {
+                *FACETS.lock().unwrap_or_else(|e| e.into_inner()) = (domain.clone(), facets);
+                list
+            }),
         };
         let installed = mods::list(&game);
         let plugins = game.dir().join("BepInEx/plugins");
@@ -284,30 +418,66 @@ fn same(a: &Listing, b: &Listing) -> bool {
     a.source == b.source && a.id == b.id
 }
 
+/// Is this mod of the Nexus among the chosen ones?
+pub fn is_picked(state: &State, nexus_id: &str) -> bool {
+    state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus) && p.listing.id == nexus_id)
+}
+
 /// Marks a result to be installed with others, or takes the mark off. The marks stay in the next
 /// searches, on the other sites too.
 pub fn pick(ui: &AppWindow, state: &mut State, id: &str) {
-    let Some((at, r)) = state.browse.iter().enumerate().find(|(_, r)| r.listing.id == id) else { return };
+    let Some(r) = state.browse.iter().find(|r| r.listing.id == id).cloned() else { return };
+    toggle(ui, state, r);
+}
+
+/// The same, for the update of an installed mod.
+pub fn pick_update(ui: &AppWindow, state: &mut State, w: &Want) {
+    let listing = Listing { source: Some(Source::Nexus), id: w.mod_id.to_string(), name: w.name.clone(), ..Default::default() };
+    toggle(ui, state, Result { listing, state: 2, note: String::new() });
+}
+
+fn toggle(ui: &AppWindow, state: &mut State, r: Result) {
     match state.picked.iter().position(|p| same(&p.listing, &r.listing)) {
         Some(i) => drop(state.picked.remove(i)),
-        None => state.picked.push(r.clone()),
+        None => state.picked.push(r),
     }
-    // Only this row: a new list would take the keyboard away from it.
+    show_picked(ui, state);
+}
+
+/// Shows the marks in both tabs. Only the rows that change: a new list would take the keyboard away from it.
+fn show_picked(ui: &AppWindow, state: &State) {
     let items = ui.get_browse_items();
-    if let Some(mut row) = items.row_data(at) {
-        row.picked = !row.picked;
-        items.set_row_data(at, row);
+    for (at, r) in state.browse.iter().enumerate() {
+        let picked = state.picked.iter().any(|p| same(&p.listing, &r.listing));
+        if let Some(mut row) = items.row_data(at).filter(|row| row.picked != picked) {
+            row.picked = picked;
+            items.set_row_data(at, row);
+        }
+    }
+    let mods = ui.get_mods();
+    for at in 0..mods.row_count() {
+        let Some(mut row) = mods.row_data(at) else { continue };
+        let queued = !row.nexus_id.is_empty() && is_picked(state, &row.nexus_id);
+        if row.queued != queued {
+            row.queued = queued;
+            mods.set_row_data(at, row);
+        }
     }
     ui.set_browse_picked(state.picked.len() as i32);
+    ui.set_picked_pages(!ui.get_nexus_premium() && state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus)));
 }
 
 pub fn clear_picked(ui: &AppWindow, state: &mut State) {
     state.picked.clear();
-    refresh_items(ui, state);
+    show_picked(ui, state);
 }
 
 /// "Download" with several marked: asks first when there is something to say about one of them.
 pub fn ask_picked(ui: &AppWindow, state: &mut State) {
+    // Before the marks go away.
+    if state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus)) && !nexus_get::ready(ui) {
+        return;
+    }
     let notes: Vec<String> = state.picked.iter().filter(|r| !r.note.is_empty()).map(|r| format!("{}: {}.", r.listing.name, r.note)).collect();
     if notes.is_empty() {
         return get_picked(ui, state);
@@ -319,7 +489,7 @@ pub fn ask_picked(ui: &AppWindow, state: &mut State) {
 fn get_picked(ui: &AppWindow, state: &mut State) {
     let Some(game) = state.game().cloned() else { return };
     let picked = std::mem::take(&mut state.picked);
-    refresh_items(ui, state);
+    show_picked(ui, state);
     let installed = mods::list(&game);
     let (mut packages, mut wants) = (Vec::new(), Vec::new());
     for r in &picked {
