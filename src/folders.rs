@@ -1,6 +1,7 @@
 //! Games where each mod has a folder of its own, and the game keeps the list that says which one goes first:
-//! The Witcher 3 (`mods.settings`, the lowest number wins) and Kingdom Come: Deliverance (`Mods/mod_order.txt`,
-//! the last line wins). This brings those lists in line with the order of the app.
+//! The Witcher 3 (`mods.settings`, the lowest number wins), Kingdom Come: Deliverance (`Mods/mod_order.txt`,
+//! the last line wins) and Lenny's Mod Loader of Red Dead Redemption 2 (`lml/mods.xml`, the last one wins). This
+//! brings those lists in line with the order of the app.
 
 use crate::deploy::Deploy;
 use crate::games::{Game, Loader};
@@ -18,11 +19,16 @@ const PRIORITY: &str = "Priority";
 enum Kind {
     Witcher,
     KingdomCome,
+    Lenny,
 }
 
 /// Kingdom Come II isn't here: its list has to name the mods of the Steam Workshop too, or they don't load.
 fn kind(g: &Game) -> Option<Kind> {
-    match g.def.filter(|_| g.loader == Loader::Files)?.nexus.as_deref()? {
+    let def = g.def.filter(|_| g.loader == Loader::Files)?;
+    if def.lml {
+        return Some(Kind::Lenny);
+    }
+    match def.nexus.as_deref()? {
         "witcher3" => Some(Kind::Witcher),
         "kingdomcomedeliverance" => Some(Kind::KingdomCome),
         _ => None,
@@ -68,6 +74,7 @@ pub fn sync(g: &Game) -> Result<()> {
     match kind(g) {
         Some(Kind::Witcher) => witcher(g),
         Some(Kind::KingdomCome) => kingdom_come(g),
+        Some(Kind::Lenny) => lenny(g),
         None => Ok(()),
     }
 }
@@ -248,6 +255,128 @@ fn order_list(old: Option<&str>, own: bool, before: &[String], mine: &[String], 
     Some(text)
 }
 
+/// The folders of Lenny's Mod Loader that the mods brought, as its list says them, the one that wins last.
+fn manifests(recs: &Records) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in recs.mods.iter().filter(|r| r.off.is_none()) {
+        let mut own: Vec<&str> = r.files.iter().filter_map(|f| {
+            let (dir, name) = f.rsplit_once('/')?;
+            let (top, folder) = dir.split_once('/')?;
+            (same(name, "install.xml") && same(top, "lml")).then_some(folder)
+        }).collect();
+        own.sort_by_key(|f| (f.matches('/').count(), f.to_lowercase()));
+        for f in own {
+            // One inside another belongs to it.
+            if !out.iter().any(|o| same(o, f) || f.to_lowercase().starts_with(&format!("{}/", o.to_lowercase()))) {
+                out.push(f.into());
+            }
+        }
+    }
+    out
+}
+
+/// The loader makes the list when the game opens, and adds to it the folders that aren't there.
+fn lenny(g: &Game) -> Result<()> {
+    let mut recs = records::load(g.steam.appid);
+    let mine = manifests(&recs);
+    if mine.is_empty() && recs.listed.is_empty() {
+        return Ok(());
+    }
+    let find = |dir: PathBuf, n: &str| fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|f| same(&f.to_string_lossy(), n)));
+    let dir = find(g.dir().to_path_buf(), "lml").unwrap_or_else(|| g.dir().join("lml"));
+    let at = find(dir.clone(), "mods.xml").unwrap_or_else(|| dir.join("mods.xml"));
+    let old = match fs::read(&at) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        r => Some(crate::fomod::decode(&r.with_context(|| at.display().to_string())?)),
+    };
+    let gone: Vec<String> = recs.listed.iter().filter(|l| !mine.iter().any(|m| same(m, l))).cloned().collect();
+    let new = lenny_list(old.as_deref(), recs.order_file, &gone, &mine).with_context(|| at.display().to_string())?;
+    let own = new.is_some() && (recs.order_file || old.is_none());
+    let listed = if new.is_some() { mine } else { Vec::new() };
+    if new == old && own == recs.order_file && listed == recs.listed {
+        return Ok(());
+    }
+    let mut tx = Deploy::new(g.dir());
+    if new != old {
+        closed(g)?;
+        match &new {
+            Some(text) => {
+                let tmp = records::data_dir().join(format!("{}.order.tmp", g.steam.appid));
+                fs::write(&tmp, text)?;
+                let copied = tx.copy(&tmp, &at);
+                let _ = fs::remove_file(&tmp);
+                copied?;
+            }
+            None => {
+                tx.set_aside(&at)?;
+            }
+        }
+    }
+    (recs.order_file, recs.listed) = (own, listed);
+    records::save(g.steam.appid, &recs)?;
+    tx.commit();
+    Ok(())
+}
+
+/// What `mods.xml` should say; `None`: there should be none. `own`: the app made the one there is. `gone`: mods
+/// that the app had put in it. What the user chose in the loader's own program (off, overwrite, groups) stays.
+fn lenny_list(old: Option<&str>, own: bool, gone: &[String], mine: &[String]) -> Result<Option<String>> {
+    // With one mod there is nothing to say.
+    if old.is_none() && mine.len() < 2 {
+        return Ok(None);
+    }
+    let plain = |s: &str| s.trim().replace('\\', "/").trim_matches('/').to_lowercase();
+    let has = |l: &[String], n: &str| l.iter().any(|x| plain(x) == plain(n));
+    let text = old.unwrap_or("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ModsManager/>").trim_start_matches('\u{feff}');
+    let doc = roxmltree::Document::parse(text)?;
+    let root = doc.root_element();
+    if !root.has_tag_name("ModsManager") {
+        bail!("<{}>", root.tag_name().name());
+    }
+    let of = |tag: &'static str| root.children().filter(move |n| n.has_tag_name(tag)).flat_map(|n| n.children()).filter(|n| n.has_tag_name("Mod"));
+    let mods: Vec<(&str, &str)> = of("Mods").map(|n| (n.attribute("folder").unwrap_or(""), &text[n.range()])).collect();
+    let order: Vec<&str> = of("LoadOrder").map(|n| n.text().unwrap_or("").trim()).collect();
+
+    let kept: Vec<(&str, &str)> = mods.iter().filter(|(f, _)| !has(gone, f)).copied().collect();
+    let mut new: Vec<String> = order.iter().filter(|f| !has(gone, f)).map(|f| f.to_string()).collect();
+    let mut added: Vec<&String> = Vec::new();
+    if mine.len() > 1 {
+        added = mine.iter().filter(|m| !kept.iter().any(|(f, _)| plain(f) == plain(m))).collect();
+        // The places that the app's mods have stay theirs; the new ones go to the end.
+        let places: Vec<usize> = (0..new.len()).filter(|i| has(mine, &new[*i])).collect();
+        let mut in_order = mine.iter().map(|m| new.iter().find(|n| plain(n) == plain(m)).unwrap_or(m).clone()).collect::<Vec<_>>().into_iter();
+        for i in places {
+            new[i] = in_order.next().unwrap_or_default();
+        }
+        new.extend(in_order);
+    }
+    if kept.is_empty() && added.is_empty() && (own || old.is_none()) {
+        return Ok(None);
+    }
+    if added.is_empty() && kept.len() == mods.len() && new == order {
+        return Ok(old.map(String::from));
+    }
+    let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let mut out = format!("{}<ModsManager>\n  <Mods>\n", &text[..root.range().start]);
+    for (_, raw) in kept {
+        out += &format!("    {raw}\n");
+    }
+    for m in added {
+        let m = safe(m);
+        out += &format!("    <Mod folder=\"{m}\">\n      <Name>{m}</Name>\n      <Enabled>true</Enabled>\n      <Overwrite>false</Overwrite>\n      <DisabledGroups />\n    </Mod>\n");
+    }
+    out += "  </Mods>\n  <LoadOrder>\n";
+    for m in &new {
+        out += &format!("    <Mod>{}</Mod>\n", safe(m));
+    }
+    out += "  </LoadOrder>\n";
+    for n in root.children().filter(|n| n.is_element() && !n.has_tag_name("Mods") && !n.has_tag_name("LoadOrder")) {
+        out += &format!("  {}\n", &text[n.range()]);
+    }
+    out += "</ModsManager>\n";
+    Ok(Some(out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,6 +398,31 @@ mod tests {
         let new = priorities("", &[], &v(&["modA", "modB"]), Some("mod0000_MergedFiles"));
         assert!(new.contains("[mod0000_MergedFiles]\r\nEnabled=1\r\nPriority=1\r\n") && new.contains("[modA]\r\nEnabled=1\r\nPriority=2\r\n") && new.contains("[modB]\r\nEnabled=1\r\nPriority=3\r\n"), "{new}");
         assert_eq!(priorities(&priorities("", &[], &v(&["modA", "modB"]), None), &v(&["modA", "modB"]), &[], None), "");
+    }
+
+    #[test]
+    fn lennys_list_keeps_what_the_user_chose() {
+        let order = |t: &str| {
+            let doc = roxmltree::Document::parse(t).unwrap();
+            let names = |tag: &str| doc.descendants().filter(|n| n.has_tag_name("Mod") && n.parent().unwrap().has_tag_name(tag)).map(|n| n.attribute("folder").or(n.text()).unwrap().to_string()).collect::<Vec<_>>();
+            assert_eq!(names("Mods").len(), names("LoadOrder").len());
+            names("LoadOrder").join(" ")
+        };
+        let list = |old: Option<&str>, own, gone: &[&str], mine: &[&str]| lenny_list(old, own, &v(gone), &v(mine)).unwrap();
+        assert_eq!(list(None, false, &[], &["A"]), None);
+        let new = list(None, false, &[], &["B & C", "A/In"]).unwrap();
+        assert_eq!(order(&new), "B & C A/In");
+        assert_eq!(list(Some(&new), true, &[], &["B & C", "A/In"]).unwrap(), new);
+        // As the loader writes it, with one that the user put there and one that they turned off.
+        let old = "\u{feff}<?xml version=\"1.0\"?>\r\n<ModsManager>\r\n<Mods><Mod folder=\"A\\In\"><Name>The A</Name><Enabled>false</Enabled></Mod><Mod folder=\"Hers\"><Overwrite>true</Overwrite></Mod><Mod folder=\"b\"/></Mods><LoadOrder><Mod>A\\In</Mod><Mod>Hers</Mod><Mod>b</Mod></LoadOrder><Other x=\"1\"/></ModsManager>";
+        assert_eq!(list(Some(old), false, &[], &["A/In", "B"]).unwrap(), old);
+        let new = list(Some(old), false, &[], &["B", "New", "A/In"]).unwrap();
+        assert_eq!(order(&new), "b Hers New A\\In");
+        assert!(new.contains("<Enabled>false</Enabled>") && new.contains("<Overwrite>true</Overwrite>") && new.contains("<Other x=\"1\"/>"), "{new}");
+        let new = list(Some(&new), false, &["A/In", "New"], &["B"]).unwrap();
+        assert_eq!(order(&new), "b Hers");
+        assert_eq!(list(Some(&list(None, false, &[], &["A", "B"]).unwrap()), true, &["A", "B"], &[]), None);
+        assert!(lenny_list(Some("<html/>"), false, &[], &v(&["A", "B"])).is_err() && lenny_list(Some("<Mods"), false, &[], &v(&["A", "B"])).is_err());
     }
 
     #[test]

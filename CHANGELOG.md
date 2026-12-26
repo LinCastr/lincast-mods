@@ -13,6 +13,7 @@
   Nothing changes in the game: the lists you already have are shown the other way around.
 - The Order tab now also decides in The Witcher 3 and Kingdom Come: Deliverance, whose mods have a folder each: the app
   writes the order to the list that the game reads.
+- And in Red Dead Redemption 2, for the mods of Lenny's Mod Loader (`lml/mods.xml`).
 - The saves are copied when the mods change, and the last 5 copies are kept: profile menu › "Copies of the saves…" goes
   back to one, or makes one now. `lin-mods saves <game>` does the same.
 - An update of the game, or "Verify integrity" in Steam, puts the game's files back over the ones of the mods and says

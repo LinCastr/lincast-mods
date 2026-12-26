@@ -1917,6 +1917,24 @@ fn the_order_goes_to_the_games_own_list() {
     assert_eq!(read(list.clone()), "byhand\nbeta\nalpha");
     h.ok(&["restore", "379430"]);
     assert!(!list.exists() && k.join("Mods/byhand").is_dir());
+
+    let r = h.game(1174180, "Red Dead Redemption 2", &["RDR2.exe", "x64/a.rpf"]);
+    let list = r.join("lml/mods.xml");
+    for n in ["One", "Two", "Three"] {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("{n}/install.xml"), "<EasyInstall/>"), (&format!("{n}/stream/a.ytd"), n)]);
+        h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    }
+    let order = || read(list.clone()).split("<LoadOrder>").nth(1).unwrap().split("<Mod>").skip(1).map(|m| m.split('<').next().unwrap().to_string()).collect::<Vec<_>>().join(" ");
+    // The loader uses the last one.
+    assert_eq!(order(), "One Two Three");
+    h.ok(&["order", "1174180", "One", "1"]);
+    assert_eq!(order(), "Two Three One");
+    h.ok(&["disable", "1174180", "Three"]);
+    assert_eq!(order(), "Two One");
+    h.ok(&["enable", "1174180", "Three"]);
+    assert_eq!(order().split(' ').count(), 3);
+    h.ok(&["restore", "1174180"]);
+    assert!(!list.exists());
 }
 
 /// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.
