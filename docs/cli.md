@@ -1,6 +1,6 @@
 # Command line
 
-Without a command, `lin-mods` opens the window. The commands go after the name, as in `lin-mods games`:
+Without a command, `linmods` opens the window. The commands go after the name, as in `linmods games`:
 
 ```
 update                          update the app itself (the builds from the releases page)

@@ -2,7 +2,7 @@
 //! clicks on the site's button, as in any browser, and the nxm:// link that comes out of it goes to the app.
 //! It never clicks, fills in or reads anything on the page.
 //!
-//! It is another process (`lin-mods web <page>`): a page that breaks doesn't take the app with it. WebKitGTK
+//! It is another process (`linmods web <page>`): a page that breaks doesn't take the app with it. WebKitGTK
 //! is loaded while running, so the app starts without it, and then pages open in the user's browser.
 
 use anyhow::{Result, bail};
@@ -198,8 +198,8 @@ fn visit(page: &CStr) {
     let key = page.to_bytes().ends_with(b"/settings/api-keys");
     KEY_PAGE.store(key, Relaxed);
     let hint = match key {
-        true => tr!("At the bottom of the page, create your personal key and copy it to lin-mods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do lin-mods"),
-        false => tr!("Click the download button: the mod goes to lin-mods", "Clique no botão de download: o mod vai para o lin-mods"),
+        true => tr!("At the bottom of the page, create your personal key and copy it to linmods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do linmods"),
+        false => tr!("Click the download button: the mod goes to linmods", "Clique no botão de download: o mod vai para o linmods"),
     };
     if let Ok(hint) = CString::new(hint) {
         c!(gtk_header_bar_set_subtitle(BAR.load(Relaxed) => P, hint.as_ptr() => *const c_char));
@@ -292,7 +292,7 @@ fn connect(object: P, signal: &CStr, f: P, data: P) {
     c!(g_signal_connect_data(object => P, signal.as_ptr() => *const c_char, f => P, data => P, std::ptr::null_mut() => P, 0 => c_int) -> u64);
 }
 
-/// `lin-mods web <page>`: the window. More pages come through stdin, one per line; it closes with the app.
+/// `linmods web <page>`: the window. More pages come through stdin, one per line; it closes with the app.
 pub fn run(page: &str) -> Result<()> {
     if !page.starts_with(&site()) {
         bail!("{}", tr!("not a page of the Nexus", "não é uma página do Nexus"));
@@ -301,7 +301,7 @@ pub fn run(page: &str) -> Result<()> {
         bail!("{}", tr!("WebKitGTK is not installed", "o WebKitGTK não está instalado"));
     }
     let null: P = std::ptr::null_mut();
-    c!(g_set_prgname(c"lin-mods".as_ptr() => *const c_char));
+    c!(g_set_prgname(c"linmods".as_ptr() => *const c_char));
     if c!(gtk_init_check(null => P, null => P) -> c_int) == 0 {
         bail!("{}", tr!("no display to open a window on", "não há tela para abrir uma janela"));
     }
@@ -325,7 +325,7 @@ pub fn run(page: &str) -> Result<()> {
 
     let window = c!(gtk_window_new(0 => c_int) -> P);
     let bar = c!(gtk_header_bar_new() -> P);
-    let title = CString::new("Nexus Mods - lin-mods")?;
+    let title = CString::new("Nexus Mods - linmods")?;
     let stack = c!(gtk_stack_new() -> P);
     BAR.store(bar, Relaxed);
     STACK.store(stack, Relaxed);

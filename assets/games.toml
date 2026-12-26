@@ -1,4 +1,4 @@
-# Games lin-mods knows. Your own go in ~/.config/lin-mods/games/*.toml, in the same
+# Games linmods knows. Your own go in ~/.config/linmods/games/*.toml, in the same
 # format, and win over the ones here. See docs/games.md.
 
 [[game]]
@@ -213,11 +213,11 @@ steam = [1086940]
 loader = "files"
 nexus = "baldursgate3"
 user = "AppData/Local/Larian Studios/Baldur's Gate 3"
-mods = ".lin-mods-user/Mods"
+mods = ".linmods-user/Mods"
 modsettings = "AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/modsettings.lsx"
 roots = ["Data", "bin"]
 beside = { "DWrite.dll" = "bin", "bink2w64.dll" = "bin", "NativeMods/" = "bin", "Public/" = "Data", "Generated/" = "Data" }
-loose = { pak = ".lin-mods-user/Mods" }
+loose = { pak = ".linmods-user/Mods" }
 dlls = ["bin/DWrite.dll"]
 saves = ["AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames"]
 needs = [
@@ -408,7 +408,7 @@ roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
 needs = [
-    { name = "REFramework", mods = ".lin-mods-paks/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = ".linmods-paks/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
     { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
     { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
 ]
@@ -483,11 +483,11 @@ steam = [1222670]
 loader = "files"
 nexus = "thesims4"
 user = "Documents/Electronic Arts/The Sims 4"
-mods = ".lin-mods-user/Mods"
-roots = [".lin-mods-user"]
+mods = ".linmods-user/Mods"
+roots = [".linmods-user"]
 # Scripts load from "Mods" itself or one folder below it.
-beside = { "Mods/" = ".lin-mods-user", "Tray/" = ".lin-mods-user" }
-loose = { package = ".lin-mods-user/Mods", ts4script = ".lin-mods-user/Mods", trayitem = ".lin-mods-user/Tray", blueprint = ".lin-mods-user/Tray", bpi = ".lin-mods-user/Tray", householdbinary = ".lin-mods-user/Tray", hhi = ".lin-mods-user/Tray", sgi = ".lin-mods-user/Tray", room = ".lin-mods-user/Tray", rmi = ".lin-mods-user/Tray" }
+beside = { "Mods/" = ".linmods-user", "Tray/" = ".linmods-user" }
+loose = { package = ".linmods-user/Mods", ts4script = ".linmods-user/Mods", trayitem = ".linmods-user/Tray", blueprint = ".linmods-user/Tray", bpi = ".linmods-user/Tray", householdbinary = ".linmods-user/Tray", hhi = ".linmods-user/Tray", sgi = ".linmods-user/Tray", room = ".linmods-user/Tray", rmi = ".linmods-user/Tray" }
 saves = ["Documents/Electronic Arts/The Sims 4/saves"]
 
 [[game]]
@@ -536,7 +536,7 @@ steam = [47810, 17450]
 loader = "files"
 nexus = "dragonage"
 user = "Documents/BioWare/Dragon Age"
-mods = ".lin-mods-user/packages/core/override"
+mods = ".linmods-user/packages/core/override"
 addins = "Documents/BioWare/Dragon Age/Settings/AddIns.xml"
 settings = ["Documents/BioWare/Dragon Age/Settings/DragonAge.ini", "Documents/BioWare/Dragon Age/Settings/KeyBindings.ini"]
 saves = ["Documents/BioWare/Dragon Age/Characters"]

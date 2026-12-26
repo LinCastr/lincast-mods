@@ -34,7 +34,7 @@ fn get(path: &str, query: &[(&str, &str)]) -> Result<Value> {
     let test = if cfg!(debug_assertions) { std::env::var("LINMODS_GAMEBANANA").ok() } else { None };
     let base = test.unwrap_or_else(|| "https://gamebanana.com/apiv11".into());
     let mut req = ureq::AgentBuilder::new()
-        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("linmods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(30))
         .build()

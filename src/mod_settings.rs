@@ -442,7 +442,7 @@ pub fn set(g: &Game, path: &str, i: usize, section: &str, key: &str, value: &str
 }
 
 fn write(dir: &Path, at: &Path, text: &str) -> Result<()> {
-    let tmp = std::env::temp_dir().join(format!("lin-mods-setting-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("linmods-setting-{}", std::process::id()));
     let result = (|| {
         fs::write(&tmp, text)?;
         let mut tx = Deploy::new(dir);

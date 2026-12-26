@@ -146,13 +146,17 @@ fn change(g: &SteamGame, name: &str, with: impl FnOnce(&str) -> String) -> Resul
         return Ok(());
     }
     // The registry as it was before the app ever touched it.
-    let backup = prefix.join(format!("{name}.lin-mods-backup"));
-    // From when the app was called lincast-mods.
-    let _ = fs::rename(prefix.join(format!("{name}.lincast-backup")), &backup);
+    let backup = prefix.join(format!("{name}.linmods-backup"));
+    // From when the app had other names.
+    for old in ["lincast", "lin-mods"] {
+        if !backup.exists() {
+            let _ = fs::rename(prefix.join(format!("{name}.{old}-backup")), &backup);
+        }
+    }
     if !backup.exists() {
         fs::copy(&file, &backup)?;
     }
-    let tmp = prefix.join(format!("{name}.lin-mods-tmp"));
+    let tmp = prefix.join(format!("{name}.linmods-tmp"));
     fs::write(&tmp, new)?;
     fs::set_permissions(&tmp, fs::metadata(&file)?.permissions())?;
     fs::rename(&tmp, &file).with_context(|| tr!("saving {}", "salvando {}", file.display()))

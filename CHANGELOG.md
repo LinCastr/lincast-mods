@@ -1,8 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The app is now called linmods** (it was lin-mods). Settings, mods, profiles and downloads move
+  over the first time it opens.
+
 ## 0.2.4
 
-- The download pages of the Nexus open in a window of lin-mods. You click the site's button; the window goes on
+- The download pages of the Nexus open in a window of linmods. You click the site's button; the window goes on
   to the next mod and closes after the last one. It needs WebKitGTK (`webkit2gtk-4.1`). Without it, or if you
   choose so in Settings ("Website links"), they open in the browser as before.
 - Without Premium, "Download" and "Update" on mods of the Nexus gather them instead of opening each page at once.
@@ -10,13 +15,13 @@
 - The first time it opens, the app helps to get the API key of the Nexus and to save it, in three steps. A download
   without the key opens the same help.
 - Mods whose page wasn't clicked yet stay in a list, also after closing the window or the app: "Continue", at the
-  bottom of the Mods and Browse tabs, goes on with them. In lin-mods' window, the next two pages load ahead.
+  bottom of the Mods and Browse tabs, goes on with them. In linmods' window, the next two pages load ahead.
 - Updates of the Nexus go by the file you have, not by the number on the page: no more notices when only the page
   changed, and each file of a page with several is looked at by itself.
 - The Browse tab filters the Nexus as the site does: when a mod was added, category, language and tags, and nine ways
   to sort.
 - Updates of mods from the Nexus are found without an API key, and "Update all" is in the Browse tab too.
-- The page where the key is made opens in lin-mods' window too.
+- The page where the key is made opens in linmods' window too.
 - Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
   instead of taking its place.
 - Fixed: pages of the Nexus didn't open when the browser is a Flatpak and Flatpak's documents folder had
@@ -24,9 +29,9 @@
 
 ## 0.2.3
 
-- **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
+- **The app is now called linmods** (it was lincast-mods). Settings, mods, profiles, downloads, the
   Nexus key and the menu entry move over by themselves the first time it opens. The command is
-  `lin-mods`.
+  `linmods`.
 - Fixed: the app closed when a mod came back from the site while the Browse tab was open.
 - Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
   Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
@@ -152,4 +157,4 @@ Both update themselves; there is a switch in Settings.
 
 Known limits: the Bethesda games, FOMOD, collections with a Premium account and profile codes were
 tested with made-up files, not yet with the real thing. If something goes wrong,
-[open an issue](https://github.com/LinCastr/lincast-mods/issues).
+[open an issue](https://github.com/LinCastr/linmods/issues).

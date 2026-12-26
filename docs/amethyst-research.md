@@ -27,5 +27,5 @@ license as this project, so parts can be ported with credit). Read on 2026-10-11
 - **Deployment**: they use a staging folder + hardlinks/symlinks/VFS and profiles, MO2
   style, with a "restore" that returns the game folder to its original state. Safer, much
   more complex. Here it is a direct copy for now, and disabling moves the mod to
-  `.lin-mods-disabled/`.
+  `.linmods-disabled/`.
 - **Interface**: theirs is dense, MO2 style. Ours is for people who have never modded.

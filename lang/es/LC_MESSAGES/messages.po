@@ -471,8 +471,8 @@ msgstr "{name}: no se encontró en Nexus; búscalo en la página del mod."
 msgid "Copied. Look it over before you post it."
 msgstr "Copiado. Revísalo antes de publicarlo."
 
-msgid "Couldn't copy (wl-copy or xclip is missing). In a terminal, use: lin-mods diagnose"
-msgstr "No se pudo copiar (falta wl-copy o xclip). En una terminal, usa: lin-mods diagnose"
+msgid "Couldn't copy (wl-copy or xclip is missing). In a terminal, use: linmods diagnose"
+msgstr "No se pudo copiar (falta wl-copy o xclip). En una terminal, usa: linmods diagnose"
 
 msgid "1 mod has a new version."
 msgstr "1 mod tiene una versión nueva."
@@ -966,8 +966,8 @@ msgstr "{} creó 1 archivo. Está en la lista como un mod."
 msgid "{} made {n} files. They are in the list as a mod."
 msgstr "{} creó {n} archivos. Están en la lista como un mod."
 
-msgid "lin-mods {v} was installed. It opens the next time you start the app."
-msgstr "Se instaló lin-mods {v}. Se abre la próxima vez que inicies la app."
+msgid "linmods {v} was installed. It opens the next time you start the app."
+msgstr "Se instaló linmods {v}. Se abre la próxima vez que inicies la app."
 
 msgid "This is the latest version."
 msgstr "Esta es la última versión."
@@ -1083,11 +1083,11 @@ msgstr "este BepInEx no tiene un script de inicio para Linux"
 msgid "Steam not found (looked in ~/.local/share/Steam, ~/.steam and the Flatpak folder)"
 msgstr "no se encontró Steam (se buscó en ~/.local/share/Steam, ~/.steam y la carpeta de Flatpak)"
 
-msgid "lin-mods {v} was installed."
-msgstr "Se instaló lin-mods {v}."
+msgid "linmods {v} was installed."
+msgstr "Se instaló linmods {v}."
 
-msgid "No game with a mod loader. `lin-mods unity` lists Unity games that can get one."
-msgstr "No hay ningún juego con cargador de mods. `lin-mods unity` lista los juegos de Unity que pueden tener uno."
+msgid "No game with a mod loader. `linmods unity` lists Unity games that can get one."
+msgstr "No hay ningún juego con cargador de mods. `linmods unity` lista los juegos de Unity que pueden tener uno."
 
 msgid "No mods installed."
 msgstr "No hay mods instalados."
@@ -1152,8 +1152,8 @@ msgstr "añadido: {}"
 msgid "No Unity game without a loader."
 msgstr "No hay ningún juego de Unity sin cargador."
 
-msgid "Proton still has to be told to load it: {e:#}. Then run `lin-mods fix`."
-msgstr "Todavía falta decirle a Proton que lo cargue: {e:#}. Después ejecuta `lin-mods fix`."
+msgid "Proton still has to be told to load it: {e:#}. Then run `linmods fix`."
+msgstr "Todavía falta decirle a Proton que lo cargue: {e:#}. Después ejecuta `linmods fix`."
 
 msgid "this game is not on Thunderstore"
 msgstr "este juego no está en Thunderstore"
@@ -1668,8 +1668,8 @@ msgstr "Los mods están como antes."
 msgid "Off now: {}"
 msgstr "Desactivados ahora: {}"
 
-msgid "Suspects: {left}. Open the game. Is the problem still there? `lin-mods hunt <game> yes`, `no` or `stop`"
-msgstr "Sospechosos: {left}. Abre el juego. ¿El problema sigue? `lin-mods hunt <juego> yes` (sí), `no` o `stop` (parar)"
+msgid "Suspects: {left}. Open the game. Is the problem still there? `linmods hunt <game> yes`, `no` or `stop`"
+msgstr "Sospechosos: {left}. Abre el juego. ¿El problema sigue? `linmods hunt <juego> yes` (sí), `no` o `stop` (parar)"
 
 msgid "The problem goes away without {name}. The mods are as they were."
 msgstr "El problema desaparece sin {name}. Los mods están como antes."
@@ -1857,17 +1857,17 @@ msgstr "WebKitGTK no está instalado"
 msgid "no display to open a window on"
 msgstr "no hay pantalla donde abrir una ventana"
 
-msgid "Click the download button: the mod goes to lin-mods"
-msgstr "Haz clic en el botón de descarga: el mod va a lin-mods"
+msgid "Click the download button: the mod goes to linmods"
+msgstr "Haz clic en el botón de descarga: el mod va a linmods"
 
 msgid "Back"
 msgstr "Atrás"
 
-msgid "Signed out of the Nexus in lin-mods' window."
-msgstr "Cerraste la sesión de Nexus en la ventana de lin-mods."
+msgid "Signed out of the Nexus in linmods' window."
+msgstr "Cerraste la sesión de Nexus en la ventana de linmods."
 
-msgid "At the bottom of the page, create your personal key and copy it to lin-mods' Settings"
-msgstr "Al final de la página, crea tu clave personal y cópiala en los Ajustes de lin-mods"
+msgid "At the bottom of the page, create your personal key and copy it to linmods' Settings"
+msgstr "Al final de la página, crea tu clave personal y cópiala en los Ajustes de linmods"
 
 msgid "Added"
 msgstr "Añadido"

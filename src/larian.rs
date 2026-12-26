@@ -48,7 +48,7 @@ pub fn sync(g: &Game) -> Result<()> {
         if crate::proton::running(&g.steam) {
             bail!("{}", tr!("close {} first", "feche {} antes", g.steam.name));
         }
-        let tmp = at.with_extension("lsx.lin-mods");
+        let tmp = at.with_extension("lsx.linmods");
         fs::write(&tmp, new)?;
         fs::rename(&tmp, &at)?;
     }
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn broken_paks_are_refused() {
-        let p = std::env::temp_dir().join(format!("lin-mods-pak-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("linmods-pak-{}", std::process::id()));
         for bad in [&b"LSPK"[..], b"LSPK\x12\0\0\0\xff\xff\xff\xff\0\0\0\0\xff\xff\xff\xff", b"LSPK\x12\0\0\0\x14\0\0\0\0\0\0\0\x08\0\0\0\xff\xff\xff\xff\0\0\0\0", b"nothing of the kind, really"] {
             fs::write(&p, bad).unwrap();
             assert!(meta(&p).is_err());

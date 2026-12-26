@@ -38,7 +38,7 @@ pub fn report(game: Option<&Game>) -> String {
         (true, false) => "release",
         _ => "built from source",
     };
-    let _ = writeln!(t, "lin-mods {} ({kind})", crate::update::VERSION);
+    let _ = writeln!(t, "linmods {} ({kind})", crate::update::VERSION);
     let _ = writeln!(t, "System: {}, {}, {}", os_name(), env("XDG_CURRENT_DESKTOP"), env("XDG_SESSION_TYPE"));
     let tools = ["7z", "bsdtar", "protontricks", "xdg-open", "wl-copy", "xclip"];
     let (have, lack): (Vec<&str>, Vec<&str>) = tools.into_iter().partition(|c| crate::install::have(c));

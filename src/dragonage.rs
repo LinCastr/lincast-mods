@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const USER: &str = ".lin-mods-user";
+const USER: &str = ".linmods-user";
 const MANIFEST: &str = "Manifest.xml";
 
 /// What the game reads from the override folder.
@@ -127,7 +127,7 @@ pub fn sync(g: &Game) -> Result<()> {
             bail!("{}", tr!("close {} first", "feche {} antes", g.steam.name));
         }
         fs::create_dir_all(at.parent().context("folder")?)?;
-        let tmp = at.with_extension("xml.lin-mods");
+        let tmp = at.with_extension("xml.linmods");
         fs::write(&tmp, new)?;
         fs::rename(&tmp, &at)?;
     }
@@ -157,6 +157,6 @@ mod tests {
         let files = ["Mod/packages/core/override/Hair/a.msh", "Mod/b.dds", "Mod/readme.txt", "x/packages/core/data/c.erf"].map(PathBuf::from);
         let l = layout(Path::new("/nonexistent"), &files);
         let to: Vec<String> = l.files.iter().map(|(_, t)| t.to_string_lossy().to_string()).collect();
-        assert_eq!(to, [".lin-mods-user/packages/core/override/a.msh", ".lin-mods-user/packages/core/override/b.dds", ".lin-mods-user/packages/core/data/c.erf"]);
+        assert_eq!(to, [".linmods-user/packages/core/override/a.msh", ".linmods-user/packages/core/override/b.dds", ".linmods-user/packages/core/data/c.erf"]);
     }
 }

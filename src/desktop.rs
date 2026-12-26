@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use std::fs;
 use std::process::Command;
 
-const DESKTOP_ID: &str = "lin-mods.desktop";
+const DESKTOP_ID: &str = "linmods.desktop";
 const SCHEMES: [&str; 2] = ["x-scheme-handler/nxm", "x-scheme-handler/ror2mm"];
 const MIME_LINE: &str = "MimeType=x-scheme-handler/nxm;x-scheme-handler/ror2mm;";
 
@@ -26,7 +26,7 @@ fn exe_path() -> Result<String> {
     Ok(exe)
 }
 
-/// Is lin-mods already the one opening both kinds of links? Also checks that the entry
+/// Is linmods already the one opening both kinds of links? Also checks that the entry
 /// points to a program that exists: with a broken Exec, xdg-mime ignores the choice.
 pub fn is_nxm_handler() -> bool {
     let chosen = |scheme: &str| {
@@ -49,10 +49,10 @@ fn desktop_exec_ok() -> bool {
         .is_some_and(|p| std::path::Path::new(p).is_file())
 }
 
-const ICON_SVG: &str = include_str!("../assets/lin-mods.svg");
+const ICON_SVG: &str = include_str!("../assets/linmods.svg");
 
 fn icon_path() -> std::path::PathBuf {
-    apps_dir().parent().unwrap().join("icons/hicolor/scalable/apps/lin-mods.svg")
+    apps_dir().parent().unwrap().join("icons/hicolor/scalable/apps/linmods.svg")
 }
 
 /// On start: creates the applications-menu entry (with icon) if it doesn't exist yet.
@@ -72,7 +72,7 @@ pub fn refresh_desktop_file() {
     // and keep the Exec (rewriting it would hand the links to whichever copy is running).
     if let Ok(txt) = fs::read_to_string(&file) {
         let new = txt
-            .replace("Icon=applications-games", "Icon=lin-mods")
+            .replace("Icon=applications-games", "Icon=linmods")
             .replace("MimeType=x-scheme-handler/nxm;\n", &format!("{MIME_LINE}\n"));
         if new != txt {
             let _ = fs::write(&file, new);
@@ -114,15 +114,15 @@ fn write_desktop(exe: &str) -> Result<()> {
         format!(
             "[Desktop Entry]\n\
              Type=Application\n\
-             Name=lin-mods\n\
+             Name=linmods\n\
              Comment=Mod manager\n\
              Comment[pt_BR]=Gerenciador de mods\n\
              Exec={exec} %u\n\
-             Icon=lin-mods\n\
+             Icon=linmods\n\
              Terminal=false\n\
              Categories=Game;Utility;\n\
              {MIME_LINE}\n\
-             StartupWMClass=lin-mods\n"
+             StartupWMClass=linmods\n"
         ),
     )?;
     Ok(())

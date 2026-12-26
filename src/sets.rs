@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Settings wait in the game folder, where most of them live.
-const STORE: &str = ".lin-mods-profiles";
+const STORE: &str = ".linmods-profiles";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum What {

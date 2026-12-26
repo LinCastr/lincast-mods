@@ -1,8 +1,8 @@
 # Adding a game
 
-lin-mods knows the games in [`assets/games.toml`](../assets/games.toml). To add one, or to
-change how one of those works, put a `.toml` file in `~/.config/lin-mods/games/` and open the
-app again. Your definitions win over the built-in ones. `lin-mods games` says what is wrong
+linmods knows the games in [`assets/games.toml`](../assets/games.toml). To add one, or to
+change how one of those works, put a `.toml` file in `~/.config/linmods/games/` and open the
+app again. Your definitions win over the built-in ones. `linmods games` says what is wrong
 with a file it can't read.
 
 A game with a mod loader needs four lines:
@@ -44,7 +44,7 @@ And these say where things go:
 | `wrap` | `true` when the game wants each mod in a folder of its own in `mods`: the one that has something of `inside`, or one with the archive's name. |
 | `prefix` | Put before a mod folder's name when the archive doesn't name it. |
 | `folders` | Mod folders whose name starts with the key go to another folder. |
-| `user` | A folder of the Windows user where the game reads mods. The other keys call it `.lin-mods-user`, the name of the link that the app makes to it in the game folder. |
+| `user` | A folder of the Windows user where the game reads mods. The other keys call it `.linmods-user`, the name of the link that the app makes to it in the game folder. |
 | `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion`, `oblivionremastered`, `morrowind` or `starfield`. |
 | `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
 | `settings` | The game's settings files, in the same way. |

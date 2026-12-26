@@ -16,12 +16,12 @@ From an unmodded game to a list of mods you can change your mind about.
 
 ## Install the app
 
-Download `lin-mods-x86_64.AppImage` from the
-[releases page](https://github.com/LinCastr/lincast-mods/releases/latest), allow it to run and open it:
+Download `linmods-x86_64.AppImage` from the
+[releases page](https://github.com/LinCastr/linmods/releases/latest), allow it to run and open it:
 
 ```sh
-chmod +x lin-mods-x86_64.AppImage
-./lin-mods-x86_64.AppImage
+chmod +x linmods-x86_64.AppImage
+./linmods-x86_64.AppImage
 ```
 
 It adds itself to the applications menu. Keep the file somewhere it can stay: it updates itself there.
@@ -38,10 +38,10 @@ The first time it opens, the app takes you through it:
 
 1. **Open the page of the key** shows it on nexusmods.com. Sign in, or create an account; a free one will do.
 2. At the bottom of the page, ask for a **Personal API Key** and copy it.
-3. Paste it in lin-mods and press **Save**.
+3. Paste it in linmods and press **Save**.
 
-The last step turns on the website links: the site's **Mod Manager Download** button then opens lin-mods in your
-browser too. If the browser asks which program to use, pick lin-mods. Both are in **Settings** if you skip them.
+The last step turns on the website links: the site's **Mod Manager Download** button then opens linmods in your
+browser too. If the browser asks which program to use, pick linmods. Both are in **Settings** if you skip them.
 
 Thunderstore and GameBanana need no account.
 
@@ -117,7 +117,7 @@ that much memory.
 
 ## Steam Deck, controller and keyboard
 
-In the game mode, add lin-mods to Steam as a non-Steam game. It opens in full screen.
+In the game mode, add linmods to Steam as a non-Steam game. It opens in full screen.
 
 | | Controller | Keyboard |
 | --- | --- | --- |
@@ -140,8 +140,8 @@ In **Order** and **Plugins**, press on a row to take it, walk to move it, and pr
 4. Turn mods off by halves until the game works: the culprit is in the last half you turned off.
 
 Still stuck? **Settings › Copy report** makes a text about your system and the game, without your name
-or keys. Post it in the [discussions](https://github.com/LinCastr/lincast-mods/discussions), or in an
-[issue](https://github.com/LinCastr/lincast-mods/issues) if it looks like a bug.
+or keys. Post it in the [discussions](https://github.com/LinCastr/linmods/discussions), or in an
+[issue](https://github.com/LinCastr/linmods/issues) if it looks like a bug.
 
 ## Games with something of their own
 

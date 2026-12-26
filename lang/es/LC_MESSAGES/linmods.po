@@ -24,11 +24,11 @@ msgstr "Guardar"
 msgid "Get your key at nexusmods.com (Settings → API Keys, at the bottom of the page)"
 msgstr "Consigue tu clave en nexusmods.com (Settings → API Keys, al final de la página)"
 
-msgid "Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods"
-msgstr "Abrir en lin-mods los botones de descarga de Nexus (\"Mod Manager Download\") y de Thunderstore (\"Install with Mod Manager\")"
+msgid "Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in linmods"
+msgstr "Abrir en linmods los botones de descarga de Nexus (\"Mod Manager Download\") y de Thunderstore (\"Install with Mod Manager\")"
 
-msgid "The first time, your browser asks which program opens the link: pick lin-mods."
-msgstr "La primera vez, el navegador pregunta qué programa abre el enlace: elige lin-mods."
+msgid "The first time, your browser asks which program opens the link: pick linmods."
+msgstr "La primera vez, el navegador pregunta qué programa abre el enlace: elige linmods."
 
 msgid "Default"
 msgstr "Predeterminado"
@@ -279,8 +279,8 @@ msgstr "Importar una lista"
 msgid "UPDATES"
 msgstr "ACTUALIZACIONES"
 
-msgid "Update lin-mods automatically"
-msgstr "Actualizar lin-mods automáticamente"
+msgid "Update linmods automatically"
+msgstr "Actualizar linmods automáticamente"
 
 msgid "Version {0}. Version {1} is installed and opens the next time."
 msgstr "Versión {0}. La versión {1} está instalada y se abre la próxima vez."
@@ -570,8 +570,8 @@ msgstr "Abrir las páginas de descarga de Nexus en"
 msgid "My browser"
 msgstr "Mi navegador"
 
-msgid "A window of lin-mods"
-msgstr "Una ventana de lin-mods"
+msgid "A window of linmods"
+msgstr "Una ventana de linmods"
 
 msgid "The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page."
 msgstr "La ventana se cierra sola después de que haces clic en el botón de descarga. La primera vez, inicias sesión en Nexus allí, en la página del propio sitio."
@@ -594,8 +594,8 @@ msgstr "Quitar los filtros"
 msgid "Step {} of 3"
 msgstr "Paso {} de 3"
 
-msgid "Welcome to lin-mods"
-msgstr "Te damos la bienvenida a lin-mods"
+msgid "Welcome to linmods"
+msgstr "Te damos la bienvenida a linmods"
 
 msgid "Your key of the Nexus"
 msgstr "Tu clave de Nexus"

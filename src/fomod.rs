@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn stages_what_was_chosen() {
-        let dir = std::env::temp_dir().join(format!("lin-mods-fomod-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("linmods-fomod-{}", std::process::id()));
         let (base, stage) = (dir.join("base"), dir.join("stage"));
         for f in ["00 core/core.esp", "Tex/4k.dds", "Tex/2K.dds", "a.esp", "moon.esp", "patch.esp"] {
             fs::create_dir_all(base.join(f).parent().unwrap()).unwrap();

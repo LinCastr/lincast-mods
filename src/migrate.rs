@@ -1,4 +1,4 @@
-//! The app was called linex-mods before its first release, and lincast-mods until 0.2.2. Moves
+//! The app was called linex-mods before its first release, then lincastr-mods, lincast-mods (until 0.2.2) and lin-mods. Moves
 //! what those names left behind: settings, records, caches, the menu entry and the folders
 //! inside the games.
 
@@ -6,10 +6,10 @@ use anyhow::{Result, bail};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const NEW: &str = "lin-mods";
+const NEW: &str = "linmods";
 /// Old names, and what the hidden folders in the games started with.
-const OLD: [(&str, &str); 2] = [("lincast-mods", ".lincast"), ("linex-mods", ".linex")];
-const FOLDERS: [&str; 4] = ["disabled", "replaced", "user", "profiles"];
+const OLD: [(&str, &str); 4] = [("lin-mods", ".lin-mods"), ("lincast-mods", ".lincast"), ("lincastr-mods", ".lincastr"), ("linex-mods", ".linex")];
+const FOLDERS: [&str; 5] = ["disabled", "replaced", "user", "profiles", "paks"];
 
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| crate::steam::home().join(fallback))
@@ -92,7 +92,7 @@ fn appid(record: &Path) -> Option<u32> {
 fn games(data: &Path) {
     let mut done = std::collections::HashSet::new();
     for g in crate::steam::installed_games().into_iter().chain(crate::launchers::installed_games()) {
-        if folders(&g.dir, 0) {
+        if folders(&g.dir, 0) && links(&g.dir) {
             done.insert(g.appid);
         }
     }
@@ -104,6 +104,21 @@ fn games(data: &Path) {
         }
         write(&p, &text);
     }
+}
+
+/// The patch links of RE Engine games point inside the folder that was just renamed.
+fn links(dir: &Path) -> bool {
+    let mut all = true;
+    for link in fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
+        let Ok(to) = fs::read_link(&link) else { continue };
+        for (_, dot) in OLD {
+            if let Ok(rest) = to.strip_prefix(format!("{dot}-paks")) {
+                let new = Path::new(&format!(".{NEW}-paks")).join(rest);
+                all &= fs::remove_file(&link).and_then(|_| std::os::unix::fs::symlink(new, &link)).is_ok();
+            }
+        }
+    }
+    all
 }
 
 /// `false` if something had to stay with the old name. A mod that is off keeps the path it has in

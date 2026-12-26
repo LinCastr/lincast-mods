@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn proton_only_when_there_is_no_linux_executable() {
-        let base = std::env::temp_dir().join(format!("lin-mods-proton-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("linmods-proton-{}", std::process::id()));
         let game = |name: &str| SteamGame { appid: 1, name: name.into(), dir: base.join(name), other: None };
         let (win, native, stale) = (game("win"), game("native"), game("stale"));
         for g in [&win, &native, &stale] {

@@ -1,41 +1,41 @@
 <div align="center">
 
-<img src="assets/lin-mods.svg" width="104" alt="lin-mods logo">
+<img src="assets/linmods.svg" width="104" alt="linmods logo">
 
-# lin-mods
+# linmods
 
 **A native Linux mod manager for Steam, Heroic, Lutris, Bottles and Faugus games.**<br>
 Installs mods in the right place, keeps a record of every file, and can undo all of it.
 
-[![Release](https://img.shields.io/github/v/release/LinCastr/lin-mods?style=flat-square&color=4d8eff&label=release)](https://github.com/LinCastr/lin-mods/releases/latest)
-[![Tests](https://img.shields.io/github/actions/workflow/status/LinCastr/lin-mods/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/LinCastr/lin-mods/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/LinCastr/linmods?style=flat-square&color=4d8eff&label=release)](https://github.com/LinCastr/linmods/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/LinCastr/linmods/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/LinCastr/linmods/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-GPL--3.0-1d2026?style=flat-square)
 ![Rust and Slint](https://img.shields.io/badge/Rust%20%2B%20Slint-1d2026?style=flat-square&logo=rust&logoColor=white)
 
-[**Download**](https://github.com/LinCastr/lin-mods/releases/latest) ·
+[**Download**](https://github.com/LinCastr/linmods/releases/latest) ·
 [Guide](docs/guide.md) ·
 [Supported games](#supported-games) ·
 [Command line](docs/cli.md) ·
-[Discussions](https://github.com/LinCastr/lin-mods/discussions)
+[Discussions](https://github.com/LinCastr/linmods/discussions)
 
-<img src="docs/screenshots/main.png" alt="lin-mods with a list of Stardew Valley mods" width="860">
+<img src="docs/screenshots/main.png" alt="linmods with a list of Stardew Valley mods" width="860">
 
 </div>
 
 ## Why
 
 Modding a Windows game on Linux means unzipping archives, guessing which folder each file goes to, and then
-finding out that Proton silently ignored the mod loader. lin-mods finds your games, puts each mod where it
+finding out that Proton silently ignored the mod loader. linmods finds your games, puts each mod where it
 belongs, remembers what came from where, and tells you when something won't load.
 
 ## Get started
 
-1. Download the AppImage from the [releases page](https://github.com/LinCastr/lin-mods/releases/latest), allow
+1. Download the AppImage from the [releases page](https://github.com/LinCastr/linmods/releases/latest), allow
    it to run and open it:
 
    ```sh
-   chmod +x lin-mods-x86_64.AppImage
-   ./lin-mods-x86_64.AppImage
+   chmod +x linmods-x86_64.AppImage
+   ./linmods-x86_64.AppImage
    ```
 
 2. The first time, the app helps you get your **Nexus key**. It is free, and you do it once. Thunderstore and
@@ -68,7 +68,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   leaving the app. Results show what you already have, what has a newer version, and the same mod installed
   from another site. The Nexus can be filtered by date, category, language and tags.
 - The website buttons, Nexus **"Mod Manager Download"** and Thunderstore **"Install with Mod
-  Manager"**, open straight in lin-mods.
+  Manager"**, open straight in linmods.
 - **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium
   accounts; with a free one, each page opens on the right file and one click brings the mod back.
 - **Several at once**: mark mods and press **Finish**, or press **Update all**. With a free account their pages follow
@@ -155,7 +155,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 - English, Brazilian Portuguese and Spanish, following the system language
   ([add yours](docs/translating.md)).
 
-<img src="docs/screenshots/wallust.png" alt="lin-mods with the colors of the wallpaper" width="720">
+<img src="docs/screenshots/wallust.png" alt="linmods with the colors of the wallpaper" width="720">
 
 </details>
 
@@ -171,7 +171,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 ### With a free Nexus account
 
 The Nexus lets an app download by itself only for Premium accounts. With a free one, each file needs a click
-on the site, and lin-mods doesn't go around that. It keeps it short: choose everything first, press **Finish**, and
+on the site, and linmods doesn't go around that. It keeps it short: choose everything first, press **Finish**, and
 the pages come one after the other, already on the right file.
 
 | | Free | Premium |
@@ -210,14 +210,14 @@ Bannerlord mods also have to be ticked in the game's own launcher. Mods for Red 
 story: take them out before going into Red Dead Online, where they can get you banned.
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the
-wrong place, [say so](https://github.com/LinCastr/lin-mods/issues). You can
+wrong place, [say so](https://github.com/LinCastr/linmods/issues). You can
 [add a game with a few lines of TOML](docs/games.md).
 
 <details>
 <summary><b>What happens with Proton</b></summary>
 
 Games that run through Proton need the loader DLL to be loaded from the game folder
-(`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). lin-mods
+(`WINEDLLOVERRIDES="winhttp=n,b"` for BepInEx, `version=n,b` for MelonLoader). linmods
 checks for it and sets it in the prefix (`user.reg`, backed up first) when you press **Fix**.
 
 </details>
@@ -226,32 +226,32 @@ What the app writes, keeps and undoes is in [docs/how-it-works.md](docs/how-it-w
 
 ## Other ways to install
 
-The releases page also has the program alone (`lin-mods-x86_64`). Both need glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+The releases page also has the program alone (`linmods-x86_64`). Both need glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
 Fedora 36, Arch) and update themselves.
 
 On Arch, [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) builds a package with `makepkg -si`. To build
 it yourself anywhere, with Rust and the headers of dbus and fontconfig:
 
 ```sh
-git clone https://github.com/LinCastr/lin-mods
-cd lin-mods
+git clone https://github.com/LinCastr/linmods
+cd linmods
 cargo build --release
-./target/release/lin-mods
+./target/release/linmods
 ```
 
 Optional: `7zip` or `libarchive` for `.7z` and `.rar` archives; `webkit2gtk-4.1` to open the pages of the Nexus in a
 window of the app instead of your browser; `wl-copy` or `xclip` for copying launch options.
 
-The first run adds lin-mods to your applications menu. The key of the Nexus is kept in the system keyring.
+The first run adds linmods to your applications menu. The key of the Nexus is kept in the system keyring.
 
 ## Command line
 
 Most of it works without the window too:
 
 ```sh
-lin-mods games
-lin-mods install skyrim SomeMod.7z
-lin-mods updates witcher
+linmods games
+linmods install skyrim SomeMod.7z
+linmods updates witcher
 ```
 
 The other commands are in [docs/cli.md](docs/cli.md).
@@ -260,9 +260,9 @@ The other commands are in [docs/cli.md](docs/cli.md).
 
 The app is young. Most games were tested with made-up mods, so a report from a real one is worth a lot:
 
-- Something doesn't work: [open an issue](https://github.com/LinCastr/lin-mods/issues/new/choose). **Copy
+- Something doesn't work: [open an issue](https://github.com/LinCastr/linmods/issues/new/choose). **Copy
   report**, in Settings, writes the technical part, without personal data.
-- A question or an idea: [discussions](https://github.com/LinCastr/lin-mods/discussions).
+- A question or an idea: [discussions](https://github.com/LinCastr/linmods/discussions).
 - A game that is missing: [a few lines of TOML](docs/games.md).
 - A language: [how to translate](docs/translating.md).
 

@@ -38,7 +38,7 @@ const PAGE: usize = 60;
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("linmods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
         .build()
@@ -180,7 +180,7 @@ fn ts_cache_file(community: &str) -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join(format!("lin-mods/thunderstore/{community}-packages.json"))
+        .join(format!("linmods/thunderstore/{community}-packages.json"))
 }
 
 /// The community's whole package list: memory, then disk (an hour), then the site.

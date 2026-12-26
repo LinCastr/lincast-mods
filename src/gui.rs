@@ -754,7 +754,7 @@ fn set_progress(ui: &AppWindow, msg: impl Into<SharedString>) {
 /// website): at that moment the app is usually behind the browser.
 fn notify(summary: &str, body: &str, err: bool) {
     let mut n = notify_rust::Notification::new();
-    n.appname("lin-mods").summary(summary).body(body).icon("applications-games");
+    n.appname("linmods").summary(summary).body(body).icon("applications-games");
     if err {
         n.urgency(notify_rust::Urgency::Critical);
     }
@@ -767,7 +767,7 @@ fn notify(summary: &str, body: &str, err: bool) {
 pub fn tell(text: &str) {
     use std::io::IsTerminal;
     if !std::io::stderr().is_terminal() {
-        notify("lin-mods", text, true);
+        notify("linmods", text, true);
     }
 }
 
@@ -1403,7 +1403,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     desktop::refresh_desktop_file();
     let ui = AppWindow::new()?;
     // Only works after the platform exists (AppWindow::new creates it).
-    let app_id = std::env::var("LINMODS_APP_ID").unwrap_or_else(|_| "lin-mods".into());
+    let app_id = std::env::var("LINMODS_APP_ID").unwrap_or_else(|_| "linmods".into());
     let _ = slint::set_xdg_app_id(app_id);
     let state = Rc::new(RefCell::new(State {
         games: games::moddable_games(),
@@ -2067,7 +2067,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             if copy_text(&crate::diagnose::report(state.borrow().game())) {
                 set_msg(&ui, tr!("Copied. Look it over before you post it.", "Copiado. Dê uma olhada antes de publicar."), false);
             } else {
-                set_msg(&ui, tr!("Couldn't copy (wl-copy or xclip is missing). In a terminal, use: lin-mods diagnose", "Não deu para copiar (falta o wl-copy ou xclip). No terminal, use: lin-mods diagnose"), true);
+                set_msg(&ui, tr!("Couldn't copy (wl-copy or xclip is missing). In a terminal, use: linmods diagnose", "Não deu para copiar (falta o wl-copy ou xclip). No terminal, use: linmods diagnose"), true);
             }
         });
     }
@@ -2095,7 +2095,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     ui.on_forget_window(move || {
         let Some(ui) = weak.upgrade() else { return };
         match crate::web::forget() {
-            Ok(()) => set_msg(&ui, tr!("Signed out of the Nexus in lin-mods' window.", "Você saiu do Nexus na janela do lin-mods."), false),
+            Ok(()) => set_msg(&ui, tr!("Signed out of the Nexus in linmods' window.", "Você saiu do Nexus na janela do linmods."), false),
             Err(e) => set_msg(&ui, e.to_string(), true),
         }
         ui.set_window_used(crate::web::has_data());

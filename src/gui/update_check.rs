@@ -66,7 +66,7 @@ fn check(weak: slint::Weak<AppWindow>, asked: bool) {
             ui.set_updating(false);
             match r {
                 Ok(Some(v)) => {
-                    set_msg(&ui, tr!("lin-mods {v} was installed. It opens the next time you start the app.", "O lin-mods {v} foi instalado. Ele abre na próxima vez que você iniciar o app."), false);
+                    set_msg(&ui, tr!("linmods {v} was installed. It opens the next time you start the app.", "O linmods {v} foi instalado. Ele abre na próxima vez que você iniciar o app."), false);
                     ui.set_new_version(v.into());
                 }
                 Ok(None) if asked => set_msg(&ui, tr!("This is the latest version.", "Esta é a versão mais recente."), false),

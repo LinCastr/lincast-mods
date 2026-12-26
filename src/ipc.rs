@@ -11,7 +11,7 @@ use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const APP: &str = "lin-mods";
+const APP: &str = "linmods";
 
 /// Sockets this process created; only these are removed on exit, so closing a second
 /// window doesn't take the first window's socket with it.
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn only_our_own_sockets_are_trusted() {
-        let base = std::env::temp_dir().join(format!("lin-mods-ipc-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("linmods-ipc-{}", std::process::id()));
         fs::create_dir_all(&base).unwrap();
         let (missing, file, sock) = (base.join("missing"), base.join("file"), base.join("sock"));
         fs::write(&file, "").unwrap();

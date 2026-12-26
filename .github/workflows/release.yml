@@ -34,19 +34,21 @@ jobs:
       - name: Package
         run: |
           mkdir dist
-          cp target/release/lin-mods dist/lin-mods-x86_64
-          packaging/appimage.sh target/release/lin-mods dist/lin-mods-x86_64.AppImage
-          # The updater of 0.2.2 looks for the names from before the app was called lin-mods.
-          for end in x86_64 x86_64.AppImage; do cp dist/lin-mods-$end dist/lincast-mods-$end; done
+          cp target/release/linmods dist/linmods-x86_64
+          packaging/appimage.sh target/release/linmods dist/linmods-x86_64.AppImage
+          # Installed copies look for the names the app had: lincast-mods (0.2.2) and lin-mods (0.2.4).
+          for end in x86_64 x86_64.AppImage; do for old in lincast-mods lin-mods; do cp dist/linmods-$end dist/$old-$end; done; done
           cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Check
         run: |
-          version="lin-mods $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          test "$(dist/lin-mods-x86_64 --version)" = "$version"
-          test "$(dist/lin-mods-x86_64.AppImage --appimage-extract-and-run --version)" = "$version"
-          cp dist/lin-mods-x86_64 .lincast-mods-x86_64.new
-          test "$(./.lincast-mods-x86_64.new --version)" = "lincast-mods ${version#* }"
-          case "$GITHUB_REF" in refs/tags/*) test "lin-mods ${GITHUB_REF_NAME#v}" = "$version" ;; esac
+          version="linmods $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "$(dist/linmods-x86_64 --version)" = "$version"
+          test "$(dist/linmods-x86_64.AppImage --appimage-extract-and-run --version)" = "$version"
+          for old in lincast-mods lin-mods; do
+            cp dist/linmods-x86_64 .$old-x86_64.new
+            test "$(./.$old-x86_64.new --version)" = "$old ${version#* }"
+          done
+          case "$GITHUB_REF" in refs/tags/*) test "linmods ${GITHUB_REF_NAME#v}" = "$version" ;; esac
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -76,4 +78,4 @@ jobs:
         run: |
           awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "lin-mods ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "linmods ${GITHUB_REF_NAME#v}" --notes-file notes.md

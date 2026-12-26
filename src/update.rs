@@ -16,8 +16,8 @@ use std::time::Duration;
 
 /// By its number, the repository answers under any name.
 const API: &str = "https://api.github.com/repositories/1414533155/releases/latest";
-/// The repository was called lincast-mods until 0.2.2.
-const DOWNLOADS: [&str; 2] = ["https://github.com/LinCastr/lin-mods/releases/download/", "https://github.com/LinCastr/lincast-mods/releases/download/"];
+/// The repository was called lincast-mods until 0.2.2, and lin-mods after that.
+const DOWNLOADS: [&str; 3] = ["https://github.com/LinCastr/linmods/releases/download/", "https://github.com/LinCastr/lin-mods/releases/download/", "https://github.com/LinCastr/lincast-mods/releases/download/"];
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Seconds between two checks.
 pub const EVERY: u64 = 20 * 3600;
@@ -34,8 +34,8 @@ fn target() -> Option<(PathBuf, String)> {
     }
     let arch = std::env::consts::ARCH;
     match appimage() {
-        Some(p) => Some((p, format!("lin-mods-{arch}.AppImage"))),
-        None => Some((program()?, format!("lin-mods-{arch}"))),
+        Some(p) => Some((p, format!("linmods-{arch}.AppImage"))),
+        None => Some((program()?, format!("linmods-{arch}"))),
     }
 }
 
@@ -49,7 +49,7 @@ pub fn appimage() -> Option<PathBuf> {
 
 /// The file that starts this program. Inside an AppImage the program itself is in a folder that
 /// is gone when it closes. And once the file is replaced with the app open (rebuild, update),
-/// Linux calls it ".../lin-mods (deleted)": that name in the desktop entry made the system
+/// Linux calls it ".../linmods (deleted)": that name in the desktop entry made the system
 /// send the links to another program, and here "Restart now" would find nothing to start.
 pub fn program() -> Option<PathBuf> {
     if let Some(p) = appimage() {
@@ -154,14 +154,14 @@ fn fetch(agent: &ureq::Agent, r: &Release, to: &Path) -> Result<()> {
 pub fn name_and_version() -> String {
     let file = appimage().or_else(|| std::env::args_os().next().map(PathBuf::from));
     let name = file.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let old = name.starts_with(".lincast-mods") && name.ends_with(".new");
-    format!("{} {VERSION}", if old { "lincast-mods" } else { "lin-mods" })
+    let old = ["lincast-mods", "lin-mods"].into_iter().find(|o| name.starts_with(&format!(".{o}")) && name.ends_with(".new"));
+    format!("{} {VERSION}", old.unwrap_or("linmods"))
 }
 
 /// What a copy of the program says to `--version`.
 fn version_of(p: &Path) -> Option<String> {
     let out = when_free(|| Command::new(p).arg("--version").output()).ok().filter(|o| o.status.success())?;
-    String::from_utf8_lossy(&out.stdout).trim().strip_prefix("lin-mods ").map(String::from)
+    String::from_utf8_lossy(&out.stdout).trim().strip_prefix("linmods ").map(String::from)
 }
 
 /// Runs a file that was just written. Linux refuses while any process has it open for writing,
@@ -189,9 +189,9 @@ mod tests {
 
     #[test]
     fn a_new_copy_that_is_still_open_is_not_a_broken_one() {
-        let p = std::env::temp_dir().join(format!("lin-mods-busy-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("linmods-busy-{}", std::process::id()));
         let mut f = fs::File::create(&p).unwrap();
-        f.write_all(b"#!/bin/sh\necho lin-mods 9.9.9\n").unwrap();
+        f.write_all(b"#!/bin/sh\necho linmods 9.9.9\n").unwrap();
         f.set_permissions(fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(Command::new(&p).output().unwrap_err().kind(), io::ErrorKind::ExecutableFileBusy);
         let open = std::thread::spawn(move || {

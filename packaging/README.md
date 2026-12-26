@@ -9,9 +9,9 @@
 `aur/PKGBUILD` builds the tag of its `pkgver`. After a release:
 
 ```sh
-git clone ssh://aur@aur.archlinux.org/lin-mods.git aur-lin-mods
-cp packaging/aur/PKGBUILD aur-lin-mods/
-cd aur-lin-mods
+git clone ssh://aur@aur.archlinux.org/linmods.git aur-linmods
+cp packaging/aur/PKGBUILD aur-linmods/
+cd aur-linmods
 makepkg -f
 makepkg --printsrcinfo > .SRCINFO
 git add PKGBUILD .SRCINFO

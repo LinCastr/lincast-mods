@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn reads_the_games_of_faugus() {
-        let base = std::env::temp_dir().join(format!("lin-mods-faugus-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("linmods-faugus-{}", std::process::id()));
         let (data, config) = (base.join("data"), base.join("config"));
         for d in ["data", "config/legendary", "Games/X", "Games/Epic"] {
             fs::create_dir_all(base.join(d)).unwrap();

@@ -149,7 +149,7 @@ fn smapi_api(ids: &[&String]) -> Result<Vec<(String, IdInfo)>> {
         "platform": "Windows",
     });
     let v: serde_json::Value = ureq::AgentBuilder::new()
-        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("linmods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
         .post("https://smapi.io/api/v4.6.0/mods")
@@ -206,7 +206,7 @@ pub fn nexus_missing(game: &Game, mod_id: u64) -> Result<Vec<Missing>> {
         "variables": {"ids": [{"gameDomain": domain, "modId": mod_id}]},
     });
     let v: serde_json::Value = ureq::AgentBuilder::new()
-        .user_agent(concat!("lin-mods/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("linmods/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(std::time::Duration::from_secs(15))
         .build()
         .post(&crate::nexus::graphql())

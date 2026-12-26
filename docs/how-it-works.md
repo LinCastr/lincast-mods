@@ -10,9 +10,9 @@ keeps a record of every file it puts there, and this page says what that record 
 - An archive can only write inside the game folder. Paths that leave it, symbolic links and special
   files are refused.
 - Some games read mods from the Windows user's folder (Documents, AppData). There is a link to it in the
-  game folder, `.lin-mods-user`, and the same rules apply to it.
+  game folder, `.linmods-user`, and the same rules apply to it.
 - When a file is already there and belongs to another mod, the app asks. The other mod's copy is
-  moved to `.lin-mods-replaced/`, not deleted, and comes back when the newer mod is removed.
+  moved to `.linmods-replaced/`, not deleted, and comes back when the newer mod is removed.
 - In games without a mod loader, the game's own files that a mod replaces are kept the same way.
 - Settings you edited stay when a mod is reinstalled or updated.
 - A script extender (SKSE and its siblings) has to start the game, so its loader takes the place of the
@@ -24,7 +24,7 @@ keeps a record of every file it puts there, and this page says what that record 
 
 ## Turning off and removing
 
-- A mod that is off is out of the folders that the game reads (`.lin-mods-disabled/`), with its files
+- A mod that is off is out of the folders that the game reads (`.linmods-disabled/`), with its files
   intact.
 - A single file that is off waits in the same folder, and stays off when the mod is updated.
 - Removing sends the files to the system's trash. Files that another mod also installed stay.
@@ -52,8 +52,8 @@ keeps a record of every file it puts there, and this page says what that record 
 - Installing, turning on and turning off only change the profile in use. Removing a mod takes it out of
   all of them, and the app asks first.
 - The mods' versions are the same in every profile, and so are their settings and your saves, until you
-  give a profile its own in the menu. Those start as a copy, and wait in `.lin-mods-profiles/` (settings)
-  and `~/.local/share/lin-mods/saves/` while another profile is in use. Turn off the Steam Cloud for a
+  give a profile its own in the menu. Those start as a copy, and wait in `.linmods-profiles/` (settings)
+  and `~/.local/share/linmods/saves/` while another profile is in use. Turn off the Steam Cloud for a
   game whose profiles have their own saves: it would mix them.
 - Sharing a profile sends the list of mods and, if you leave it on, their settings. Thunderstore keeps
   the codes, and whoever has one can read it.
@@ -62,15 +62,15 @@ keeps a record of every file it puts there, and this page says what that record 
 
 - A collection and a Wabbajack list become a new profile. They stay "not finished" until every mod has
   arrived, and **Collections…** goes on from there. What the author chose is kept in
-  `~/.local/share/lin-mods/collections/`.
+  `~/.local/share/linmods/collections/`.
 - When a new revision of a collection leaves a mod out, that mod is turned off, not removed.
 - A Wabbajack list is made from the original archives, which stay in
-  `~/.local/share/lin-mods/downloads/wabbajack/`. Every file has to match the list. Textures keep their
+  `~/.local/share/linmods/downloads/wabbajack/`. Every file has to match the list. Textures keep their
   original size. If one archive is missing, nothing is installed.
 
 ## Tools
 
-- xEdit and Pandora, downloaded from the Tools tab, go to `~/.local/share/lin-mods/tools/`, one copy for every
+- xEdit and Pandora, downloaded from the Tools tab, go to `~/.local/share/linmods/tools/`, one copy for every
   game.
 - A tool runs in the game's prefix with the game's Proton. In Skyrim, Fallout and Oblivion the app writes in
   the prefix's registry where the game is, because the tools look there. The files it creates in the game folder
@@ -80,15 +80,15 @@ keeps a record of every file it puts there, and this page says what that record 
 
 | Where | What |
 | --- | --- |
-| `~/.local/share/lin-mods/` | The records, one file per game; the downloads kept (you can choose another folder, or not keep them); collections; saves of profiles; `pages.json`, the mods you chose whose page is still to be clicked. |
-| `~/.config/lin-mods/` | Preferences, and the games you define. |
-| `~/.local/share/lin-mods/web/` | Cookies of the Nexus, when you use lin-mods' own window for its pages. Only your user can read them; **Sign out** in Settings deletes them. |
-| `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
+| `~/.local/share/linmods/` | The records, one file per game; the downloads kept (you can choose another folder, or not keep them); collections; saves of profiles; `pages.json`, the mods you chose whose page is still to be clicked. |
+| `~/.config/linmods/` | Preferences, and the games you define. |
+| `~/.local/share/linmods/web/` | Cookies of the Nexus, when you use linmods' own window for its pages. Only your user can read them; **Sign out** in Settings deletes them. |
+| `~/.cache/linmods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |
 | Dragon Age: Origins' `AddIns.xml` | The add-ins (.dazip) that are on. The other entries stay. |
 | `Morrowind.ini` | The plugins that are on, in `[Game Files]`. |
-| `re_chunk_000.pak.patch_NNN.pak` in RE Engine games | Links to the `.pak` files of the mods that are on, which are in `.lin-mods-paks/`. The numbers follow the game's own patches, and are done again when a mod or the game changes. |
+| `re_chunk_000.pak.patch_NNN.pak` in RE Engine games | Links to the `.pak` files of the mods that are on, which are in `.linmods-paks/`. The numbers follow the game's own patches, and are done again when a mod or the game changes. |
 | Baldur's Gate 3's `modsettings.lsx` | The mods that are on, in order. Entries of mods from the game's own manager stay. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 
@@ -113,5 +113,5 @@ the old one. Settings has a switch to turn this off. Every file is built by the 
 workflow, and you can check that:
 
 ```sh
-gh attestation verify lin-mods-x86_64.AppImage --repo LinCastr/lincast-mods
+gh attestation verify linmods-x86_64.AppImage --repo LinCastr/linmods
 ```

@@ -356,7 +356,7 @@ fn bring(id: u64, f: Found, changed: &dyn Fn()) -> Result<Downloaded> {
 
 /// Changes the folder of the next downloads. The files that are there stay where they are.
 pub fn set_dir(d: &Path) -> Result<()> {
-    let probe = d.join(".lin-mods");
+    let probe = d.join(".linmods");
     if !d.is_absolute() || fs::write(&probe, "").is_err() {
         bail!("{}", tr!("the app can't write in {}", "o app não consegue gravar em {}", d.display()));
     }
