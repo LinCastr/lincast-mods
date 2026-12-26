@@ -198,11 +198,17 @@ msgstr "Actualizados"
 msgid "Name"
 msgstr "Nombre"
 
-msgid "Hide adult and deprecated"
-msgstr "Ocultar adultos y obsoletos"
+msgid "Hide adult mods"
+msgstr "Ocultar mods para adultos"
 
-msgid "Show adult and deprecated"
-msgstr "Mostrar adultos y obsoletos"
+msgid "Hide deprecated mods"
+msgstr "Ocultar obsoletos"
+
+msgid "Show adult mods"
+msgstr "Mostrar mods para adultos"
+
+msgid "Show deprecated mods"
+msgstr "Mostrar obsoletos"
 
 msgid "Searching…"
 msgstr "Buscando…"
@@ -420,8 +426,8 @@ msgstr "Buscar archivos"
 msgid "Order"
 msgstr "Orden"
 
-msgid "When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order."
-msgstr "Cuando dos mods tienen el mismo archivo, el juego usa el del mod que está más abajo en esta lista. Arrastra para cambiar el orden."
+msgid "When two mods have the same file, the game uses the one from the mod higher in this list. Drag to change the order."
+msgstr "Cuando dos mods tienen el mismo archivo, el juego usa el del mod que está más arriba en esta lista. Arrastra para cambiar el orden."
 
 msgid "Mod settings"
 msgstr "Ajustes de los mods"
@@ -564,8 +570,8 @@ msgstr "Ver las listas de Wabbajack"
 msgid "Download selected"
 msgstr "Descargar seleccionados"
 
-msgid "Open the download pages of the Nexus in"
-msgstr "Abrir las páginas de descarga de Nexus en"
+msgid "Open the pages of mods in"
+msgstr "Abrir las páginas de los mods en"
 
 msgid "My browser"
 msgstr "Mi navegador"
@@ -573,14 +579,11 @@ msgstr "Mi navegador"
 msgid "A window of linmods"
 msgstr "Una ventana de linmods"
 
-msgid "The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page."
-msgstr "La ventana se cierra sola después de que haces clic en el botón de descarga. La primera vez, inicias sesión en Nexus allí, en la página del propio sitio."
+msgid "To download, the window closes by itself once you click the site's button. You sign in to the Nexus there the first time, on the site's own page."
+msgstr "Al descargar, la ventana se cierra sola después de que haces clic en el botón del sitio. La primera vez, inicias sesión en Nexus allí, en la página del propio sitio."
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Cerrar la sesión de Nexus en esta ventana"
-
-msgid "Finish"
-msgstr "Finalizar"
 
 msgid "Selected"
 msgstr "Seleccionado"
@@ -638,3 +641,57 @@ msgstr "Olvidarlos"
 
 msgid "Continue"
 msgstr "Continuar"
+
+msgid "Copies of the saves…"
+msgstr "Copias de las partidas…"
+
+msgid "What changed…"
+msgstr "Qué cambió…"
+
+msgid "Keep this version"
+msgstr "Mantener esta versión"
+
+msgid "{} (kept)"
+msgstr "{} (mantenida)"
+
+msgid "deprecated"
+msgstr "descontinuado"
+
+msgid "In the applications menu"
+msgstr "En el menú de aplicaciones"
+
+msgid "Copy the list of mods"
+msgstr "Copiar la lista de mods"
+
+msgid "Undo the sorting"
+msgstr "Deshacer el orden"
+
+msgid "Show again"
+msgstr "Mostrar de nuevo"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Leave out the hidden ones"
+msgstr "Quitar los ocultos"
+
+msgid "Show hidden ({})"
+msgstr "Mostrar ocultos ({})"
+
+msgid "Include dependencies"
+msgstr "Incluir dependencias"
+
+msgid "Needs: {}"
+msgstr "Necesita: {}"
+
+msgid "Join the scripts that several mods change"
+msgstr "Juntar los scripts que cambian varios mods"
+
+msgid "The game uses one copy of each script. When two mods change different parts of it, the app makes one with both."
+msgstr "El juego usa una copia de cada script. Cuando dos mods cambian partes distintas, la aplicación hace uno con las dos."
+
+msgid "Join the tables that several mods change"
+msgstr "Unir las tablas que varios mods cambian"
+
+msgid "Weapons, enemies and prices are in one file, regulation.bin. The app makes one with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental."
+msgstr "Armas, enemigos y precios están en un solo archivo, regulation.bin. La app hace uno con los cambios de todos los mods; en el mismo valor, gana el mod más arriba en la lista. Experimental."

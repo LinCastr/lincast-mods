@@ -8,6 +8,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 pub fn refresh(ui: &AppWindow, g: &Game, contests: &[mods::Contest]) {
+    let tables = crate::me3::joins(g);
+    ui.set_tables(tables);
+    let scripts = tables || crate::witcher::applies(g);
+    ui.set_scripts(scripts);
+    if scripts {
+        ui.set_scripts_join(!crate::records::load(g.steam.appid).apart);
+        ui.set_scripts_joined(ModelRc::new(VecModel::from(if tables { crate::me3::list(g) } else { crate::join::list(g) }.into_iter().map(Into::into).collect::<Vec<slint::SharedString>>())));
+    }
     if !order::applies(g) {
         ui.set_order(ModelRc::default());
         return;
@@ -39,6 +47,16 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let st = st.borrow();
         let Some(g) = st.game() else { return };
         if let Err(e) = order::move_to(g, &id, to.max(0) as usize) {
+            set_msg(&ui, format!("{e:#}"), true);
+        }
+        refresh_mods(&ui, &st);
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_join_scripts(move |on| {
+        let Some(ui) = weak.upgrade() else { return };
+        let st = st.borrow();
+        let Some(g) = st.game() else { return };
+        if let Err(e) = crate::join::set(g, on) {
             set_msg(&ui, format!("{e:#}"), true);
         }
         refresh_mods(&ui, &st);

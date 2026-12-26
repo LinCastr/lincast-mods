@@ -16,6 +16,9 @@ pub struct Result {
     pub listing: Listing,
     pub state: u8,
     pub note: String,
+    /// What it needs from the Nexus and isn't installed.
+    #[serde(default)]
+    pub needs: Vec<String>,
 }
 
 /// What the confirmation dialog will do.
@@ -30,6 +33,8 @@ pub enum Pending {
     Install(crate::thunderstore::PackageRef),
     /// Installs (in this game) that replace files of other mods.
     Replace(u32, Vec<super::replace_prompt::Job>),
+    /// The same for installs that need other downloads.
+    GetNeeds(u32, Vec<super::replace_prompt::Job>),
     /// Restore this game to vanilla.
     Restore(u32),
     /// A list of mods: what was typed in the dialog.
@@ -45,9 +50,14 @@ pub enum Pending {
     Share,
     /// Settings or saves of its own for the profile in use.
     Own(crate::sets::What, bool),
-    /// Remove a mod that other profiles use too.
-    RemoveMod(String),
-    RemoveSelected,
+    /// Update this mod.
+    Update(String),
+    /// Put this copy of the saves back.
+    Saves(u64),
+    /// Remove these mods; with "too" chosen, the ones of the second list as well.
+    Remove(Vec<String>, Vec<String>),
+    /// Turn these mods off; the second list as above.
+    TurnOff(Vec<String>, Vec<String>),
     /// The mods of a profile code or file.
     Profile(Box<(crate::games::Game, crate::profile_code::Profile)>),
     Wabbajack(Box<(crate::games::Game, crate::wabbajack::List)>),
@@ -99,6 +109,7 @@ fn by_file(l: &Listing, installed: &[mods::Mod], info: &std::collections::HashMa
 /// Marks each result against the installed mods.
 fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn(&str) -> bool) -> Vec<Result> {
     let info = crate::meta::load_info();
+    let have = crate::deps::from_nexus(installed);
     list.into_iter()
         .map(|l| {
             // "Owner-Some_Lib" → "Some Lib".
@@ -120,7 +131,8 @@ fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn
                 Match::Similar { name, from } => (3, similar_note(&name, from)),
                 Match::None => (0, deps_note),
             };
-            Result { listing: l, state, note }
+            let needs = l.needs.iter().filter(|(id, _)| !have.contains(id)).map(|(_, n)| n.clone()).collect();
+            Result { listing: l, state, note, needs }
         })
         .collect()
 }
@@ -160,6 +172,7 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     // The same game again, after the Settings for example, keeps its marks.
     if state.picked_in != appid {
         state.picked.clear();
+        state.with_needs.clear();
         state.picked_in = appid;
         // Categories and tags are the game's own.
         state.filter = Filter::default();
@@ -300,7 +313,7 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         2 => Sort::Name,
         _ => Sort::Popular,
     };
-    let hidden = ui.get_browse_hidden();
+    let (adult, deprecated) = (ui.get_browse_adult(), ui.get_browse_deprecated());
     let filter = state.filter.clone();
     ui.set_browse_loading(true);
     ui.set_browse_status(SharedString::new());
@@ -309,11 +322,11 @@ pub fn search(ui: &AppWindow, state: &mut State) {
         let domain = game.nexus_domain();
         let found = match source {
             2 => match crate::thunderstore::community_for(&game.steam) {
-                Some(c) => browse::ts_search(&c, &query, sort, hidden),
+                Some(c) => browse::ts_search(&c, &query, sort, adult, deprecated),
                 None => Err(anyhow::anyhow!("{}", tr!("This game is not on Thunderstore.", "Este jogo não está na Thunderstore."))),
             },
-            3 => gamebanana::search(&game, &query, sort, hidden),
-            _ => browse::nexus_search(&domain, &query, &filter, hidden).map(|(list, facets)| {
+            3 => gamebanana::search(&game, &query, sort, adult, deprecated),
+            _ => browse::nexus_search(&domain, &query, &filter, adult).map(|(list, facets)| {
                 *FACETS.lock().unwrap_or_else(|e| e.into_inner()) = (domain.clone(), facets);
                 list
             }),
@@ -367,9 +380,13 @@ pub fn on_results(ui: &AppWindow, state: &mut State, generation: i32, json: &str
 
 pub fn refresh_items(ui: &AppWindow, state: &State) {
     let domain = state.game().map(|g| g.nexus_domain()).unwrap_or_default();
+    let hidden = crate::config::load().hidden;
+    let all = ui.get_browse_hidden();
+    ui.set_browse_hidden_count(state.browse.iter().filter(|r| hidden.contains(&r.listing.page)).count() as i32);
     let items: Vec<BrowseItem> = state
         .browse
         .iter()
+        .filter(|r| all || !hidden.contains(&r.listing.page))
         .map(|r| {
             let l = &r.listing;
             let p = icon_path(l, &domain);
@@ -386,12 +403,26 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
                 downloads: downloads(l.downloads).into(),
                 state: r.state as i32,
                 note: r.note.clone().into(),
+                can_need: l.source == Some(Source::Nexus),
+                needs: r.needs.join(", ").into(),
+                with_needs: state.with_needs.contains(&l.id),
+                hidden: hidden.contains(&l.page),
                 page: l.page.clone().into(),
             }
         })
         .collect();
     ui.set_browse_items(ModelRc::new(VecModel::from(items)));
     ui.set_browse_picked(state.picked.len() as i32);
+}
+
+/// "Hide" in a result, and "Show again".
+pub fn hide(ui: &AppWindow, state: &State, page: &str) {
+    let mut cfg = crate::config::load();
+    if !cfg.hidden.remove(page) {
+        cfg.hidden.insert(page.into());
+    }
+    crate::config::save(&cfg);
+    refresh_items(ui, state);
 }
 
 /// After an install: the installed/update marks change.
@@ -407,11 +438,13 @@ pub fn reclassify(ui: &AppWindow, state: &mut State) {
     refresh_items(ui, state);
 }
 
-fn want(game: &crate::games::Game, l: &Listing, site: Source, installed: &[mods::Mod]) -> Option<Want> {
+fn want(game: &crate::games::Game, r: &Result, site: Source, installed: &[mods::Mod], state: &State) -> Option<Want> {
+    let l = &r.listing;
     let mod_id = l.id.parse().ok()?;
     let domain = if site == Source::Nexus { game.nexus_domain() } else { gamebanana::DOMAIN.into() };
     let have = installed.iter().filter_map(|m| m.nexus.as_ref()).find(|n| n.mod_id == mod_id && n.domain.eq_ignore_ascii_case(&domain)).map(|n| n.file_id);
-    Some(Want { domain, mod_id, name: l.name.clone(), have })
+    let with_needs = site == Source::Nexus && !r.needs.is_empty() && state.with_needs.contains(&l.id);
+    Some(Want { domain, mod_id, name: l.name.clone(), have, with_needs })
 }
 
 fn same(a: &Listing, b: &Listing) -> bool {
@@ -433,7 +466,19 @@ pub fn pick(ui: &AppWindow, state: &mut State, id: &str) {
 /// The same, for the update of an installed mod.
 pub fn pick_update(ui: &AppWindow, state: &mut State, w: &Want) {
     let listing = Listing { source: Some(Source::Nexus), id: w.mod_id.to_string(), name: w.name.clone(), ..Default::default() };
-    toggle(ui, state, Result { listing, state: 2, note: String::new() });
+    toggle(ui, state, Result { listing, state: 2, note: String::new(), needs: Vec::new() });
+}
+
+/// "Include dependencies" in a result.
+pub fn toggle_needs(ui: &AppWindow, state: &mut State, id: &str) {
+    if !state.with_needs.remove(id) {
+        state.with_needs.insert(id.into());
+    }
+    let items = ui.get_browse_items();
+    if let Some((at, mut row)) = items.iter().enumerate().find(|(_, row)| row.id == id) {
+        row.with_needs = state.with_needs.contains(id);
+        items.set_row_data(at, row);
+    }
 }
 
 fn toggle(ui: &AppWindow, state: &mut State, r: Result) {
@@ -447,9 +492,11 @@ fn toggle(ui: &AppWindow, state: &mut State, r: Result) {
 /// Shows the marks in both tabs. Only the rows that change: a new list would take the keyboard away from it.
 fn show_picked(ui: &AppWindow, state: &State) {
     let items = ui.get_browse_items();
-    for (at, r) in state.browse.iter().enumerate() {
-        let picked = state.picked.iter().any(|p| same(&p.listing, &r.listing));
-        if let Some(mut row) = items.row_data(at).filter(|row| row.picked != picked) {
+    for at in 0..items.row_count() {
+        // Hidden results aren't among the rows.
+        let Some(mut row) = items.row_data(at) else { continue };
+        let picked = state.browse.iter().any(|r| r.listing.id == row.id.as_str() && state.picked.iter().any(|p| same(&p.listing, &r.listing)));
+        if row.picked != picked {
             row.picked = picked;
             items.set_row_data(at, row);
         }
@@ -464,7 +511,6 @@ fn show_picked(ui: &AppWindow, state: &State) {
         }
     }
     ui.set_browse_picked(state.picked.len() as i32);
-    ui.set_picked_pages(!ui.get_nexus_premium() && state.picked.iter().any(|p| p.listing.source == Some(Source::Nexus)));
 }
 
 pub fn clear_picked(ui: &AppWindow, state: &mut State) {
@@ -494,7 +540,7 @@ fn get_picked(ui: &AppWindow, state: &mut State) {
     let (mut packages, mut wants) = (Vec::new(), Vec::new());
     for r in &picked {
         match r.listing.source {
-            Some(site @ (Source::Nexus | Source::GameBanana)) => wants.extend(want(&game, &r.listing, site, &installed)),
+            Some(site @ (Source::Nexus | Source::GameBanana)) => wants.extend(want(&game, r, site, &installed, state)),
             _ => packages.extend(crate::thunderstore::PackageRef::parse(&r.listing.id).ok()),
         }
     }
@@ -514,7 +560,7 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let similar = (r.state == 3).then(|| r.note.clone());
     match l.source {
         Some(site @ (Source::Nexus | Source::GameBanana)) => {
-            let Some(want) = want(&game, l, site, &mods::list(&game)) else { return };
+            let Some(want) = want(&game, &r, site, &mods::list(&game), state) else { return };
             match similar {
                 Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Download", "Baixar"), Pending::Get(want)),
                 None => nexus_get::one(ui, game, want),
@@ -555,6 +601,14 @@ pub fn confirm(ui: &AppWindow, state: &mut State, title: &str, text: &str, butto
     ui.set_confirm_open(true);
 }
 
+/// The second list joins the first when the first of the two options is on.
+fn with_too(ui: &AppWindow, mut ids: Vec<String>, too: Vec<String>) -> Vec<String> {
+    if ui.get_confirm_choice() == 0 {
+        ids.extend(too);
+    }
+    ids
+}
+
 pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
     match state.pending.take() {
         Some(Pending::Get(want)) => {
@@ -574,6 +628,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
             }
         }
         Some(Pending::Replace(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, true),
+        Some(Pending::GetNeeds(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, false),
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
         Some(Pending::Profile(p)) => super::import_list::install_profile(ui, p.0, p.1),
@@ -585,11 +640,16 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
         Some(Pending::ToolOptions(p)) => super::tools_tab::set_options(ui, state, p),
         Some(Pending::Share) => super::profile_menu::share(ui, state),
         Some(Pending::Own(what, on)) => super::profile_menu::own(ui, state, what, on),
-        Some(Pending::RemoveMod(id)) => super::profile_menu::remove_now(ui, state, &id),
+        Some(Pending::Update(id)) => {
+            // Its callback takes the state, which is in use here.
+            let _ = ui.as_weak().upgrade_in_event_loop(move |ui| ui.invoke_update_mod(id.into()));
+        }
+        Some(Pending::Saves(n)) => super::saves_menu::restore(ui, state, n),
+        Some(Pending::Remove(ids, too)) => super::selection::remove_now(ui, state, with_too(ui, ids, too)),
+        Some(Pending::TurnOff(ids, too)) => super::selection::switch(ui, state, &with_too(ui, ids, too), false),
         Some(Pending::NewGroup(ids)) => super::labels_menu::create(ui, state, &ids),
         Some(Pending::RenameGroup(name)) => super::labels_menu::rename(ui, state, &name),
         Some(Pending::Note(id)) => super::labels_menu::note(ui, state, &id),
-        Some(Pending::RemoveSelected) => super::selection::remove_now(ui, state),
         None => {}
     }
 }

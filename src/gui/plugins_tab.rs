@@ -28,7 +28,7 @@ pub fn refresh(ui: &AppWindow, g: &Game) {
     }
     let (weak, g) = (ui.as_weak(), g.clone());
     std::thread::spawn(move || {
-        let list = plugins::list(&g);
+        let (list, undo) = (plugins::list(&g), plugins::can_undo(&g));
         let _ = weak.upgrade_in_event_loop(move |ui| {
             if ASKED.load(Ordering::Relaxed) != mine {
                 return;
@@ -48,6 +48,7 @@ pub fn refresh(ui: &AppWindow, g: &Game) {
                 .collect();
             ui.set_plugins(ModelRc::new(VecModel::from(items)));
             ui.set_plugins_note(note.into());
+            ui.set_can_undo_sort(undo);
         });
     });
 }
@@ -64,6 +65,16 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         if let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game()) {
             if let Err(e) = plugins::set_active(g, &name, on) {
                 set_msg(&ui, format!("{name}: {e:#}"), true);
+            }
+            refresh(&ui, g);
+        }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_undo_sort(move || {
+        if let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game()) {
+            match plugins::undo_sort(g) {
+                Ok(()) => set_msg(&ui, tr!("The plugins are in the order they had before.", "Os plugins voltaram à ordem que tinham."), false),
+                Err(e) => set_msg(&ui, format!("{e:#}"), true),
             }
             refresh(&ui, g);
         }

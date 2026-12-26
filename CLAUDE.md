@@ -79,10 +79,19 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/fetch.rs`, `downloads.rs`, `versions.rs` | Checked downloads that resume; the queue and the files kept; changing versions. |
 | `src/order.rs`, `files.rs`, `labels.rs` | Who wins in `Loader::Files` games; single files off; groups and notes. |
 | `src/mod_settings.rs` | Reads and changes .cfg, .ini, .json and .toml settings in place. |
-| `src/sets.rs` | Settings and saves of a profile's own. |
+| `src/backups.rs` | Copies of the saves when the mods change (`save-copies/<appid>/`), and going back to one. |
+| `src/sets.rs` | Settings and saves of a profile's own, and where the saves are: the game's definition, Unity's folder, or `assets/saves.txt.gz` (made by `packaging/saves.py` from Ludusavi's manifest). |
 | `src/rdr2.rs` | Red Dead Redemption 2: which part of an archive goes where, and versions of the same file. |
 | `src/dragonage.rs` | Dragon Age: Origins: override folder, .dazip add-ins and AddIns.xml. |
+| `src/witcher.rs` | The Witcher 3: compares the scripts of the mods with the game's, to find the ones of another version and the ones that change the same script. |
+| `src/join.rs` | The Witcher 3: joins the scripts that several mods change (three-way merge with the game's), into `Mods/mod0000_LinMods`. |
 | `src/patches.rs` | RE Engine: links that give the .pak files of mods the next patch numbers. |
+| `src/folders.rs` | The order of games whose mods have a folder each: `mods.settings` (The Witcher 3), `Mods/mod_order.txt` (Kingdom Come), `lml/mods.xml` (Red Dead Redemption 2), `mods/mod_load_order.txt` (Darktide), and the mods that are on in Owlcat's games. |
+| `src/hades.rs` | Hades: reads `modfile.txt`, changes the game's files (Lua, SJSON, CSV) and keeps the clean ones (`Records::edited`). |
+| `src/darktide.rs` | Darktide: has the loader's own program (in Proton) make the game load the mods, after every update of it. |
+| `src/reloaded.rs` | Reloaded-II: its mods in `Reloaded-II/Mods/`, what they need (GitHub, GameBanana, its NuGet site), .NET in the prefix, `ReloadedII.json` and `AppConfig.json`. |
+| `src/me3.rs` | ELDEN RING and Nightreign: downloads me3, writes its profile (`me3/<appid>/`), joins the tables of the mods, and starts the game with it. |
+| `src/regulation.rs` | Reads, writes and merges `regulation.bin` by row and field, with `assets/eldenring.txt.gz` (made by `packaging/eldenring.py` from Smithbox's definitions). |
 | `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
 | `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |
 | `src/gallery.rs` | The lists of Wabbajack's gallery (one JSON per author, read in parallel, cached). |
@@ -90,7 +99,9 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/problems.rs`, `hunt.rs` | What the loader's log says about the last run; finding the mod behind a problem by halves (state in `Records::hunt`). |
 | `src/diagnose.rs`, `nexus_login.rs` | Report for bugs, without personal data; browser sign-in, off until `LINMODS_NEXUS_APP`. |
 | `src/fomod.rs` | FOMOD installers: reads ModuleConfig.xml, keeps the rules of the groups, stages the chosen files; the normal install does the rest. |
+| `src/health.rs` | Files of the mods that are gone, or that Steam put the game's own over; keeps `Records::originals` in line with the updates of the game. |
 | `src/generated.rs` | Files that mods create while the game runs: folder compared before and after "Play". |
+| `src/play.rs` | Starting a game as "Play" does, also from the entries of the applications menu (`desktop::add_profile`). |
 | `src/plugins.rs` | Plugins (.esp/.esm/.esl): libloadorder reads and writes the order in the prefix, libloot sorts it with LOOT's masterlists. |
 | `src/bethesda.rs` | Script extenders (their loader takes the launcher's place) and the .ini keys for loose files. `sync` runs after every change and before "Play". |
 | `src/mods.rs` | Listing mods (SMAPI/Thunderstore manifests, DLLs), enable/disable, uninstall. |
@@ -103,7 +114,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/proton.rs` | DLL overrides in the prefix's `user.reg`, Visual C++ through protontricks. |
 | `src/browse.rs` | Search: Nexus GraphQL (`api.nexusmods.com/v2/graphql`, no key) and Thunderstore lists; "already installed / similar" matching. |
 | `src/gamebanana.rs` | GameBanana's API (no key). Its mods are a `NexusSource` with the domain "gamebanana": check `gamebanana::is` where the Nexus' own rules apply. |
-| `src/web.rs` | The app's own window for download pages of the Nexus: another process (`linmods web`), WebKitGTK loaded with dlopen. It never clicks or reads the page. |
+| `src/web.rs` | The app's own window for download pages of the Nexus: another process (`linmods web`), WebKitGTK loaded with dlopen. It never clicks or reads the page. Files of "Manual Download" go to `downloads/manual-*/`, and `nexus_get::by_hand` finds out which file of the mod it is. |
 | `src/deps.rs` | Missing dependencies (SMAPI manifests → smapi.io, Nexus requirements). |
 | `src/collections.rs` | Nexus collections: link, list (GraphQL, no key), what is missing. |
 | `src/profiles.rs` | Profiles: the one in use is what is on disk, the others are lists in the record. `enter` changes everything in one `Deploy`. |
@@ -119,6 +130,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/gui/nexus_get.rs` | Getting Nexus mods by ID (search, updates, dependencies): direct for Premium, the file's page for the others, one after another. |
 | `src/gui/keys.rs` | Keyboard, controller (evdev, no udev), size of the interface, game mode. |
 | `src/gui/{downloads_page,versions_prompt,selection,labels_menu,files_prompt,order_tab,settings_tab,tools_tab,problems_prompt,hunt_prompt}.rs` | One part of the window each. |
+| `src/news.rs` | What changed since the installed version: Thunderstore's CHANGELOG, `changelogText` of the Nexus' files. |
 | `src/meta.rs` | Mod icons (64px PNG cache) and cached Nexus mod info (6 h TTL). |
 | `src/loaders.rs` | Installing MelonLoader / BepInEx (5 for Mono, 6 BE for IL2CPP) into Unity games. |
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
@@ -131,6 +143,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `docs/how-it-works.md` | For users: what the app writes, keeps and undoes. Keep it true. |
 | `packaging/` | AppImage script, desktop entry, PKGBUILD. |
 | `docs/amethyst-research.md` | Research notes on Amethyst Mod Manager (how Nexus/loaders behave on Linux). |
+| `docs/elden-ring-research.md` | How mods of ELDEN RING work, what can be merged, and the plan for it. |
+| `docs/what-people-ask-for.md` | Complaints and wishes about other mod managers, with sources: what was built from them, and what was left out. |
 
 ## Rules learned the hard way
 
@@ -172,7 +186,7 @@ Env vars read by `gui.rs` for headless screenshots (needs a display):
 `LINMODS_PAGE=1|2|3` (settings / add game / downloads), `LINMODS_MESSAGE="a|b|c"`, `LINMODS_PANEL=1`,
 `LINMODS_PROPS=<mod id>`, `LINMODS_DROP=<archive>` (as if dropped on the window),
 `LINMODS_IMPORT=<code>` (import dialog), `LINMODS_TAB=<n>` (tab of the game page), `LINMODS_RESTORE=1`, `LINMODS_PROBLEMS=1`, `LINMODS_HUNT=1`, `LINMODS_SETUP=0|1|2` (step of the first-time help, which snapshots skip otherwise), `LINMODS_ACCEPT=1` (answers the dialog), `LINMODS_SORT_DESC=1`, `LINMODS_SNAPSHOT_DELAY=<ms>`, `LINMODS_APP_ID`.
-Debug builds also read `LINMODS_NEXUS_API`, `LINMODS_NEXUS_SITE`, `LINMODS_GAMEBANANA`, `LINMODS_WABBAJACK`, `LINMODS_GITHUB`, `LINMODS_NEXUS_SSO`, `LINMODS_THUNDERSTORE` and
+Debug builds also read `LINMODS_DOTNET`, `LINMODS_RELOADED_PACKAGES`, `LINMODS_NEXUS_API`, `LINMODS_NEXUS_SITE`, `LINMODS_GAMEBANANA`, `LINMODS_WABBAJACK`, `LINMODS_GITHUB`, `LINMODS_NEXUS_SSO`, `LINMODS_THUNDERSTORE` and
 `LINMODS_UPDATE_SERVER` (servers of the test's own) and `LINMODS_CONTROLLER` (a pipe with evdev events).
 A fake Steam library (fake `HOME` with `.local/share/Steam/steamapps/...`) works for
 CLI tests. In a cloud session there is no display and no Steam: limit yourself to
@@ -204,11 +218,13 @@ Next / open:
 - Releases: a tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which builds the AppImage and
   the binary and publishes them with that version's notes from `CHANGELOG.md`. Bump `Cargo.toml`,
   `Cargo.lock` and `packaging/aur/PKGBUILD` first. Only when the user asks.
+- ELDEN RING through me3 with `regulation.bin` merged is there as experimental, never tried in the game. Left: texts and
+  events, and mods of older versions (`docs/elden-ring-research.md`).
 - Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
-  Elden Ring, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
+  Elden Ring and Nightreign, Hades, Balatro, Project Zomboid, Darktide, Owlcat's games, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
   controller and Steam Deck, sharing a profile through Thunderstore, protontricks.
-- Rename the GitHub repository to linmods some days after the first release as linmods, when installed copies had time
-  to update (lin-mods 0.2.4 only takes downloads from the old address). Links already use the new one.
-  Drop the copies under the old names some versions later.
+- The GitHub repository is called linmods since 2026-12-26, and GitHub redirects the old addresses: don't create another one
+  called lin-mods or lincast-mods, or the redirect ends. Updaters up to 0.2.4 refuse downloads from the new address (nobody
+  uses them), so the copies under the old names in the release can go.
 - Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md`) and Flatpak (`packaging/README.md`).
 - The AUR package has to be published by the user (`packaging/aur/PKGBUILD`).

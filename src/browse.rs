@@ -32,6 +32,9 @@ pub struct Listing {
     pub page: String,
     /// Thunderstore dependencies ("Namespace-Name"), loader packs left out.
     pub deps: Vec<String>,
+    /// What the page of the Nexus says that the mod needs: ID and name.
+    #[serde(default)]
+    pub needs: Vec<(u64, String)>,
 }
 
 const PAGE: usize = 60;
@@ -119,7 +122,7 @@ fn nexus_query(domain: &str, query: &str, f: &Filter, adult: bool, now: u64) -> 
 
 pub fn nexus_search(domain: &str, query: &str, f: &Filter, adult: bool) -> Result<(Vec<Listing>, Facets)> {
     let body = serde_json::json!({
-        "query": "query($filter: ModsFilter, $post: ModsFilter, $facets: ModsFacet, $sort: [ModsSort!], $count: Int) { mods(filter: $filter, postFilter: $post, facets: $facets, sort: $sort, count: $count) { facetsData nodes { modId name summary version author pictureUrl thumbnailUrl downloads } } }",
+        "query": format!("query($filter: ModsFilter, $post: ModsFilter, $facets: ModsFacet, $sort: [ModsSort!], $count: Int) {{ mods(filter: $filter, postFilter: $post, facets: $facets, sort: $sort, count: $count) {{ facetsData nodes {{ modId name summary version author pictureUrl thumbnailUrl downloads {} }} }} }}", crate::deps::REQUIREMENTS),
         "variables": nexus_query(domain, query, f, adult, crate::records::now()),
     });
     let v: serde_json::Value = agent()
@@ -155,6 +158,7 @@ pub fn nexus_search(domain: &str, query: &str, f: &Filter, adult: bool) -> Resul
                 downloads: n["downloads"].as_u64().unwrap_or(0),
                 icon_url: n["thumbnailUrl"].as_str().or(n["pictureUrl"].as_str()).map(String::from),
                 page: crate::nexus::mod_page(domain, id),
+                needs: crate::deps::requirements(n).into_iter().filter(|(need, _)| *need != id).collect(),
                 ..Default::default()
             })
         })
@@ -169,7 +173,8 @@ struct TsPackage {
     listing: Listing,
     updated: String,
     rating: i64,
-    hidden: bool,
+    adult: bool,
+    deprecated: bool,
 }
 
 type TsCache = HashMap<String, (Instant, Vec<TsPackage>)>;
@@ -256,10 +261,12 @@ fn parse_ts(community: &str, text: &str) -> Result<Vec<TsPackage>> {
                     downloads,
                     icon_url: latest["icon"].as_str().map(String::from),
                     deps,
+                    needs: Vec::new(),
                 },
                 updated: s(p, "date_updated"),
                 rating: p["rating_score"].as_i64().unwrap_or(0),
-                hidden: p["is_deprecated"].as_bool().unwrap_or(false) || p["has_nsfw_content"].as_bool().unwrap_or(false),
+                adult: p["has_nsfw_content"].as_bool().unwrap_or(false),
+                deprecated: p["is_deprecated"].as_bool().unwrap_or(false),
             })
         })
         .collect())
@@ -271,6 +278,11 @@ pub fn ts_latest(community: &str) -> Result<HashMap<String, String>> {
         .into_iter()
         .map(|p| (p.listing.id.to_lowercase(), p.listing.version))
         .collect())
+}
+
+/// The packages of the community that their authors marked as deprecated, as above.
+pub fn ts_deprecated(community: &str) -> Result<Vec<String>> {
+    Ok(ts_packages(community)?.into_iter().filter(|p| p.deprecated).map(|p| p.listing.id.to_lowercase()).collect())
 }
 
 /// Every version of a package and when it came out (Unix time), newest first.
@@ -295,11 +307,11 @@ fn unix_time(s: &str) -> u64 {
     u64::try_from(days * 86400).unwrap_or(0)
 }
 
-pub fn ts_search(community: &str, query: &str, sort: Sort, show_hidden: bool) -> Result<Vec<Listing>> {
+pub fn ts_search(community: &str, query: &str, sort: Sort, adult: bool, deprecated: bool) -> Result<Vec<Listing>> {
     let q = normalize(query);
     let mut list: Vec<TsPackage> = ts_packages(community)?
         .into_iter()
-        .filter(|p| show_hidden || !p.hidden)
+        .filter(|p| (adult || !p.adult) && (deprecated || !p.deprecated))
         .filter(|p| q.is_empty() || normalize(&p.listing.name).contains(&q) || normalize(&p.listing.author).contains(&q))
         .collect();
     match sort {
@@ -420,6 +432,6 @@ mod tests {
         let cool = &list[0].listing;
         assert_eq!((cool.id.as_str(), cool.name.as_str(), cool.downloads), ("A-Cool_Mod", "Cool Mod", 15));
         assert_eq!(cool.deps, ["B-Lib"]);
-        assert!(list[1].hidden);
+        assert!(list[1].deprecated && !list[1].adult && !list[0].deprecated);
     }
 }

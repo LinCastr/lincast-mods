@@ -52,8 +52,10 @@ Any of these:
 - The **Browse** tab: search the Nexus, Thunderstore or GameBanana, and install. With a free Nexus account the
   app opens the page of the file, and you click **Mod Manager Download** there. That is the site's
   rule; Premium accounts download at once, without the site.
-  To get several, mark them and use **Finish** (**Download selected** with Premium). The marks stay while you search
+  Some files only have **Manual Download**: in linmods' own window it works the same way.
+  To get several, mark them and use **Download selected**. The marks stay while you search
   for others. The pages come one after the other; if you stop halfway, **Continue** goes on with the rest.
+  **Include dependencies**, next to the button, also gets what the mod's page says that it needs.
 - The download button on the site.
 - A `.zip`, `.7z` or `.rar` you already have: drop it on the window, or use **Add mod**.
 
@@ -84,8 +86,14 @@ The app asks before a mod replaces another mod's file. Nothing is lost: the othe
 ![The Order tab](screenshots/order.png)
 
 You can change your mind in the **Order** tab (**Conflicts**, in games with a mod loader). The mod
-lower in the list wins. Skyrim, Fallout, Oblivion and Starfield also have the **Plugins** tab, with
+higher in the list wins. Skyrim, Fallout, Oblivion and Starfield also have the **Plugins** tab, with
 **Sort with LOOT**.
+
+In The Witcher 3 the app also joins the scripts that several mods change, as Script Merger does. The
+**Order** tab lists them.
+
+In Project Zomboid, Jagged Alliance 3 and Daggerfall Unity, installing isn't enough: turn the mods on in the
+game's own menu of mods.
 
 ## Profiles
 

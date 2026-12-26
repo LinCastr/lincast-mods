@@ -2,10 +2,10 @@
 //! whether the problem is still there, and so on until one is left. At the end, or when the
 //! user gives up, the mods are as they were.
 
-use crate::games::{Game, Loader};
+use crate::games::Game;
 use crate::profiles::{self, Profile};
 use crate::records::{self, Records};
-use crate::{deps, mods, plugins};
+use crate::{deps, mods};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -46,30 +46,8 @@ type Needed = HashMap<String, HashSet<String>>;
 
 fn needed(g: &Game) -> Needed {
     let mut out = Needed::new();
-    let links = match g.loader {
-        Loader::Smapi => deps::smapi_links(g),
-        Loader::Files => plugins::links(g),
-        _ => packages(g),
-    };
-    for (id, needs) in links.into_iter().filter(|(a, b)| a != b) {
+    for (id, needs) in deps::links(g) {
         out.entry(needs).or_default().insert(id);
-    }
-    out
-}
-
-/// Thunderstore packages: a mod and one it needs.
-fn packages(g: &Game) -> Vec<(String, String)> {
-    let list = mods::list(g);
-    let by_name: HashMap<String, &String> = list.iter().filter_map(|m| m.ts_key.as_ref().map(|(ns, n)| (format!("{ns}-{n}").to_lowercase(), &m.id))).collect();
-    let mut out = Vec::new();
-    for m in &list {
-        let Some(man) = mods::mod_path(g, &m.id).and_then(|p| mods::manifest(&p)) else { continue };
-        for d in man["dependencies"].as_array().into_iter().flatten().filter_map(|d| d.as_str()) {
-            // "Author-Name-1.0.0"
-            if let Some(id) = d.rsplit_once('-').and_then(|(n, _)| by_name.get(&n.to_lowercase())) {
-                out.push((m.id.clone(), id.to_string()));
-            }
-        }
     }
     out
 }

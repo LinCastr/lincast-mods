@@ -257,7 +257,7 @@ pub fn install(game: &Game, m: &Manifest, path: &Path, name: &str, source: &Nexu
 }
 
 fn put(game: &Game, m: &Manifest, e: &Entry, path: &Path, name: &str, source: Option<NexusSource>, fresh: bool) -> Result<Record> {
-    let run = |choices| install::install_archive(game, path, Some(name.into()), source.clone(), &How { replace: true, choices, fresh });
+    let run = |choices| install::install_archive(game, path, Some(name.into()), source.clone(), &How { replace: true, choices, fresh, get: false });
     let mut rec = match run(None) {
         Err(err) => {
             let c = err.downcast::<Choose>()?;
@@ -467,7 +467,7 @@ pub fn download_all(game: &Game, items: &[Item], of: Option<(&Manifest, &str)>, 
                     r.problems.push(format!("{}: {e:#}", i.name));
                 }
             }
-            Err(e) if e.is::<Choose>() || e.is::<install::Conflict>() => r.stopped.push((dl, e)),
+            Err(e) if e.is::<Choose>() || e.is::<install::Conflict>() || e.is::<crate::reloaded::Needs>() => r.stopped.push((dl, e)),
             Err(e) => r.failed.push(format!("{}: {e:#}", i.name)),
         }
     }

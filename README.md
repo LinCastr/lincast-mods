@@ -71,8 +71,10 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   Manager"**, open straight in linmods.
 - **Updates** one by one or all at once. Mods of the Nexus come without opening the site for Premium
   accounts; with a free one, each page opens on the right file and one click brings the mod back.
-- **Several at once**: mark mods and press **Finish**, or press **Update all**. With a free account their pages follow
+- **Several at once**: mark mods and press **Download selected**, or press **Update all**. With a free account their pages follow
   one another in a window of the app, and what you don't click today waits in the list.
+- **What changed** in the new version, in the author's words, before you update. **Keep this version** leaves a mod
+  as it is, without notices.
 - **Downloads** in a queue you can pause, resume and cancel, checked before they are used. The files
   are kept, to install again or go back to an older version.
 
@@ -95,6 +97,8 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   files, without opening them.
 - After the game closes, the app says **which mods didn't load and why**, from the log of SMAPI, BepInEx or
   MelonLoader.
+- **The Witcher 3**: the scripts that several mods change are joined, without Script Merger. Mods made for another version
+  of the game are pointed out as soon as they are installed.
 - **Find a broken mod**: half of the mods go off at a time, you say whether the problem is still there,
   and the app narrows it down to one. Then everything goes back as it was.
 - **Restore to vanilla** sends every mod the app installed, and the loader if the app installed it, to
@@ -107,6 +111,10 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 
 - **Profiles**: several lists of mods for one game, each with its order and, if you want, its own
   settings and saves. The mods are on disk once.
+- **A profile in the applications menu**: an entry that opens the game with it. `linmods play <game> [profile]`
+  does the same.
+- **Copies of the saves** every time the mods change, to go back to when a mod breaks one. Almost 10,000 games of
+  Steam, with the places from [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) and PCGamingWiki.
 - **Share** a profile as a code or a file. Codes from r2modman and the Thunderstore app work here, and
   the ones made here work there.
 - **Nexus collections** the way their author made them: options, order, patches and plugins. Premium
@@ -137,7 +145,8 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 - Icons, names, versions and authors, and a mark for where each mod came from.
 - **Update check** for the mods of the Nexus, Thunderstore and GameBanana. On the Nexus it goes by the file you have, so a
   change of number on the page alone is not an update.
-- **Missing dependencies**, with the pages to get them. Thunderstore's install by themselves.
+- **Missing dependencies**, with the pages to get them, or downloaded with the mod. Thunderstore's install by themselves.
+- **Turning off or removing** a mod that others need says which ones stop working, and which mods nobody needs any more.
 - Warns when a mod is installed twice, or was made for a different loader.
 - Warns when Proton will ignore the mod loader and **fixes it in one click**, in the game's own prefix.
   Installs the Visual C++ runtime through protontricks when it is missing (Steam games).
@@ -171,7 +180,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 ### With a free Nexus account
 
 The Nexus lets an app download by itself only for Premium accounts. With a free one, each file needs a click
-on the site, and linmods doesn't go around that. It keeps it short: choose everything first, press **Finish**, and
+on the site, and linmods doesn't go around that. It keeps it short: choose everything first, press **Download selected**, and
 the pages come one after the other, already on the right file.
 
 | | Free | Premium |
@@ -194,19 +203,25 @@ sideloaded), Lutris, Bottles or Faugus Launcher that has, or can get, one of:
 
 Games without a loader work too when the app knows where their mods go:
 
-- **Skyrim**, **Fallout** 3, New Vegas and 4, **Morrowind**, **Oblivion** (and Remastered), **Starfield**
+- **Skyrim** (and VR), **Enderal**, **Fallout** 3, New Vegas and 4 (and VR), **Morrowind**, **Oblivion** (and
+  Remastered), **Starfield**
 - **Mount & Blade II: Bannerlord**, **Blade and Sorcery**, **7 Days to Die**, **No Man's Sky**, **Dragon
   Age: Origins**, **Sekiro**, **Dark Souls III**
-- **Baldur's Gate 3**, **Elden Ring**, **Cyberpunk 2077**, **The Witcher 3**, **Kingdom Come:
+- **Baldur's Gate 3**, **Elden Ring** and **Nightreign** (through [me3](https://github.com/garyttierney/me3),
+  experimental), **Cyberpunk 2077**, **The Witcher 3**, **Kingdom Come:
   Deliverance** I and II
 - **Resident Evil** 2, 3, 4, 7, Village and Requiem, **Monster Hunter** Rise, Wilds and World, **Devil
   May Cry 5**, **Dragon's Dogma 2**, **Street Fighter 6**
 - **Hogwarts Legacy**, **Palworld**, **S.T.A.L.K.E.R. 2**, **Clair Obscur: Expedition 33**, **Black Myth:
-  Wukong**, **TEKKEN 8**, **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
+  Wukong**, **TEKKEN 8**, **Persona 3 Reload** (with Reloaded-II), **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
 - **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
-- **RimWorld**, **The Sims 4**
+- **Pathfinder: Kingmaker** and **Wrath of the Righteous**, **Warhammer 40,000: Rogue Trader** and **Darktide**,
+  **Jagged Alliance 3**, **Daggerfall Unity**
+- **Hades** and **Hades II** (mods with a `modfile.txt`, without Mod Importer; not the ones for Hell2Modding)
+- **Balatro**, **Project Zomboid**, **Slay the Spire 2**, **RimWorld**, **The Sims 4**
 
-Bannerlord mods also have to be ticked in the game's own launcher. Mods for Red Dead Redemption 2 are for the
+Mods of Bannerlord also have to be ticked in the game's own launcher, and the ones of Project Zomboid, Jagged Alliance 3
+and Daggerfall Unity in the game's menu of mods. Mods for Red Dead Redemption 2 are for the
 story: take them out before going into Red Dead Online, where they can get you banned.
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the
@@ -271,7 +286,8 @@ The app is young. Most games were tested with made-up mods, so a report from a r
 [Amethyst Mod Manager](https://github.com/ChrisDKN/Amethyst-Mod-Manager) was a great
 reference for how the Nexus links and loaders behave on Linux. Plugins are read and sorted by
 [libloot](https://github.com/loot/libloot) and libloadorder, with the lists of the
-[LOOT](https://loot.github.io) team.
+[LOOT](https://loot.github.io) team. The tables of ELDEN RING are joined after the way of
+[Smithbox](https://github.com/vawser/Smithbox), with its definitions (GPL-3.0).
 
 ## License
 

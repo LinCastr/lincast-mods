@@ -4,7 +4,7 @@
 
 use crate::deploy::{Deploy, exists};
 use crate::games::{Game, Loader};
-use crate::{mods, sets};
+use crate::{desktop, mods, sets};
 use crate::records::{self, Records, is_safe};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -124,6 +124,8 @@ fn enter(g: &Game, mut recs: Records, to: String, keep: bool) -> Result<Option<S
     if crate::proton::running(&g.steam) {
         bail!("{}", tr!("close {} first", "feche {} antes", g.steam.name));
     }
+    // It was the order of the profile that is left.
+    recs.before_sort = None;
     let left = current(g, &mut recs);
     let target = recs.profiles.remove(&to).with_context(|| tr!("profile not found: {}", "perfil não encontrado: {}", label(&to)))?;
     // Mods this profile hasn't seen go to the end, like new ones.
@@ -187,7 +189,7 @@ fn same(a: &str, b: &str) -> bool {
 
 fn find(recs: &Records, name: &str) -> Result<String> {
     let mut all = std::iter::once(&recs.profile).chain(recs.profiles.keys());
-    all.find(|k| same(&label(k), name)).cloned().with_context(|| tr!("profile not found: {name}", "perfil não encontrado: {name}"))
+    all.find(|k| same(&label(k), name) || same(k, name)).cloned().with_context(|| tr!("profile not found: {name}", "perfil não encontrado: {name}"))
 }
 
 fn new_name(recs: &Records, name: &str) -> Result<String> {
@@ -276,10 +278,15 @@ pub fn rename(g: &Game, name: &str, new: &str) -> Result<()> {
     // Only the letter case may change.
     let new = if same(name, new.trim()) { new.trim().to_string() } else { new_name(&recs, new)? };
     match recs.profiles.remove(&key) {
-        Some(p) => _ = recs.profiles.insert(new, p),
-        None => recs.profile = new,
+        Some(p) => _ = recs.profiles.insert(new.clone(), p),
+        None => recs.profile = new.clone(),
     }
-    records::save(g.steam.appid, &recs)
+    records::save(g.steam.appid, &recs)?;
+    if desktop::has_profile(g, &key) {
+        desktop::remove_profile(g, &key)?;
+        desktop::add_profile(g, &new, &new)?;
+    }
+    Ok(())
 }
 
 /// Deletes the list; the mods stay installed. If it is the one in use, the next takes its place.
@@ -289,12 +296,25 @@ pub fn delete(g: &Game, name: &str) -> Result<Option<String>> {
     let key = find(&recs, name)?;
     if key == recs.profile {
         let to = recs.profiles.keys().next().cloned().with_context(|| tr!("this is the only profile", "este é o único perfil"))?;
-        return enter(g, recs, to, false);
+        let warning = enter(g, recs, to, false)?;
+        desktop::remove_profile(g, &key)?;
+        return Ok(warning);
     }
     let own = recs.profiles.remove(&key).map(|p| p.own).unwrap_or_default();
     records::save(g.steam.appid, &recs)?;
     sets::discard(g, own);
+    desktop::remove_profile(g, &key)?;
     Ok(None)
+}
+
+/// Is there an entry in the applications menu that opens the game with the profile in use?
+pub fn in_menu(g: &Game) -> bool {
+    desktop::has_profile(g, &records::load(g.steam.appid).profile)
+}
+
+pub fn set_in_menu(g: &Game, on: bool) -> Result<()> {
+    let key = records::load(g.steam.appid).profile;
+    if on { desktop::add_profile(g, &key, &label(&key)) } else { desktop::remove_profile(g, &key) }
 }
 
 /// The other profiles that have this mod on.

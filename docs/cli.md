@@ -21,7 +21,9 @@ conflicts <game>                files that more than one mod has, and whose is i
 prefer <game> <mod> <other>     use the first mod's copies instead of the other's
 config <game> [<file> [<setting> <value>]]
                                 list or change the mods' settings
-order <game> [<mod> <place>]    list who wins (the last one), or move a mod
+order <game> [<mod> <place>]    list who wins (the first one), or move a mod
+scripts <game> [join|apart]     The Witcher 3: list the scripts of several mods that were joined, or say if
+                                they should be
 files <game> <mod>              list a mod's files
 files <game> <mod> on|off <file>
                                 turn a single file on or off
@@ -64,7 +66,7 @@ unity                           list Unity games without a loader
 add <game>                      add an Unreal Engine game that the app doesn't know
 loader <game> melonloader|bepinex|smapi
                                 install a mod loader
-problems <game>                 mods that did not load in the last run, and why
+problems <game>                 mods that did not load in the last run, and why (The Witcher 3: mods that won't)
 hunt <game> [yes|no|stop]       find the mod that breaks the game, half of them at a time
 diagnose [game]                 text about the system and a game, for bug reports
 fix <game>                      make Proton load the game's mod loader

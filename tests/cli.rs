@@ -67,6 +67,7 @@ impl Home {
             .env("LANG", "C")
             // Nothing here talks to the real site.
             .env("LINMODS_THUNDERSTORE", "http://127.0.0.1:9")
+            .env("LINMODS_GITHUB", "http://127.0.0.1:9")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -924,6 +925,13 @@ fn plugins_are_turned_on_and_sorted() {
     }
     h.ok(&["plugins", "skyrim", "sort"]);
     assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Beta.esp\n*Alpha.esp\n");
+    // Back, but for what was turned off meanwhile; only once.
+    h.ok(&["plugins", "skyrim", "off", "Beta.esp"]);
+    h.ok(&["plugins", "skyrim", "undo"]);
+    assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\nBeta.esp\n");
+    assert!(!h.run(&["plugins", "skyrim", "undo"]).0);
+    h.ok(&["plugins", "skyrim", "on", "Beta.esp"]);
+    h.ok(&["plugins", "skyrim", "sort"]);
 
     h.ok(&["plugins", "skyrim", "move", "alpha.esp", "2"]);
     assert_eq!(read(local.join("Plugins.txt")).replace('\r', ""), "*Alpha.esp\n*Beta.esp\n");
@@ -1141,7 +1149,7 @@ fn profiles_come_back_as_they_were() {
     h.ok(&["enable", "skyrim", "C"]);
     h.ok(&["enable", "skyrim", "A"]);
     assert_eq!(read(shared.clone()), "C", "A comes before C");
-    h.ok(&["order", "skyrim", "A", "3"]);
+    h.ok(&["order", "skyrim", "A", "1"]);
     let second = in_use(&game);
     assert_eq!(read(shared.clone()), "A");
     for _ in 0..2 {
@@ -1231,6 +1239,10 @@ fn the_search_knows_what_mods_need() {
         fs::write(game.join("Mods").join(n).join("manifest.json"), format!(r#"{{"Name":"{n}","UniqueID":"x.{n}","Version":"1.0.0","Dependencies":[{deps}]}}"#)).unwrap();
     }
     let on = |m: &str| game.join("Mods").join(m).exists();
+    assert!(h.ok(&["disable", "stardew", "Lib"]).contains("stop working: Uses"));
+    h.ok(&["enable", "stardew", "Lib"]);
+    assert!(!h.ok(&["disable", "stardew", "Uses"]).contains("Lib"));
+    h.ok(&["enable", "stardew", "Uses"]);
     for bad in ["Lib", "Uses", "Other", "More"] {
         let mut text = h.ok(&["hunt", "stardew"]);
         while text.contains("Suspects") {
@@ -1363,6 +1375,97 @@ fn lists_the_versions_of_a_package() {
     assert_eq!(lines, ["1.2.0", "* 1.1.0"], "{out}");
 }
 
+/// What changed is asked to each site, and a mod can stay in its version.
+#[test]
+fn news_of_a_mod_and_keeping_its_version() {
+    let h = Home::new("news");
+    let g = h.game(3527290, "PEAK", &["BepInEx/core/BepInEx.dll", "BepInEx/plugins/"]);
+    let dir = g.join("BepInEx/plugins/Owner-Cool_Mod");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("manifest.json"), r#"{"name":"Cool_Mod","version_number":"1.1.0","dependencies":[]}"#).unwrap();
+    let at = |p: &str, t: &str| (format!("/api/experimental/package/Owner/Cool_Mod/{p}"), t.as_bytes().to_vec());
+    let latest = r#"{"latest":{"namespace":"Owner","name":"Cool_Mod","version_number":"1.2.0","download_url":"https://thunderstore.io/x","dependencies":[]}}"#;
+    let (ok, out) = online(&h, vec![at("", latest), at("1.2.0/changelog/", r###"{"markdown":"## 1.2.0\n- Faster\n\n## 1.1.0\n- Old"}"###)], &["news", "peak", "Owner-Cool_Mod"]);
+    assert_eq!((ok, out.trim()), (true, "1.2.0\n• Faster"));
+
+    let sv = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "StardewValley"]);
+    fs::create_dir_all(sv.join("Mods/Cool")).unwrap();
+    fs::write(sv.join("Mods/Cool/manifest.json"), r#"{"Name":"Cool","UniqueID":"x.Cool","Version":"1.0.0","UpdateKeys":["Nexus:77"]}"#).unwrap();
+    let page = r#"{"data":{"legacyModsByDomain":{"nodes":[{"modId":77,"gameId":1303,"version":"2.0.0","game":{"domainName":"stardewvalley"}}]}}}"#;
+    let updates = || online(&h, vec![("/graphql".into(), page.into())], &["updates", "stardew"]).1;
+    assert!(updates().contains("1.0.0 → 2.0.0"), "{}", updates());
+    h.ok(&["keep", "stardew", "Cool", "on"]);
+    assert!(!updates().contains("2.0.0"));
+    h.ok(&["keep", "stardew", "Cool", "off"]);
+    assert!(updates().contains("2.0.0"));
+    // The mark goes away with the mod.
+    h.ok(&["keep", "stardew", "Cool", "on"]);
+    h.ok(&["remove", "stardew", "Cool"]);
+    assert!(h.records(413150)["labels"].is_null());
+}
+
+/// The entry in the applications menu goes to its profile and opens the game.
+#[test]
+fn a_game_opens_with_a_profile() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("play");
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "StardewValley", "Mods/"]);
+    for m in ["A", "B"] {
+        fs::create_dir_all(g.join("Mods").join(m)).unwrap();
+        fs::write(g.join("Mods").join(m).join("manifest.json"), format!(r#"{{"Name":"{m}","UniqueID":"x.{m}","Version":"1.0","UpdateKeys":["Nexus:7"]}}"#)).unwrap();
+    }
+    let text = h.ok(&["mods", "stardew", "--text"]);
+    assert!(text.starts_with("Stardew Valley (Default, 2 mods)\nA 1.0 https://www.nexusmods.com/stardewvalley/mods/7\n"), "{text}");
+    // In the place of Steam: a "game" that is open for a moment.
+    fs::create_dir_all(h.0.join("bin")).unwrap();
+    let opener = h.0.join("bin/xdg-open");
+    fs::write(&opener, format!("#!/bin/sh\necho \"$1\" >> {0}/opened\ncp \"$(command -v sleep)\" '{1}/game-sleep'\nexec '{1}/game-sleep' 1\n", h.0.display(), g.display())).unwrap();
+    fs::set_permissions(&opener, fs::Permissions::from_mode(0o755)).unwrap();
+
+    h.ok(&["profiles", "stardew", "new", "100% \"mine\""]);
+    h.ok(&["disable", "stardew", "B"]);
+    h.ok(&["profiles", "stardew", "menu", "on"]);
+    let entries = || -> Vec<String> {
+        let dir = fs::read_dir(h.0.join(".local/share/applications")).into_iter().flatten().flatten();
+        dir.filter(|e| e.file_name().to_string_lossy().starts_with("linmods-4")).map(|e| fs::read_to_string(e.path()).unwrap()).collect()
+    };
+    let e = entries().remove(0);
+    assert!(e.contains("Name=Stardew Valley (100% \"mine\")\n") && e.contains(r#" play 413150 "100%% \\"mine\\"""#), "{e}");
+    h.ok(&["profiles", "stardew", "use", "default"]);
+    assert!(g.join("Mods/B").exists());
+    h.ok(&["play", "stardew", "100% \"mine\""]);
+    assert!(!g.join("Mods/B").exists());
+    assert_eq!(read(h.0.join("opened")), "steam://rungameid/413150\n");
+    // Without a name: the one in use. The entry follows the name, and goes with the profile.
+    h.ok(&["play", "stardew"]);
+    assert!(!g.join("Mods/B").exists());
+    h.ok(&["profiles", "stardew", "rename", "100% \"mine\"", "Vanilla+"]);
+    assert!(entries().len() == 1 && entries()[0].contains("\"Vanilla+\""), "{:?}", entries());
+    h.ok(&["profiles", "stardew", "delete", "Vanilla+"]);
+    assert!(entries().is_empty());
+    h.ok(&["profiles", "stardew", "menu", "on"]);
+    assert!(entries()[0].contains("(Default)") && entries()[0].contains("play 413150 \"\"\n"));
+    h.ok(&["play", "stardew", ""]);
+}
+
+/// SMAPI's installer, downloaded as a mod of the Nexus, installs SMAPI.
+#[test]
+fn smapi_as_a_download_of_the_nexus() {
+    let h = Home::new("smapi-nexus");
+    let g = h.game(413150, "Stardew Valley", &["StardewValley", "Stardew Valley.deps.json", "Stardew Valley.dll"]);
+    let files = ["unix-launcher.sh", "StardewModdingAPI", "StardewModdingAPI.dll", "smapi-internal/config.json", "Mods/SaveBackup/manifest.json"];
+    let data = fs::read(h.zip("install.dat.zip", &files.map(|f| (f, "smapi")))).unwrap();
+    let archive = h.0.join("SMAPI 4.5.2-2400-4-5-2-1700000000.zip");
+    let mut z = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+    z.start_file("SMAPI 4.5.2 installer/internal/linux/install.dat", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(&data).unwrap();
+    z.finish().unwrap();
+    let out = h.ok(&["install", "stardew", archive.to_str().unwrap()]);
+    assert!(out.contains("SMAPI") && g.join("StardewModdingAPI").is_file(), "{out}");
+    let recs = h.records(413150);
+    assert!(recs["loader"]["name"].as_str().unwrap().starts_with("SMAPI 4.5.2") && recs["mods"].as_array().is_none_or(|m| m.is_empty()), "{recs}");
+}
+
 /// One file off: the one it had replaced comes back, and it stays off through an update,
 /// a pause of the mod and the file being asked for again.
 #[test]
@@ -1413,7 +1516,7 @@ fn single_files_can_be_turned_off() {
     assert!(!g.join(".linmods-replaced").exists());
 }
 
-/// The last mod of the list wins: when it is moved, turned on again or updated.
+/// The first mod of the list wins: when it is moved, turned on again or updated.
 #[test]
 fn the_order_says_which_mod_wins() {
     let h = Home::new("order");
@@ -1423,24 +1526,24 @@ fn the_order_says_which_mod_wins() {
     for n in ["A", "B", "C"] {
         h.ok(&["install", "--replace", "489830", z(n, n).to_str().unwrap()]);
     }
-    assert_eq!(h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), "1A2B3C");
-    h.ok(&["order", "489830", "A", "3"]);
-    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    assert_eq!(h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), "1C2B3A");
+    h.ok(&["order", "489830", "A", "1"]);
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1A2C3B".into(), "A".into()));
     h.ok(&["disable", "489830", "A"]);
     assert_eq!(read("x.dds"), "C");
     h.ok(&["disable", "489830", "B"]);
     h.ok(&["enable", "489830", "B"]);
-    assert_eq!(read("x.dds"), "C", "a mod that is on again took the place of one after it");
+    assert_eq!(read("x.dds"), "C", "a mod that is on again took the place of one above it");
     h.ok(&["install", "489830", z("B", "B2").to_str().unwrap()]);
-    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds"), read("B.dds")), ("1B2C3A".into(), "C".into(), "B2".into()));
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds"), read("B.dds")), ("1A2C3B".into(), "C".into(), "B2".into()));
     h.ok(&["enable", "489830", "A"]);
     assert_eq!(read("x.dds"), "A");
     // Each profile has its own order.
     h.ok(&["profiles", "489830", "new", "Other"]);
-    h.ok(&["order", "489830", "A", "1"]);
+    h.ok(&["order", "489830", "A", "3"]);
     assert_eq!(read("x.dds"), "C");
     h.ok(&["profiles", "489830", "use", "Default"]);
-    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1B2C3A".into(), "A".into()));
+    assert_eq!((h.ok(&["order", "489830"]).split_whitespace().collect::<String>(), read("x.dds")), ("1A2C3B".into(), "A".into()));
     h.ok(&["restore", "489830"]);
     assert!(!g.join("Data/textures").exists() && !g.join(".linmods-replaced").exists());
 }
@@ -1605,7 +1708,8 @@ fn baldurs_gate_3_mods_go_in_the_games_list() {
     assert!(user.join("Mods/Alpha.pak").is_file() && !user.join("Mods/info.json").exists());
     let at = |name: &str| read(list.clone()).find(&format!("value=\"{name}\""));
     assert!(at("GustavX") < at("Alpha") && at("Alpha") < at("Beta"));
-    h.ok(&["order", "1086940", "Beta", "1"]);
+    // The first of the list is the last one the game loads.
+    h.ok(&["order", "1086940", "Beta", "2"]);
     assert!(at("GustavX") < at("Beta") && at("Beta") < at("Alpha"));
     h.ok(&["disable", "1086940", "Beta"]);
     assert!(at("Beta").is_none() && at("Alpha").is_some() && !user.join("Mods/Beta.pak").exists());
@@ -1695,7 +1799,292 @@ fn red_dead_mods_go_by_their_kind() {
     assert!(!g.join("Camp.asi").exists() && !g.join("lml/stream").exists() && g.join("lml/Brawl/a.meta").is_file());
 }
 
+/// The saves are copied when the mods change, only if they changed too, and can come back.
+#[test]
+fn the_saves_are_copied_when_the_mods_change() {
+    let h = Home::new("save-copies");
+    let g = h.game(413150, "Stardew Valley", &["StardewModdingAPI.dll", "Mods/"]);
+    let saves = h.0.join(".config/StardewValley/Saves");
+    let put = |text: &str| {
+        fs::create_dir_all(saves.join("Farm_1")).unwrap();
+        fs::write(saves.join("Farm_1/Farm_1"), text).unwrap();
+    };
+    let count = || h.ok(&["saves", "413150"]).lines().count();
+    let copy = |n: u32| read(h.0.join(format!(".local/share/linmods/save-copies/413150/{n}/home/.config/StardewValley/Saves/Farm_1/Farm_1")));
+    let mods: Vec<PathBuf> = ["A", "B"].iter().map(|n| h.zip(&format!("{n}.zip"), &[(&format!("{n}/manifest.json"), &format!(r#"{{"Name":"{n}","Version":"1.0","UniqueID":"x.{n}"}}"#))])).collect();
+    h.ok(&["install", "413150", mods[0].to_str().unwrap()]);
+    assert_eq!(count(), 0, "there are no saves yet");
+    put("one");
+    h.ok(&["install", "413150", mods[1].to_str().unwrap()]);
+    assert_eq!((count(), copy(1).as_str()), (1, "one"));
+    h.ok(&["disable", "413150", "A"]);
+    h.ok(&["enable", "413150", "A"]);
+    assert_eq!(count(), 1, "the saves are the same");
+    put("two!");
+    h.ok(&["enable", "413150", "A"]);
+    assert_eq!(count(), 1, "the mods are the same");
+    h.ok(&["disable", "413150", "A"]);
+    assert_eq!((count(), copy(2).as_str()), (2, "two!"));
+    put("three");
+    fs::write(saves.join("later"), "x").unwrap();
+    h.ok(&["saves", "413150", "use", "1"]);
+    assert_eq!((read(saves.join("Farm_1/Farm_1")).as_str(), saves.join("later").exists()), ("one", false));
+    assert_eq!((count(), copy(3).as_str()), (3, "three"), "the saves of before were copied");
+    // Copies of the user don't make room for the automatic ones, and the last 5 stay.
+    for i in 0..7 {
+        put(&"x".repeat(i + 10));
+        h.ok(&["saves", "413150", "copy"]);
+    }
+    assert_eq!(count(), 3 + 5);
+    assert!(h.ok(&["saves", "413150", "copy"]).contains("same as"));
+    let (ok, _) = h.run(&["saves", "413150", "use", "4"]);
+    assert!(!ok, "it is gone");
+    h.ok(&["restore", "413150"]);
+    assert_eq!(count(), 8);
+    assert!(g.join("Mods").is_dir());
+}
+
+/// Games that the app has no definition of: the list of save places says where to look.
+#[test]
+fn saves_of_games_of_the_list() {
+    let h = Home::new("save-list");
+    // "w game/b1/Saved/SaveGames/*/*.sav" and "w game/b1/Saved/SaveGamesBackup".
+    let g = h.game(2358720, "BlackMythWukong", &["b1/Content/Paks/a.pak", "b1/Binaries/Win64/b1.exe"]);
+    prefix(&h, 2358720);
+    let user = g.join("B1/saved/SaveGames/765");
+    fs::rename(g.join("b1"), g.join("B1")).unwrap();
+    fs::create_dir_all(&user).unwrap();
+    fs::write(user.join("One.sav"), "one").unwrap();
+    fs::write(user.join("notes.txt"), "mine").unwrap();
+    h.ok(&["saves", "2358720", "copy"]);
+    let copy = h.0.join(".local/share/linmods/save-copies/2358720/1/game/B1/saved/SaveGames/765");
+    assert!(copy.join("One.sav").is_file() && !copy.join("notes.txt").exists());
+    fs::write(user.join("One.sav"), "changed").unwrap();
+    fs::write(user.join("Two.sav"), "two").unwrap();
+    h.ok(&["saves", "2358720", "use", "1"]);
+    assert_eq!((read(user.join("One.sav")).as_str(), user.join("Two.sav").exists(), read(user.join("notes.txt")).as_str()), ("one", false, "mine"));
+    // The one of before was copied, and has both.
+    h.ok(&["saves", "2358720", "use", "2"]);
+    assert_eq!((read(user.join("One.sav")).as_str(), read(user.join("Two.sav")).as_str()), ("changed", "two"));
+    // A copy from a version of the app that knew fewer places doesn't touch the others.
+    let index = h.0.join(".local/share/linmods/save-copies/2358720/index.json");
+    let text = read(index.clone()).replace("\"b1/", "\"x/").replace("game/b1/Saved/SaveGames/*/*.sav", "somewhere else");
+    fs::write(&index, text).unwrap();
+    fs::write(user.join("Two.sav"), "kept").unwrap();
+    h.ok(&["saves", "2358720", "use", "1"]);
+    assert_eq!(read(user.join("Two.sav")), "kept");
+    // A profile with its own.
+    h.ok(&["profiles", "2358720", "new", "Other"]);
+    h.ok(&["profiles", "2358720", "use", "Other"]);
+    h.ok(&["profiles", "2358720", "own", "saves", "on"]);
+    fs::write(user.join("One.sav"), "other").unwrap();
+    fs::remove_file(user.join("Two.sav")).unwrap();
+    h.ok(&["profiles", "2358720", "use", "Default"]);
+    assert_eq!(read(user.join("Two.sav")), "kept");
+    assert_ne!(read(user.join("One.sav")), "other");
+    h.ok(&["profiles", "2358720", "use", "Other"]);
+    assert_eq!((read(user.join("One.sav")).as_str(), user.join("Two.sav").exists()), ("other", false));
+}
+
+/// Steam writes the game's files over the ones of the mods, when it checks the game and when it updates it.
+#[test]
+fn files_that_steam_took_back_are_noticed() {
+    let h = Home::new("health");
+    let g = h.game(1174180, "Red Dead Redemption 2", &["RDR2.exe"]);
+    let manifest = h.steamapps().join("appmanifest_1174180.acf");
+    let build = |n: u32| {
+        let t = read(manifest.clone());
+        let t = t.lines().filter(|l| !l.contains("buildid") && *l != "}").collect::<Vec<_>>().join("\n");
+        fs::write(&manifest, format!("{t}\n\t\"buildid\"\t\t\"{n}\"\n}}\n")).unwrap();
+    };
+    let steam_writes = |f: &str, text: &str| {
+        fs::write(g.join(f), text).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        fs::File::options().write(true).open(g.join(f)).unwrap().set_modified(later).unwrap();
+    };
+    build(1);
+    fs::write(g.join("x64.asi"), "the game's 1").unwrap();
+    let z = h.zip("Fix.zip", &[("x64.asi", "the mod's"), ("other.asi", "o"), ("other.ini", "i")]);
+    h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    let kept = || g.join(h.records(1174180)["originals"]["x64.asi"].as_str().unwrap());
+    let check = || h.ok(&["problems", "1174180"]);
+    assert!(check().contains("all there"));
+    // "Verify integrity": the same file as before.
+    steam_writes("x64.asi", "the game's 1");
+    assert!(check().contains("own copy of x64.asi"), "{}", check());
+    h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    assert_eq!((read(g.join("x64.asi")).as_str(), read(kept()).as_str()), ("the mod's", "the game's 1"));
+    assert!(check().contains("all there"));
+    // An update: the file that comes back when the mod goes away is the new one.
+    build(2);
+    steam_writes("x64.asi", "the game's 2");
+    let out = check();
+    assert!(out.contains("was updated") && out.contains("own copy of x64.asi"), "{out}");
+    assert_eq!(read(kept()), "the game's 2");
+    h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    // Another update that leaves the file alone.
+    build(3);
+    assert!(check().contains("was updated"));
+    assert_eq!((read(g.join("x64.asi")).as_str(), read(kept()).as_str()), ("the mod's", "the game's 2"));
+    fs::remove_file(g.join("other.asi")).unwrap();
+    fs::remove_file(g.join("other.ini")).unwrap();
+    let out = check();
+    assert!(out.contains("The file other.asi is gone") && !out.contains("x64.asi"), "{out}");
+    h.ok(&["remove", "1174180", "Fix"]);
+    assert_eq!(read(g.join("x64.asi")), "the game's 2");
+}
+
+/// The order of the app reaches the lists that these games read.
+#[test]
+fn the_order_goes_to_the_games_own_list() {
+    let h = Home::new("folders");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let docs = prefix(&h, 292030).join("drive_c/users/steamuser/Documents/The Witcher 3");
+    let list = docs.join("mods.settings");
+    for n in ["One", "Two", "Three"] {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("mod{n}/content/a.bundle"), n)]);
+        h.ok(&["install", "292030", z.to_str().unwrap()]);
+        // The game wasn't opened yet.
+        assert!(!docs.exists());
+    }
+    fs::create_dir_all(&docs).unwrap();
+    let before = "[modthree]\r\nEnabled=false\r\n\r\n";
+    fs::write(&list, before).unwrap();
+    // The mods of the list from the first to the last that wins.
+    let order = || {
+        let t = read(list.clone()).to_lowercase();
+        let n = |m: &str| t.split(&format!("[mod{m}]")).nth(1).and_then(|s| s.split('[').next()?.split("priority=").nth(1)?.lines().next()?.parse::<u32>().ok());
+        let mut v: Vec<(u32, &str)> = ["one", "two", "three"].into_iter().filter_map(|m| Some((n(m)?, m))).collect();
+        v.sort();
+        v.into_iter().map(|(_, m)| m).collect::<Vec<_>>().join(" ")
+    };
+    h.ok(&["order", "292030", "One", "1"]);
+    assert_eq!(order(), "one three two");
+    assert!(read(list.clone()).contains("Enabled=false"), "the game turned it off, not the app");
+    assert!(h.ok(&["problems", "292030"]).contains("Three: It is off"));
+    h.ok(&["disable", "292030", "One"]);
+    assert_eq!(order(), "three two");
+    h.ok(&["enable", "292030", "One"]);
+    assert_eq!(order(), "one three two");
+    h.ok(&["restore", "292030"]);
+    assert_eq!(read(list), before);
+    assert_eq!(fs::read_dir(w.join("Mods")).unwrap().count(), 0);
+
+    let k = h.game(379430, "KingdomComeDeliverance", &["Bin/Win64/KingdomCome.exe", "Data/a.pak"]);
+    let list = k.join("Mods/mod_order.txt");
+    for n in ["alpha", "beta"] {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("{n}/mod.manifest"), "m"), (&format!("{n}/Data/{n}.pak"), n)]);
+        h.ok(&["install", "379430", z.to_str().unwrap()]);
+    }
+    assert!(!list.exists(), "the game's own order is the same");
+    h.ok(&["order", "379430", "alpha", "1"]);
+    assert_eq!(read(list.clone()), "beta\nalpha");
+    // A mod put there by hand isn't left out.
+    fs::create_dir_all(k.join("Mods/byhand")).unwrap();
+    h.ok(&["disable", "379430", "beta"]);
+    assert!(!list.exists());
+    h.ok(&["enable", "379430", "beta"]);
+    assert_eq!(read(list.clone()), "byhand\nbeta\nalpha");
+    h.ok(&["restore", "379430"]);
+    assert!(!list.exists() && k.join("Mods/byhand").is_dir());
+
+    let r = h.game(1174180, "Red Dead Redemption 2", &["RDR2.exe", "x64/a.rpf"]);
+    let list = r.join("lml/mods.xml");
+    for n in ["One", "Two", "Three"] {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("{n}/install.xml"), "<EasyInstall/>"), (&format!("{n}/stream/a.ytd"), n)]);
+        h.ok(&["install", "1174180", z.to_str().unwrap()]);
+    }
+    let order = || read(list.clone()).split("<LoadOrder>").nth(1).unwrap().split("<Mod>").skip(1).map(|m| m.split('<').next().unwrap().to_string()).collect::<Vec<_>>().join(" ");
+    // The loader uses the last one.
+    assert_eq!(order(), "One Two Three");
+    h.ok(&["order", "1174180", "One", "1"]);
+    assert_eq!(order(), "Two Three One");
+    h.ok(&["disable", "1174180", "Three"]);
+    assert_eq!(order(), "Two One");
+    h.ok(&["enable", "1174180", "Three"]);
+    assert_eq!(order().split(' ').count(), 3);
+    h.ok(&["restore", "1174180"]);
+    assert!(!list.exists());
+}
+
+/// Two mods that change the same script of the game, and one with the changes of both.
+#[test]
+fn witcher_scripts_are_joined() {
+    let h = Home::new("witcher-join");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let game = w.join("content/content0/scripts/game/Map.ws");
+    fs::create_dir_all(game.parent().unwrap()).unwrap();
+    let base = "class Map\r\n{\r\n\tfunction Show()\r\n\t{\r\n\t\tHide( 1 );\r\n\t}\r\n\r\n\tfunction Hide( a : int )\r\n\t{\r\n\t\tShow();\r\n\t}\r\n}\r\n";
+    fs::write(&game, base).unwrap();
+    let docs = prefix(&h, 292030).join("drive_c/users/steamuser/Documents/The Witcher 3");
+    fs::create_dir_all(&docs).unwrap();
+    let install = |n: &str, from: &str, to: &str| {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("mod{n}/content/scripts/game/map.ws"), &base.replace(from, to))]);
+        h.ok(&["install", "292030", z.to_str().unwrap()])
+    };
+    install("One", "Hide( 1 )", "Hide( 2 )");
+    let ours = w.join("Mods/mod0000_LinMods/content/scripts/game/Map.ws");
+    assert!(!ours.exists());
+    let out = install("Two", "\t\tShow();", "\t\tHide( 3 );");
+    assert!(!out.contains("same script"), "{out}");
+    let text = read(ours.clone());
+    assert!(text.contains("Hide( 2 )") && text.contains("Hide( 3 )") && !text.contains("Hide( 1 )"), "{text}");
+    assert_eq!(h.ok(&["scripts", "292030"]).trim(), "Map.ws: Two, One");
+    let first = |t: &str| t.split("[mod0000_LinMods]").nth(1).is_some_and(|s| s.split('[').next().unwrap().contains("Priority=1\r"));
+    assert!(first(&read(docs.join("mods.settings"))), "{}", read(docs.join("mods.settings")));
+    // The third changes the same line as the first: it stays out, and the app says so.
+    let out = install("Three", "Hide( 1 )", "Hide( 9 )");
+    assert!(read(ours.clone()).contains("Hide( 9 )") && !read(ours.clone()).contains("Hide( 2 )"), "the newest is on top");
+    assert!(!out.contains("same script"), "{out}");
+    assert!(h.ok(&["problems", "292030"]).contains("One: "));
+    h.ok(&["order", "292030", "One", "1"]);
+    assert!(read(ours.clone()).contains("Hide( 2 )"));
+    h.ok(&["disable", "292030", "Three"]);
+    assert_eq!(h.ok(&["scripts", "292030"]).trim(), "Map.ws: One, Two");
+    // An update of the game reaches the joined script the next time that something looks.
+    fs::write(&game, format!("// new\r\n{base}")).unwrap();
+    h.ok(&["scripts", "292030", "join"]);
+    // What calls what nobody has isn't joined.
+    install("Four", "\t\tHide( 1 );\r\n", "\t\tHide( 1 );\r\n\t\tGone();\r\n");
+    assert!(!read(ours.clone()).contains("Gone"));
+    // The game didn't take the joined one, as it writes that.
+    let text = read(docs.join("mods.settings")).replace("[mod0000_LinMods]\r\nEnabled=1", "[mod0000_linmods]\r\nEnabled=false\r\n\r\n[mod0000_LinMods]").replace("[modTwo]\r\nEnabled=1", "[modTwo]\r\nEnabled=0");
+    fs::write(docs.join("mods.settings"), text).unwrap();
+    let out = h.ok(&["problems", "292030"]);
+    assert!(out.contains("Joined scripts: It is off") && out.contains("Two: It is off"), "{out}");
+    h.ok(&["disable", "292030", "Two"]);
+    h.ok(&["enable", "292030", "Two"]);
+    assert!(!h.ok(&["problems", "292030"]).contains("It is off"), "{}", read(docs.join("mods.settings")));
+    h.ok(&["scripts", "292030", "apart"]);
+    assert!(!w.join("Mods/mod0000_LinMods").exists() && !read(docs.join("mods.settings")).contains("LinMods"));
+    h.ok(&["scripts", "292030", "join"]);
+    assert!(ours.exists());
+    h.ok(&["restore", "292030"]);
+    assert!(!w.join("Mods/mod0000_LinMods").exists() && !docs.join("mods.settings").exists());
+}
+
 /// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.
+#[test]
+fn witcher_scripts_of_another_version() {
+    let h = Home::new("witcher-scripts");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let scripts = w.join("content/content0/scripts/game");
+    fs::create_dir_all(&scripts).unwrap();
+    fs::write(scripts.join("map.ws"), "class Map { function Show() { NewName(); } function NewName() {} }").unwrap();
+    let old = h.zip("Old Map-1-1-0-1.zip", &[("modOldMap/content/scripts/game/map.ws", "class Map { function Show() { OldName(); } function NewName() {} }")]);
+    let out = h.ok(&["install", "292030", old.to_str().unwrap()]);
+    assert!(out.contains("won't work") && out.contains("OldName"), "{out}");
+    let good = h.zip("Good Map-2-1-0-1.zip", &[("modGoodMap/Content/Scripts/game/Map.ws", "class Map { function Show() { NewName(); } function NewName() { Show(); } }")]);
+    let out = h.ok(&["install", "292030", good.to_str().unwrap()]);
+    assert!(out.contains("same script") && out.contains("Old Map"), "{out}");
+    let out = h.ok(&["problems", "292030"]);
+    assert!(out.contains("Old Map: ") && out.contains("Good Map: "), "{out}");
+    // A mod that is off is out of the game's sight.
+    h.ok(&["disable", "292030", "Old Map"]);
+    let out = h.ok(&["problems", "292030"]);
+    assert!(out.contains("match the game's"), "{out}");
+}
+
 #[test]
 fn mods_packed_in_odd_ways_find_their_place() {
     let h = Home::new("odd");
@@ -1720,7 +2109,11 @@ fn mods_packed_in_odd_ways_find_their_place() {
     assert!(!ok && out.contains("saved game"), "{out}");
     let z = h.zip("Fps.zip", &[("Fps.dll", "f")]);
     h.ok(&["install", "1245620", z.to_str().unwrap()]);
-    assert!(h.ok(&["mods", "1245620"]).contains("Elden Mod Loader is missing"));
+    assert!(h.ok(&["mods", "1245620"]).contains("me3 is missing"));
+    let n = h.game(2622380, "ELDEN RING NIGHTREIGN", &["Game/nightreign.exe"]);
+    let z = h.zip("Fun.zip", &[("Fun_v31/mods/FIA/chr/c1.anibnd.dcx", "c"), ("Fun_v31/mods/FIA/regulation.bin", "r"), ("Fun_v31/mods/Fps/config.ini", "i"), ("Fun_v31/mods/Fps.dll", "d")]);
+    h.ok(&["install", "2622380", z.to_str().unwrap()]);
+    assert!(["mod/chr/c1.anibnd.dcx", "mod/regulation.bin", "mods/Fps/config.ini", "mods/Fps.dll"].iter().all(|f| n.join("Game").join(f).is_file()));
 
     let f = h.game(22380, "Fallout New Vegas", &["FalloutNV.exe", "Data/FalloutNV.esm"]);
     let inner = h.zip("inner.zip", &[("textures/a.dds", "t")]);
@@ -1914,6 +2307,193 @@ fn unreal_games_find_their_folders() {
     assert!(!h.run(&["add", "nothing"]).0);
 }
 
+/// Settings of an Unreal game go to the prefix, even before the game writes its own, and what was there comes back.
+#[test]
+fn unreal_settings_go_to_the_prefix() {
+    let h = Home::new("unrealini");
+    let g = h.game(999, "Some Game", &["Some/Content/Paks/pakchunk0-WindowsNoEditor.pak", "Some/Binaries/Win64/Some.exe"]);
+    h.ok(&["add", "some game"]);
+    let z = h.zip("Boost.zip", &[("Engine.ini", "fast")]);
+    let (ok, out) = h.run(&["install", "999", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("open Some Game once"), "{out}");
+    let user = prefix(&h, 999).join("drive_c/users/steamuser");
+    fs::create_dir_all(&user).unwrap();
+    h.ok(&["install", "999", z.to_str().unwrap()]);
+    let ini = user.join("AppData/Local/Some/Saved/Config/WindowsNoEditor/Engine.ini");
+    assert_eq!(read(ini.clone()), "fast");
+    h.ok(&["disable", "999", "Boost"]);
+    assert!(!ini.exists());
+    h.ok(&["enable", "999", "Boost"]);
+    assert_eq!(read(ini.clone()), "fast");
+    h.ok(&["remove", "999", "Boost"]);
+    assert!(!ini.exists());
+    // Together with a .pak, and over the player's own.
+    fs::create_dir_all(ini.parent().unwrap()).unwrap();
+    fs::write(&ini, "mine").unwrap();
+    let z = h.zip("Both.zip", &[("b_P.pak", "p"), ("Engine.ini", "both")]);
+    h.ok(&["install", "999", z.to_str().unwrap()]);
+    assert!(read(ini.clone()) == "both" && g.join("Some/Content/Paks/~mods/b_P.pak").is_file());
+    h.ok(&["remove", "999", "Both"]);
+    assert_eq!(read(ini.clone()), "mine");
+    // Two of them are versions to choose from.
+    let z = h.zip("Two.zip", &[("Low/Engine.ini", "low"), ("High/Engine.ini", "high")]);
+    h.ok(&["install", "--option", "What to install=High", "999", z.to_str().unwrap()]);
+    assert_eq!(read(ini.clone()), "high");
+}
+
+/// A 64-bit Windows program that loads these DLLs, with only what the app reads of it.
+fn program(dlls: &[&str]) -> Vec<u8> {
+    let mut b = vec![0; 0x200];
+    let mut put = |at: usize, v: &[u8]| b[at..at + v.len()].copy_from_slice(v);
+    put(60, &64u32.to_le_bytes());
+    put(64, b"PE\0\0");
+    put(68, &0x8664u16.to_le_bytes());
+    put(70, &1u16.to_le_bytes());
+    put(84, &240u16.to_le_bytes());
+    put(88, &0x20bu16.to_le_bytes());
+    put(88 + 120, &0x1000u32.to_le_bytes());
+    // The section at 0x1000 is at 0x200 in the file.
+    for (i, v) in [0x1000u32, 0x1000, 0x1000, 0x200].iter().enumerate() {
+        put(88 + 240 + 8 + i * 4, &v.to_le_bytes());
+    }
+    let names = 20 * (dlls.len() + 1);
+    let mut text = Vec::new();
+    for d in dlls {
+        let mut row = [0; 20];
+        row[12..16].copy_from_slice(&((0x1000 + names + text.len()) as u32).to_le_bytes());
+        b.extend(row);
+        text.extend([d.as_bytes(), b"\0"].concat());
+    }
+    b.extend([0; 20]);
+    b.extend(text);
+    b
+}
+
+fn sha512(b: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha512::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The mod asks first, brings the loader and what it needs, and all of it goes away again.
+#[test]
+fn reloaded_mods_bring_what_they_need() {
+    let h = Home::new("reloaded");
+    let g = h.game(999, "P3R", &["P3R/Content/Paks/a.pak"]);
+    let bin = g.join("P3R/Binaries/Win64");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(bin.join("P3R.exe"), program(&["KERNEL32.dll", "WINMM.dll"])).unwrap();
+    h.ok(&["add", "p3r"]);
+    let config = |id: &str, needs: &str, more: &str| format!("\u{feff}{{\"ModId\": \"{id}\", \"ModName\": \"The {id}\", \"SupportedAppId\": [\"p3r.exe\"], \"ModDependencies\": [{needs}]{more}}}");
+    let from = r#", "ModVersion": "2.3.0", "PluginData": {"GitHubRelease": {"UserName": "u", "RepositoryName": "femc"}, "GitHubDependencies": {"IdToConfigMap": {"My.Lib": {"Config": {"UserName": "u", "RepositoryName": "libs"}}}},
+        "GameBananaDependencies": {"IdToConfigMap": {"fix": {"Config": {"ItemType": "Mod", "ItemId": 5}}}}}"#;
+    let femc = h.zip("Femc.zip", &[("ModConfig.json", &config("femc", "\"My.Lib\", \"fix\"", from)), ("femc.dll", "x"), ("UnrealEssentials/a.pak", "x")]);
+    let femc = femc.to_str().unwrap();
+    let (ok, out) = h.run(&["install", "p3r", femc]);
+    assert!(!ok && out.contains("open P3R once"), "{out}");
+    let user = prefix(&h, 999).join("drive_c/users/steamuser");
+    fs::create_dir_all(&user).unwrap();
+    let settings = user.join("AppData/Roaming/Reloaded-Mod-Loader-II");
+    fs::create_dir_all(&settings).unwrap();
+    fs::write(settings.join("ReloadedII.json"), "mine").unwrap();
+    let (ok, out) = h.run(&["install", "p3r", femc]);
+    assert!(!ok && ["Reloaded-II", ".NET 9", "My.Lib", "fix", "--get"].iter().all(|w| out.contains(w)), "{out}");
+    assert!(!g.join("Reloaded-II").exists());
+
+    let bytes = |name: &str, e: &[(&str, &str)]| fs::read(h.zip(name, e)).unwrap();
+    let asi = bytes("asi.zip", &[("ASILoader64.dll", "asi")]);
+    let runtime = r#"{"runtimeOptions": {"frameworks": [{"name": "Microsoft.NETCore.App", "version": "9.0.8"}]}}"#;
+    let boot = "Loader/X64/Bootstrapper/Reloaded.Mod.Loader.Bootstrapper.dll";
+    let mut z = zip::ZipWriter::new(fs::File::create(h.0.join("r.zip")).unwrap());
+    // 7z and bsdtar go by what is in the file, not by its name.
+    for (n, b) in [("Loader/X64/Reloaded.Mod.Loader.dll", b"l".as_slice()), ("Loader/X64/Reloaded.Mod.Loader.runtimeconfig.json", runtime.as_bytes()), (boot, b"boot"), ("Loader/Asi/UltimateAsiLoader.7z", &asi), ("Reloaded-II.exe", b"x")] {
+        z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b).unwrap();
+    }
+    z.finish().unwrap();
+    let net = bytes("n.zip", &[("shared/Microsoft.NETCore.App/9.0.23/a.dll", "a"), ("host/fxr/9.0.23/hostfxr.dll", "h")]);
+    let desk = bytes("d.zip", &[("shared/Microsoft.WindowsDesktop.App/9.0.23/b.dll", "b")]);
+    let releases = format!(
+        r#"{{"releases": [{{"runtime": {{"files": [{{"name": "dotnet-runtime-win-x64.zip", "url": "BASE/n.zip", "hash": "{}"}}]}}, "windowsdesktop": {{"files": [{{"name": "windowsdesktop-runtime-win-x64.zip", "url": "BASE/d.zip", "hash": "{}"}}]}}}}]}}"#,
+        sha512(&net),
+        sha512(&desk)
+    );
+    let release = |files: &[&str]| format!(r#"{{"assets": [{}]}}"#, files.iter().map(|f| format!(r#"{{"name": "{f}", "browser_download_url": "BASE/dl/1.32.0/{f}"}}"#)).collect::<Vec<_>>().join(","));
+    let lib = bytes("lib.zip", &[("ModConfig.json", &config("my.lib", "\"deep\"", "")), ("lib.dll", "lib")]);
+    let deep = bytes("deep.zip", &[("contentFiles/any/Sewer56.Update/ModConfig.json", &config("deep", "", "")), ("contentFiles/any/Sewer56.Update/deep.dll", "deep"), ("deep.nuspec", "x")]);
+    let site: Vec<(String, Vec<u8>)> = vec![
+        ("/repos/Reloaded-Project/Reloaded-II/releases/latest".into(), release(&["Setup.exe", "Release.zip"]).into()),
+        ("/dl/1.32.0/Release.zip".into(), fs::read(h.0.join("r.zip")).unwrap()),
+        ("/9.0/releases.json".into(), releases.into()),
+        ("/repos/u/femc/releases/latest".into(), release(&["Femc_Project2.10.0.zip"]).into()),
+        ("/dl/1.32.0/Femc_Project2.10.0.zip".into(), bytes("new.zip", &[("ModConfig.json", &config("femc", "\"My.Lib\", \"fix\"", &from.replace("2.3.0", "2.10.0"))), ("femc.dll", "new")])),
+        ("/n.zip".into(), net),
+        ("/d.zip".into(), desk),
+        ("/repos/u/libs/releases/latest".into(), release(&["Other1.0.zip", "My.Lib1.1_to_1.2.zip", "My.Lib1.2.zip"]).into()),
+        ("/dl/1.32.0/My.Lib1.2.zip".into(), lib),
+        ("/deep/index.json".into(), br#"{"versions": ["1.9.0", "1.10.0", "2.0.0-beta"]}"#.to_vec()),
+        ("/deep/1.10.0/deep.1.10.0.nupkg".into(), deep),
+    ];
+    let (ok, out) = online(&h, site, &["install", "--get", "p3r", femc]);
+    assert!(ok && out.contains("won't load without fix ("), "{out}");
+    assert_eq!(read(bin.join("winmm.dll")), "asi");
+    assert_eq!(read(g.join("Reloaded-II/Mods/femc/femc.dll")), "new", "what it needs is made for the last version");
+    assert!(!g.join("Reloaded-II/Mods/femc/UnrealEssentials").exists() && h.ok(&["mods", "p3r"]).contains("Femc"));
+    assert_eq!(read(bin.join("scripts/Reloaded.Mod.Loader.Bootstrapper.asi")), "boot");
+    assert!(g.join("Reloaded-II/Mods/deep/deep.dll").is_file() && !g.join("Reloaded-II/Reloaded-II.exe").exists());
+    assert!(prefix_file(&h, "drive_c/Program Files/dotnet/shared/Microsoft.WindowsDesktop.App/9.0.23/b.dll").is_file());
+    let app = g.join("Reloaded-II/Apps/p3r.exe/AppConfig.json");
+    let json = |p: &Path| -> serde_json::Value { serde_json::from_str(&read(p.to_path_buf())).unwrap() };
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "my.lib"]), "one that lacks something would stop them all");
+    assert_eq!(json(&app)["AppLocation"].as_str().unwrap(), format!("Z:{}", bin.join("P3R.exe").display()).replace('/', "\\"));
+    let own = json(&settings.join("ReloadedII.json"));
+    assert_eq!(own["ModConfigDirectory"].as_str().unwrap(), format!("Z:{}", g.join("Reloaded-II/Mods").display()).replace('/', "\\"));
+    assert!(read(prefix_file(&h, "user.reg")).contains("\"winmm\"=\"native,builtin\""));
+
+    // What was missing arrives by hand, and nothing has to be downloaded.
+    let fix = h.zip("Fix.zip", &[("Fix/ModConfig.json", &config("fix", "", "")), ("Fix/fix.dll", "x"), ("readme.txt", "x")]);
+    h.ok(&["install", "p3r", fix.to_str().unwrap()]);
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "my.lib", "fix", "femc"]));
+    // Turning off the library takes out the ones that need it, and says so.
+    let out = h.ok(&["disable", "p3r", "The my.lib"]);
+    assert!(out.contains("Femc"), "{out}");
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "fix"]));
+    h.ok(&["enable", "p3r", "The my.lib"]);
+    // Without the loader the game and the prefix are as before.
+    h.ok(&["disable", "p3r", "Reloaded-II"]);
+    assert!(!bin.join("winmm.dll").exists() && read(settings.join("ReloadedII.json")) == "mine");
+    assert!(!read(prefix_file(&h, "user.reg")).contains("winmm"));
+    h.ok(&["enable", "p3r", "Reloaded-II"]);
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "my.lib", "fix", "femc"]));
+    assert!(read(prefix_file(&h, "user.reg")).contains("winmm"));
+    // Another game's mod is refused.
+    let other = h.zip("Other.zip", &[("ModConfig.json", r#"{"ModId": "o", "SupportedAppId": ["p5r.exe"]}"#)]);
+    let (ok, out) = h.run(&["install", "p3r", other.to_str().unwrap()]);
+    assert!(!ok && out.contains("another game (p5r.exe)"), "{out}");
+    let out = h.ok(&["restore", "p3r"]);
+    assert_eq!(read(settings.join("ReloadedII.json")), "mine", "{out}");
+    let mut left = Vec::new();
+    fs::read_dir(&bin).unwrap().chain(fs::read_dir(&g).unwrap()).for_each(|e| left.push(e.unwrap().file_name().to_string_lossy().to_string()));
+    left.sort();
+    assert_eq!(left, ["P3R", "P3R.exe"], "{out}");
+}
+
+fn prefix_file(h: &Home, rel: &str) -> PathBuf {
+    h.steamapps().join("compatdata/999/pfx").join(rel)
+}
+
+/// Archives that can't be read say so.
+#[test]
+fn says_why_an_archive_is_refused() {
+    let h = Home::new("refused");
+    let g = h.game(999, "Some Game", &["Some/Content/Paks/Some.pak", "Some/Binaries/Win64/Some.exe"]);
+    h.ok(&["add", "some game"]);
+    let bad = h.0.join("Bad.7z");
+    fs::write(&bad, "not an archive").unwrap();
+    let (ok, out) = h.run(&["install", "999", bad.to_str().unwrap()]);
+    assert!(!ok && out.contains("couldn't extract it: "), "{out}");
+    assert!(!g.join("Some/Content/Paks/~mods").exists());
+}
+
 /// Oblivion Remastered: plugins inside an Unreal game, with their order beside them.
 #[test]
 fn oblivion_remastered_has_plugins_and_paks() {
@@ -2003,7 +2583,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB"].map(|k| (k, at_all.clone())))
+        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB", "LINMODS_THUNDERSTORE", "LINMODS_DOTNET", "LINMODS_RELOADED_PACKAGES"].map(|k| (k, at_all.clone())))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -2108,6 +2688,166 @@ fn programs_run_in_the_games_windows() {
     assert!(mine.exists() && !h.ok(&["tools", "skyrim"]).contains("DynDOLOD"));
     h.ok(&["remove", "skyrim", "Output of SSEEdit"]);
     assert!(!game.join("Data/Patch.txt").exists());
+}
+
+/// Darktide loads the mods that its list names, once the list of bundles names the loader.
+#[test]
+fn darktide_loads_the_mods() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("darktide");
+    let g = h.game(1361210, "Warhammer 40,000 DARKTIDE", &["binaries/Darktide.exe", "launcher/Launcher.exe"]);
+    let bundles = g.join("bundle/bundle_database.data");
+    fs::create_dir_all(g.join("bundle")).unwrap();
+    fs::write(&bundles, "the game's").unwrap();
+    let p = prefix(&h, 1361210);
+    // A Proton that does what the loader's program does, in the folder that it is given.
+    let proton = h.0.join("Proton X");
+    fs::create_dir_all(proton.join("files/share/fonts")).unwrap();
+    fs::write(proton.join("proton"), "#!/bin/sh\n[ \"$3\" = --patch ] || exit 1\nd=$(echo \"$4\" | sed 's/^Z://; s/\\\\/\\//g')\nprintf ' patch_999' >> \"$d/bundle_database.data\"\n").unwrap();
+    fs::set_permissions(proton.join("proton"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(p.parent().unwrap().join("config_info"), format!("X-1\n{}/files/share/fonts/\n", proton.display())).unwrap();
+
+    let list = g.join("mods/mod_load_order.txt");
+    let install = |n: &str, files: &[(&str, &str)]| h.ok(&["install", "1361210", h.zip(&format!("{n}.zip"), files).to_str().unwrap()]);
+    install("Early", &[("early/early.mod", "m"), ("early/scripts/a.lua", "l")]);
+    assert!(!list.exists(), "nothing loads it yet");
+    install("Loader", &[("binaries/mod_loader", "l"), ("bundle/9ba626afa44a3aa3.patch_999", "b"), ("mods/base/mod_manager.lua", "l"), ("mods/mod_load_order.txt", "-- names, one per line\r\n"), ("tools/dtkit-patch.exe", "x")]);
+    assert_eq!(read(bundles.clone()), "the game's patch_999");
+    assert_eq!(read(g.join("bundle/bundle_database.data.bak")), "the game's");
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nearly\r\n");
+    install("Framework", &[("dmf/dmf.mod", "m"), ("dmf/scripts/a.lua", "l")]);
+    install("Late", &[("late/late.mod", "m")]);
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nearly\r\nlate\r\n");
+    // One that the user put there and named by hand.
+    fs::write(&list, "-- names, one per line\r\nhers\r\nearly\r\nlate\r\n").unwrap();
+    h.ok(&["order", "1361210", "Early", "1"]);
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nhers\r\nlate\r\nearly\r\n");
+    h.ok(&["disable", "1361210", "Late"]);
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nhers\r\nearly\r\n");
+
+    // Without the loader, the game's list is the one of before; with it again, or after an update, it is changed again.
+    h.ok(&["disable", "1361210", "Loader"]);
+    assert_eq!(read(bundles.clone()), "the game's");
+    assert!(!g.join("bundle/bundle_database.data.bak").exists());
+    h.ok(&["enable", "1361210", "Loader"]);
+    fs::write(&bundles, "an update").unwrap();
+    install("Other", &[("other/other.mod", "m")]);
+    assert_eq!(read(bundles.clone()), "an update patch_999");
+    h.ok(&["restore", "1361210"]);
+    assert_eq!(read(bundles), "an update");
+}
+
+/// The games of Owlcat only load the mods of their own tool that a file of theirs names.
+#[test]
+fn owlcat_mods_are_turned_on() {
+    let h = Home::new("owlcat");
+    let g = h.game(1184370, "Pathfinder Second Adventure", &["Wrath.exe"]);
+    let z = h.zip("Both.zip", &[("Mine/OwlcatModificationManifest.json", "\u{feff}{\"UniqueName\": \"MyMod\"}"), ("Mine/Blueprints/a.jbp", "b")]);
+    let umm = h.zip("Umm.zip", &[("Info.json", "{}"), ("OwlcatModificationManifest.json", "{\"UniqueName\": \"No\"}"), ("a.dll", "d")]);
+    assert!(h.run(&["install", "1184370", z.to_str().unwrap()]).1.contains("once so it creates its folder"));
+    // What goes in the game's folder doesn't need the other one.
+    h.ok(&["install", "1184370", umm.to_str().unwrap()]);
+    assert!(g.join("Mods/Umm/Info.json").is_file());
+    let user = prefix(&h, 1184370).join("drive_c/users/steamuser/AppData/LocalLow/Owlcat Games/Pathfinder Wrath Of The Righteous");
+    fs::create_dir_all(&user).unwrap();
+    let list = user.join("OwlcatModificationManagerSettings.json");
+    fs::write(&list, "{\"EnabledModifications\": [\"Hers\"]}").unwrap();
+    let on = || serde_json::from_str::<serde_json::Value>(&read(list.clone())).unwrap()["EnabledModifications"].to_string();
+    h.ok(&["install", "1184370", z.to_str().unwrap()]);
+    assert!(user.join("Modifications/Mine/Blueprints/a.jbp").is_file());
+    assert_eq!(on(), r#"["Hers","MyMod"]"#);
+    h.ok(&["disable", "1184370", "Both"]);
+    assert_eq!(on(), r#"["Hers"]"#);
+    h.ok(&["enable", "1184370", "Both"]);
+    assert_eq!(on(), r#"["Hers","MyMod"]"#);
+    // Portraits with the same names in two folders are all wanted.
+    let z = h.zip("Faces.zip", &[("Pack/Female/1/Fulllength.png", "f"), ("Pack/Male/1/Fulllength.png", "m"), ("Pack/Male/2/Fulllength.png", "m")]);
+    h.ok(&["install", "1184370", z.to_str().unwrap()]);
+    let mut faces: Vec<String> = fs::read_dir(user.join("Portraits")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    faces.sort();
+    assert_eq!(faces, ["2", "Pack - Female - 1", "Pack - Male - 1"]);
+    h.ok(&["restore", "1184370"]);
+    assert_eq!(on(), r#"["Hers"]"#);
+}
+
+/// Mods of games that keep them in a folder of the user, also on Linux.
+#[test]
+fn mods_in_the_users_folder() {
+    let h = Home::new("userfolder");
+    h.game(108600, "ProjectZomboid", &["projectzomboid.sh"]);
+    let two = h.zip("Two.zip", &[("Two/mods/A/mod.info", "a"), ("Two/mods/A/media/lua/a.lua", "a"), ("Two/mods/B/42/mod.info", "b"), ("Two/mods/B/42.13/mod.info", "b"), ("Two/mods/B/common/media/b.lua", "b"), ("Two/preview.png", "p")]);
+    assert!(h.run(&["install", "108600", two.to_str().unwrap()]).1.contains("once so it creates its folder"));
+    fs::create_dir_all(h.0.join("Zomboid")).unwrap();
+    h.ok(&["install", "108600", two.to_str().unwrap()]);
+    for f in ["A/mod.info", "A/media/lua/a.lua", "B/42/mod.info", "B/42.13/mod.info", "B/common/media/b.lua"] {
+        assert!(h.0.join("Zomboid/mods").join(f).is_file(), "{f}");
+    }
+    h.ok(&["remove", "108600", "Two"]);
+    assert_eq!(fs::read_dir(h.0.join("Zomboid/mods")).map_or(0, |d| d.count()), 0);
+}
+
+/// The game's files get what the mods of Hades ask for, and come back.
+#[test]
+fn hades_mods_change_the_games_files() {
+    let h = Home::new("hades");
+    let g = h.game(1145360, "Hades", &["x64/Hades.exe"]);
+    let (room, texts, traits) = (g.join("Content/Scripts/RoomManager.lua"), g.join("Content/Game/Text/en/HelpText.en.sjson"), g.join("Content/Scripts/TraitData.lua"));
+    fs::create_dir_all(texts.parent().unwrap()).unwrap();
+    fs::create_dir_all(room.parent().unwrap()).unwrap();
+    let vanilla = [(&room, "room()"), (&texts, "{\n  Texts = [\n    { Id = \"A\" }\n  ]\n}\n"), (&traits, "traits()")];
+    vanilla.iter().for_each(|(p, t)| fs::write(p, t).unwrap());
+    let install = |n: &str, files: &[(&str, &str)]| h.ok(&["install", "1145360", h.zip(&format!("{n}.zip"), files).to_str().unwrap()]);
+    let same = || vanilla.iter().for_each(|(p, t)| assert_eq!(read(p.to_path_buf()), *t));
+
+    install("Util", &[("ModUtil/modfile.txt", "Load Priority 0\r\nImport \"ModUtil.lua\"\r\n"), ("ModUtil/ModUtil.lua", "u")]);
+    install("Menu", &[("Menu/modfile.txt", ":: texts\nImport \"Scripts/Menu.lua\"\nTo \"game/text/en/HelpText.en.sjson\"\nSJSON \"help.sjson\"\n"), ("Menu/Scripts/Menu.lua", "m"), ("Menu/help.sjson", "{ Texts = [ \"_append\" { Id = \"Menu\" } ] }")]);
+    assert_eq!(read(room.clone()), "room()\nImport \"../Mods/ModUtil/ModUtil.lua\"\nImport \"../Mods/Menu/Scripts/Menu.lua\"\n-- MODIFIED by linmods\n");
+    assert!(read(texts.clone()).contains("Id = \"Menu\"") && read(texts.clone()).contains("Id = \"A\""));
+
+    // A mod with the whole file, in a game that is already changed: its imports stay, and it goes back to the game's.
+    install("Rooms", &[("RoomManager.lua", "hers()")]);
+    assert!(read(room.clone()).starts_with("hers()\nImport \"../Mods/ModUtil"), "{}", read(room.clone()));
+    h.ok(&["disable", "1145360", "Rooms"]);
+    assert!(read(room.clone()).starts_with("room()\nImport"), "{}", read(room.clone()));
+    h.ok(&["enable", "1145360", "Rooms"]);
+    assert!(read(room.clone()).starts_with("hers()\nImport"), "{}", read(room.clone()));
+    h.ok(&["remove", "1145360", "Rooms"]);
+
+    // An update of the game: the changes go in the new file.
+    fs::write(&room, "room2()").unwrap();
+    h.ok(&["disable", "1145360", "Util"]);
+    assert_eq!(read(room.clone()), "room2()\nImport \"../Mods/Menu/Scripts/Menu.lua\"\n-- MODIFIED by linmods\n");
+    fs::write(&room, "room()").unwrap();
+    h.ok(&["enable", "1145360", "Util"]);
+
+    // One that the app can't do whole says so, and doesn't stop the others.
+    let out = install("Odd", &[("Odd/modfile.txt", "XML \"a.xml\"\nTo Scripts/TraitData.lua\nImport odd.lua gone.lua\nReplace ../../../x64/Hades.exe\n"), ("Odd/odd.lua", "o"), ("Odd/a.xml", "<a/>")]);
+    assert!(out.contains("XML a.xml") && out.contains("(+2)"), "{out}");
+    assert_eq!(read(traits.clone()), "traits()\nImport \"../Mods/Odd/odd.lua\"\n-- MODIFIED by linmods\n");
+    let out = h.ok(&["problems", "1145360"]);
+    assert!(out.contains("Odd: its file gone.lua is missing") && out.matches("Odd: ").count() == 3 && !out.contains("all there"), "{out}");
+
+    // What Mod Importer had already done isn't done twice.
+    h.ok(&["restore", "1145360"]);
+    same();
+    assert!(!g.join(".linmods-replaced").exists());
+    fs::create_dir_all(g.join("Content/Backup/Scripts")).unwrap();
+    fs::write(g.join("Content/Backup/Scripts/RoomManager.lua"), "room()").unwrap();
+    fs::write(&room, "room()\nImport \"../Mods/ModUtil/ModUtil.lua\"\n-- MODIFIED by Mod Importer @ 2026\n").unwrap();
+    install("Util", &[("ModUtil/modfile.txt", "Import ModUtil.lua"), ("ModUtil/ModUtil.lua", "u")]);
+    assert_eq!(read(room.clone()).matches("Import").count(), 1);
+    h.ok(&["remove", "1145360", "Util"]);
+    same();
+    let z = h.zip("Importer.zip", &[("modimporter.exe", "x")]);
+    assert!(h.run(&["install", "1145360", z.to_str().unwrap()]).1.contains("isn't needed"));
+
+    // A package for the other loader of Hades II isn't taken for loose scripts; a mod with the same script is fine.
+    let two = h.game(1145350, "Hades II", &["Ship/Hades2.exe", "Content/Scripts/RoomLogic.lua"]);
+    let z = h.zip("Pack.zip", &[("manifest.json", "{}"), ("main.lua", "m"), ("config.lua", "c")]);
+    assert!(h.run(&["install", "1145350", z.to_str().unwrap()]).1.contains("Hell2Modding"));
+    let z = h.zip("Grasp.zip", &[("grasp/modfile.txt", "Import main.lua"), ("grasp/main.lua", "m")]);
+    h.ok(&["install", "1145350", z.to_str().unwrap()]);
+    assert!(read(two.join("Content/Scripts/RoomLogic.lua")).contains("Import \"../Mods/grasp/main.lua\""));
 }
 
 /// A .bsa of Skyrim SE with one file, not compressed.
@@ -2299,4 +3039,142 @@ fn lists_of_the_gallery_download_and_are_checked() {
     let (ok, text) = online(&h, at(&hash), &get);
     assert!(ok, "{text}");
     assert_eq!(fs::read(text.trim()).unwrap(), file);
+}
+
+/// A regulation.bin with one table of rows (number, value), without the compression and the encryption that the
+/// real ones have, which are optional for the app.
+fn regulation(version: &str, rows: &[(i32, u32)]) -> Vec<u8> {
+    let mut t = vec![0; 0x40];
+    t[0xA..0xC].copy_from_slice(&(rows.len() as u16).to_le_bytes());
+    (t[0x2D], t[0x2E]) = (0x85, 1);
+    let start = 0x40 + rows.len() * 24;
+    let kind = (start + rows.len() * 4) as u64;
+    t[0x10..0x18].copy_from_slice(&kind.to_le_bytes());
+    for (i, (id, _)) in rows.iter().enumerate() {
+        t.extend((*id as i64).to_le_bytes());
+        t.extend(((start + i * 4) as u64).to_le_bytes());
+        t.extend([0; 8]);
+    }
+    rows.iter().for_each(|(_, v)| t.extend(v.to_le_bytes()));
+    t.extend(b"KIND\0\0\0");
+    let mut out = vec![0; 0x64];
+    out[..4].copy_from_slice(b"BND4");
+    (out[0xA], out[0xC], out[0x10], out[0x20], out[0x30], out[0x31]) = (1, 1, 0x40, 0x24, 1, 0x74);
+    out[0x18..0x20].copy_from_slice(version.as_bytes());
+    out.extend("N:\\Prices.param\0".encode_utf16().flat_map(u16::to_le_bytes));
+    let at = out.len() as u32;
+    out[0x28..0x30].copy_from_slice(&u64::from(at).to_le_bytes());
+    out[0x48..0x50].copy_from_slice(&(t.len() as u64).to_le_bytes());
+    out[0x58..0x5C].copy_from_slice(&at.to_le_bytes());
+    out[0x60] = 0x64;
+    out.extend(t);
+    out
+}
+
+/// The rows of the one that the app wrote.
+fn rows_of(b: &[u8]) -> Vec<(i32, u32)> {
+    let at = u32::from_le_bytes(b[0x58..0x5C].try_into().unwrap()) as usize;
+    let t = &b[at..];
+    let int = |i: usize| u32::from_le_bytes(t[i..i + 4].try_into().unwrap());
+    (0..usize::from(t[0xA])).map(|i| (int(0x40 + i * 24) as i32, int(int(0x48 + i * 24) as usize))).collect()
+}
+
+/// ELDEN RING: me3 is downloaded, gets a profile with what is on, and starts the game with it. The tables of the
+/// mods are joined.
+#[test]
+fn elden_ring_starts_with_me3() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("me3");
+    let g = h.game(1245620, "ELDEN RING", &["Game/eldenring.exe", "Game/start_protected_game.exe"]);
+    fs::write(g.join("Game/regulation.bin"), regulation("11601000", &[(1, 10), (2, 20), (3, 30)])).unwrap();
+    let prefix = prefix(&h, 1245620);
+    let put = |name: &str, files: &[(&str, &[u8])]| {
+        let p = h.0.join(name);
+        let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        for (path, data) in files {
+            z.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+        h.ok(&["install", "1245620", p.to_str().unwrap()]);
+    };
+    put("Old.zip", &[("regulation.bin", &regulation("11001000", &[(1, 1)]))]);
+    put("Cheap.zip", &[("regulation.bin", &regulation("11601000", &[(1, 11), (2, 20), (3, 30)])), ("parts/a.dcx", b"a")]);
+    put("Rich.zip", &[("Rich/regulation.bin", &regulation("11601000", &[(1, 12), (2, 22), (3, 30), (4, 40)]))]);
+    put("Fps.zip", &[("Fps.dll", b"d")]);
+    let out = h.ok(&["mods", "1245620"]);
+    assert!(out.contains("me3 is missing") && !out.contains("ModEngine 2 is missing"), "{out}");
+    assert!(!h.0.join(".local/share/linmods/me3").exists());
+
+    // The program: says how it was called, and becomes the game for a moment.
+    let files = h.0.join("release");
+    fs::create_dir_all(files.join("bin/win64")).unwrap();
+    fs::write(files.join("bin/win64/me3-launcher.exe"), "l").unwrap();
+    fs::copy("/bin/sleep", g.join("Game/sleep")).unwrap();
+    let script = format!("#!/bin/sh\necho \"$@\" > '{0}/called'\n[ -e '{0}/broken' ] && {{ echo 'ERROR launch: me3: error=no game here' >&2; exit 1; }}\nexec '{1}/Game/sleep' 0.6\n", h.0.display(), g.display());
+    fs::write(files.join("bin/me3"), script).unwrap();
+    fs::set_permissions(files.join("bin/me3"), fs::Permissions::from_mode(0o755)).unwrap();
+    let archive = h.0.join("me3.tar.gz");
+    assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(&files).arg(".").status().unwrap().success());
+    let archive = fs::read(archive).unwrap();
+    let at = serve(vec![("/garyttierney/me3/releases/download/v9.1.0/me3-linux-amd64.tar.gz".into(), archive.clone())]);
+    let asset = |size: usize| serde_json::json!({"assets": [{"name": "me3-linux-amd64.tar.gz", "size": size, "browser_download_url": format!("{at}/garyttierney/me3/releases/download/v9.1.0/me3-linux-amd64.tar.gz")}]}).to_string().into_bytes();
+    let latest = "/repos/garyttierney/me3/releases/latest".to_string();
+    let (ok, out) = online(&h, vec![(latest.clone(), asset(archive.len() + 1))], &["loader", "1245620", "me3"]);
+    assert!(!ok && !h.0.join(".local/share/linmods/me3/program").exists(), "{out}");
+    let (ok, out) = online(&h, vec![(latest, asset(archive.len()))], &["loader", "1245620", "me3"]);
+    assert!(ok && out.contains("me3 v9.1.0"), "{out}");
+
+    assert!(!h.ok(&["conflicts", "1245620"]).contains("regulation.bin"));
+    let own = h.0.join(".local/share/linmods/me3/1245620");
+    let profile = || read(own.join("linmods.me3"));
+    let t: toml::Value = toml::from_str(&profile()).unwrap();
+    assert_eq!(t["supports"][0]["game"].as_str(), Some("eldenring"));
+    assert_eq!(t["natives"][0]["path"].as_str().map(Path::new), Some(&*g.join("Game/mods/Fps.dll")));
+    assert_eq!(t["packages"][0]["path"].as_str().map(Path::new), Some(&*g.join("Game/mod")));
+    assert_eq!(t["packages"][1]["path"].as_str().map(Path::new), Some(&*own.join("joined")));
+    assert_eq!(t["savefile"].as_str(), Some("linmods.sl2"));
+    let rows = || rows_of(&fs::read(own.join("joined/regulation.bin")).unwrap());
+    assert_eq!(rows(), [(1, 12), (2, 22), (3, 30), (4, 40)]);
+    let out = h.ok(&["problems", "1245620"]);
+    assert!(out.contains("Old: its tables (regulation.bin) stay out: they are for version 1.10.1 of the game, and yours is 1.16.1"), "{out}");
+    assert!(out.contains("Cheap: Rich changes the same values and wins, for being higher in the order: Prices 1"), "{out}");
+    // The order decides, and a mod that is off isn't there.
+    let list = h.ok(&["scripts", "1245620"]);
+    assert_eq!(list.lines().collect::<Vec<_>>(), ["Rich", "Cheap"]);
+    h.ok(&["order", "1245620", "Cheap", "1"]);
+    assert_eq!(rows(), [(1, 11), (2, 22), (3, 30), (4, 40)]);
+    h.ok(&["scripts", "1245620", "apart"]);
+    assert!(!own.join("joined").exists() && !profile().contains("joined"));
+    h.ok(&["scripts", "1245620", "join"]);
+    h.ok(&["disable", "1245620", "Rich"]);
+    assert_eq!(rows(), [(1, 11), (2, 20), (3, 30)]);
+    h.ok(&["enable", "1245620", "Rich"]);
+
+    // Starting it.
+    fs::copy("/bin/sleep", h.0.join("steam")).unwrap();
+    let mut steam = Command::new(h.0.join("steam")).arg("60").spawn().unwrap();
+    h.ok(&["play", "1245620"]);
+    let called = read(h.0.join("called"));
+    assert!(called.starts_with("--crash-reporting false --windows-binaries-dir ") && called.contains(" launch --game eldenring --profile "), "{called}");
+    fs::write(h.0.join("broken"), "").unwrap();
+    let (ok, out) = h.run(&["play", "1245620"]);
+    assert!(!ok && out.contains("me3 couldn't start the game: no game here"), "{out}");
+    fs::remove_file(h.0.join("broken")).unwrap();
+    // The game was on another disk, and its old Windows folder is still there.
+    let other = h.0.join("disk");
+    fs::create_dir_all(other.join("steamapps/common")).unwrap();
+    fs::rename(&g, other.join("steamapps/common/ELDEN RING")).unwrap();
+    fs::rename(h.steamapps().join("appmanifest_1245620.acf"), other.join("steamapps/appmanifest_1245620.acf")).unwrap();
+    fs::write(h.steamapps().join("libraryfolders.vdf"), format!("\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{}\"\n}}\n\"1\"\n{{\n\"path\" \"{}\"\n}}\n}}\n", h.steamapps().parent().unwrap().display(), other.display())).unwrap();
+    let (ok, out) = h.run(&["play", "1245620"]);
+    assert!(!ok && out.contains("old Windows folder") && prefix.exists(), "{out}");
+    steam.kill().unwrap();
+    steam.wait().unwrap();
+
+    // Without mods it doesn't need me3.
+    for m in ["Old", "Cheap", "Rich", "Fps"] {
+        h.ok(&["disable", "1245620", m]);
+    }
+    assert!(!own.exists());
 }

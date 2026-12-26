@@ -162,6 +162,11 @@ fn change(g: &SteamGame, name: &str, with: impl FnOnce(&str) -> String) -> Resul
     fs::rename(&tmp, &file).with_context(|| tr!("saving {}", "salvando {}", file.display()))
 }
 
+/// Makes Wine load a DLL from the game folder, or stops it.
+pub fn set_dll(g: &SteamGame, dll: &str, on: bool) -> Result<()> {
+    edit(g, dll, on.then_some("native,builtin"))
+}
+
 /// Makes Wine load the loader's DLL from the game folder.
 pub fn fix(g: &Game) -> Result<()> {
     if !g.steam.uses_proton() {

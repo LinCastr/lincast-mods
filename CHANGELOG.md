@@ -4,6 +4,67 @@
 
 - **The app is now called linmods** (it was lin-mods). Settings, mods, profiles and downloads move
   over the first time it opens.
+- The Witcher 3: the app says when a mod was made for another version of the game, or changes the same script as
+  another mod, as soon as it is installed and on the game's page. The game only said so when it opened.
+- The Witcher 3: when two mods change different parts of the same script, the app makes one with the changes of both,
+  so there is no need for Script Merger. In the same place, the mod higher in the Order tab wins, and the app says so.
+  The Order tab shows what was joined and turns it off; `linmods scripts` does the same. A mod that the game itself
+  turned off is pointed out, and a new version of it starts turned on.
+- "Show adult mods" and "Show deprecated" are two buttons in the Browse tab.
+- The button that starts the downloads of the mods you marked is "Download selected" for everyone. It was "Finish"
+  without Premium.
+- "Manual Download" works in linmods' window for the pages of the Nexus: the file downloads, installs, and the next page
+  opens. Nothing happened before, and some files have no other button. Files that don't come from the Nexus are refused.
+- In the Order tab, and in `linmods order`, the mod at the top of the list wins. It was the one at the bottom.
+  Nothing changes in the game: the lists you already have are shown the other way around.
+- The Order tab now also decides in The Witcher 3 and Kingdom Come: Deliverance, whose mods have a folder each: the app
+  writes the order to the list that the game reads.
+- And in Red Dead Redemption 2, for the mods of Lenny's Mod Loader (`lml/mods.xml`).
+- The saves are copied when the mods change, and the last 5 copies are kept: profile menu › "Copies of the saves…" goes
+  back to one, or makes one now. `linmods saves <game>` does the same.
+- The app knows where almost 10,000 games of Steam keep their saves, from the list of Ludusavi: it copies them, and
+  profiles can have their own.
+- An update of the game, or "Verify integrity" in Steam, puts the game's files back over the ones of the mods and says
+  nothing. The game's page now says which mods lost files, with a link to install them again.
+- "Keep this version", in the menu of a mod: no notice of a new one, and "Update all" skips it.
+- "What changed…", in the menu of a mod with an update: what its author wrote about the versions that came after yours
+  (Nexus and Thunderstore).
+- Turning off or removing a mod that others need says which ones stop working, and can turn them off too. Removing one
+  also says which mods no other needs any more, and can remove them.
+- "In the applications menu", in the profile menu: an entry that opens the game with that profile, going to it first.
+  `linmods play <game> [profile]` does the same.
+- "Copy the list of mods", in the profile menu: names, versions and pages, to paste somewhere.
+- Mods that their authors marked as deprecated on Thunderstore show it in the list.
+- Clicking the name of a mod in the list opens its page in linmods' window, also for Thunderstore and GameBanana.
+- "Hide", in the results of Browse, for mods you don't want to see again; "Show hidden" brings them back.
+- "Undo the sorting", in the Plugins tab: the order from before LOOT.
+- A download whose connection drops, or whose server is busy, tries again by itself, from where it was.
+- Unreal games: mods that are an `Engine.ini`, or another file of settings, go to the game's folder in the prefix. Yours
+  comes back when the mod is removed.
+- Big mods are extracted on a disk with room for them, not in `/tmp`, which is in memory. An archive that can't be
+  extracted says why.
+- Mods for Reloaded-II (Persona 3 Reload and others): linmods installs them, and offers to download the loader, .NET for
+  the game's prefix, the mods that they need, and the last version of the mod itself when your file is an older one.
+  `linmods install --get` does the same. Only 64-bit games. A problem of Reloaded-II that made the games crash in
+  Proton is fixed as it is installed.
+- More games: Balatro, Project Zomboid, Slay the Spire 2, Pathfinder: Kingmaker and Wrath of the Righteous, Warhammer
+  40,000: Rogue Trader and Darktide, Jagged Alliance 3, Daggerfall Unity, Skyrim VR, Fallout 4 VR and Enderal (both
+  editions). In Darktide the app writes the list of mods that the loader reads, and makes the game load them again after
+  its updates.
+- Hades and Hades II: the app installs the mods and makes the changes that they ask for in the game's files, without Mod
+  Importer. Every change is undone when no mod needs it.
+- ELDEN RING, experimental: "Play" starts the game with me3, which the app downloads when you ask, instead of ModEngine 2 and
+  Elden Mod Loader. When several mods bring a `regulation.bin`, the app makes one with the changes of all of them, says which
+  values two mods change, and leaves out the file of a mod made for another version of the game. The game with mods has a
+  save of its own.
+- ELDEN RING NIGHTREIGN, in the same way, without joining the tables.
+- "Include dependencies", next to the button of each mod of the Nexus in Browse: downloads what its page says that it
+  needs too, and what those need. It is off, and can't be marked when the page lists nothing that you don't have. The
+  Nexus doesn't say which ones are optional: the app goes by the notes of the author, also when it asks after an install.
+- Fixed: games whose program isn't in the first folder of the game, like Persona 3 Reload, weren't seen as Proton games.
+- Fixed: long notices were cut, and went under the scrollbar.
+- Fixed: SMAPI downloaded from the Nexus said that it had no manifest.json. Now it installs SMAPI.
+- Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 
 ## 0.2.4
 

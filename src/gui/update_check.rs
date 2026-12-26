@@ -40,6 +40,9 @@ pub fn connect(ui: &AppWindow) {
                 if let Err(e) = crate::defs::update() {
                     log::line(&format!("list of games: {e:#}"));
                 }
+                if let Err(e) = crate::me3::update() {
+                    log::line(&format!("me3: {e:#}"));
+                }
                 if update::supported() {
                     check(weak.clone(), false);
                 } else {

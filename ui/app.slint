@@ -93,6 +93,10 @@ export struct ModItem {
     queued: bool,
     // Missing dependencies ("Content Patcher, SpaceCore"), empty when none.
     missing: string,
+    // It stays in this version.
+    pinned: bool,
+    // Its author gave it up.
+    deprecated: bool,
     page: string,
     icon: image,
     has-icon: bool,
@@ -114,8 +118,15 @@ export struct BrowseItem {
     // Similar mod installed / dependencies, in a line under the summary.
     note: string,
     page: string,
+    // The user doesn't want to see it.
+    hidden: bool,
     // Marked to be installed together with others.
     picked: bool,
+    // The site says what a mod needs before it is downloaded.
+    can-need: bool,
+    // The names of what it needs and isn't here; to be downloaded with it.
+    needs: string,
+    with-needs: bool,
 }
 
 export struct FilterItem {
@@ -215,6 +226,7 @@ component Press inherits TouchArea {
     in property <bool> stop: true;
     // Room between a text and the line around it.
     in property <length> room;
+    out property <bool> focused: focus.has-focus;
     public function take() {
         focus.focus();
     }
@@ -611,6 +623,7 @@ component LinkText inherits Text {
     callback clicked;
     in property <bool> over;
     in property <bool> stop: true;
+    out property <bool> active: lta.has-hover || lta.focused;
     color: lta.has-hover ? Theme.text : Theme.accent;
     font-size: 12px;
     lta := Press {
@@ -689,6 +702,10 @@ component ProfilePicker inherits Rectangle {
     callback merge();
     in property <bool> has-collections;
     callback collections();
+    callback save-copies();
+    in property <bool> in-menu;
+    callback menu-entry();
+    callback copy-list();
     height: 30px;
     width: row.preferred-width;
     border-radius: Theme.radius;
@@ -786,6 +803,19 @@ component ProfilePicker inherits Rectangle {
                     checked: root.own-saves == 1;
                     clicked => { root.own("saves", root.own-saves == 0); }
                 }
+                if root.own-saves >= 0: MenuItem {
+                    text: @tr("Copies of the saves…");
+                    clicked => { root.save-copies(); }
+                }
+                MenuItem {
+                    text: @tr("In the applications menu");
+                    checked: root.in-menu;
+                    clicked => { root.menu-entry(); }
+                }
+                MenuItem {
+                    text: @tr("Copy the list of mods");
+                    clicked => { root.copy-list(); }
+                }
                 if root.has-collections: MenuItem {
                     text: @tr("Collections…");
                     clicked => { root.collections(); }
@@ -813,6 +843,8 @@ export struct ProblemItem {
     // The mod in the list, when it is on.
     id: string,
     off: bool,
+    // The mod in the list whose files have to be put back.
+    fix: string,
 }
 
 export struct FileItem {
@@ -942,6 +974,8 @@ component ModRow inherits Rectangle {
     callback update();
     callback get-deps();
     callback versions();
+    callback news();
+    callback pin();
     callback picked(bool, bool);
     callback group();
     callback write-note();
@@ -953,14 +987,26 @@ component ModRow inherits Rectangle {
     // The press that is going on has opened the menu.
     property <bool> long;
     property <bool> hovered: ta.has-hover || rm.has-hover;
+    // The name opens the mod's page. It isn't an area of its own: the row's menu and selection work there too.
+    property <length> name-x: name.absolute-position.x - root.absolute-position.x;
+    property <bool> on-name: ta.has-hover && item.page != "" && ta.mouse-x >= name-x && ta.mouse-x <= name-x + name.width && abs(ta.mouse-y - root.height / 2) <= 12px;
+    // The press that is going on has Ctrl or Shift.
+    property <bool> selecting;
     height: 44px;
     border-radius: Theme.radius;
     background: item.selected ? Theme.accent.transparentize(0.84) : hovered ? #ffffff06 : transparent;
     // Right click: the mod's menu. Ctrl or Shift + click: selects.
     ta := TouchArea {
+        mouse-cursor: root.on-name ? pointer : default;
+        clicked => {
+            if root.on-name && !root.long && !root.selecting {
+                root.open-url(item.page);
+            }
+        }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                 root.long = false;
+                root.selecting = e.modifiers.control || e.modifiers.shift;
                 root.picked(e.modifiers.control, e.modifiers.shift);
             }
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
@@ -1020,6 +1066,10 @@ component ModRow inherits Rectangle {
                     text: root.item.queued ? @tr("Unselect the update") : @tr("Update to {}", root.item.update);
                     clicked => { root.update(); }
                 }
+                if root.item.update != "": MenuItem {
+                    text: @tr("What changed…");
+                    clicked => { root.news(); }
+                }
                 MenuItem {
                     text: root.item.selected ? @tr("Unselect") : @tr("Select");
                     clicked => { root.picked(true, false); }
@@ -1051,6 +1101,11 @@ component ModRow inherits Rectangle {
                 if root.item.source != 0: MenuItem {
                     text: @tr("Versions…");
                     clicked => { root.versions(); }
+                }
+                if root.item.source != 0: MenuItem {
+                    text: @tr("Keep this version");
+                    checked: root.item.pinned;
+                    clicked => { root.pin(); }
                 }
                 MenuItem {
                     text: @tr("Properties");
@@ -1115,9 +1170,9 @@ component ModRow inherits Rectangle {
                     colorize: Theme.faint;
                 }
             }
-            Text {
+            name := Text {
                 text: item.name;
-                color: item.enabled ? Theme.text : Theme.faint;
+                color: root.on-name ? Theme.accent : item.enabled ? Theme.text : Theme.faint;
                 font-size: 13px;
                 overflow: elide;
                 vertical-alignment: center;
@@ -1152,6 +1207,12 @@ component ModRow inherits Rectangle {
                     }
                 }
             }
+            if item.deprecated: Text {
+                text: @tr("deprecated");
+                color: Theme.warn;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
             Text {
                 text: item.note;
                 color: Theme.faint;
@@ -1171,7 +1232,7 @@ component ModRow inherits Rectangle {
         }
         if item.update == "": Text {
             width: Cols.version;
-            text: item.version;
+            text: item.pinned ? @tr("{} (kept)", item.version) : item.version;
             color: Theme.dim;
             font-size: 12px;
             overflow: elide;
@@ -1596,20 +1657,20 @@ component SettingsPage inherits VerticalLayout {
         padding-top: 10px;
         spacing: 8px;
         Text {
-            text: @tr("Open the download pages of the Nexus in");
+            text: @tr("Open the pages of mods in");
             color: Theme.text;
         }
         HorizontalLayout {
             alignment: start;
             Segmented {
-                label: @tr("Open the download pages of the Nexus in");
+                label: @tr("Open the pages of mods in");
                 options: [@tr("A window of linmods"), @tr("My browser")];
                 current <=> root.window-mode;
                 changed(i) => { root.window-changed(i); }
             }
         }
         Text {
-            text: @tr("The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page.");
+            text: @tr("To download, the window closes by itself once you click the site's button. You sign in to the Nexus there the first time, on the site's own page.");
             color: Theme.faint;
             font-size: 12px;
             wrap: word-wrap;
@@ -2209,12 +2270,70 @@ component SourceButton inherits Rectangle {
     }
 }
 
+// A small square with a text, on or off.
+component CheckText inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <string> label: root.text;
+    in property <string> key;
+    callback clicked();
+    height: 24px;
+    opacity: root.enabled ? 1 : 0.35;
+    HorizontalLayout {
+        spacing: 7px;
+        Rectangle {
+            width: 14px;
+            Rectangle {
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 3px;
+                border-width: root.on && root.enabled ? 0px : 1px;
+                border-color: ta.has-hover && root.enabled ? Theme.dim : Theme.faint;
+                background: root.on && root.enabled ? Theme.accent : transparent;
+                if root.on && root.enabled: Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 1px;
+                    background: Theme.on-accent;
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            color: ta.has-hover && root.enabled ? Theme.text : Theme.dim;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    Focus {
+        x: -5px;
+        width: parent.width + 10px;
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: root.on;
+        accessible-enabled: root.enabled;
+        label: root.label;
+        key: root.key;
+        stop: root.enabled;
+        act => { root.clicked(); }
+    }
+}
+
 component BrowseRow inherits Rectangle {
     in property <BrowseItem> item;
     // From the Nexus, with an account that can't download without its page.
     in property <bool> nexus;
     callback install();
     callback pick();
+    callback hide();
+    callback with-needs();
     callback open-url(string);
     height: 64px;
     border-radius: Theme.radius;
@@ -2311,11 +2430,28 @@ component BrowseRow inherits Rectangle {
                 font-size: 12px;
                 overflow: elide;
             }
+            if item.note == "" && item.with-needs && item.needs != "": Text {
+                text: @tr("Needs: {}", item.needs);
+                color: Theme.faint;
+                font-size: 11px;
+                overflow: elide;
+            }
             if item.note != "": Text {
                 text: item.note;
                 color: item.state == 3 ? Theme.warn : Theme.faint;
                 font-size: 11px;
                 overflow: elide;
+            }
+        }
+        VerticalLayout {
+            width: 90px;
+            alignment: center;
+            hide := LinkText {
+                horizontal-alignment: right;
+                text: item.hidden ? @tr("Show again") : @tr("Hide");
+                color: hide.active ? Theme.text : Theme.faint;
+                opacity: ta.has-hover || hide.active || item.hidden ? 1 : 0;
+                clicked => { root.hide(); }
             }
         }
         Text {
@@ -2325,6 +2461,18 @@ component BrowseRow inherits Rectangle {
             font-size: 12px;
             horizontal-alignment: right;
             vertical-alignment: center;
+        }
+        if item.can-need: VerticalLayout {
+            width: 150px;
+            alignment: center;
+            if item.state != 1: CheckText {
+                text: @tr("Include dependencies");
+                on: item.with-needs;
+                enabled: item.needs != "";
+                label: self.text + ", " + item.name + ". " + item.needs;
+                key: "needs " + item.id;
+                clicked => { root.with-needs(); }
+            }
         }
         Rectangle {
             width: 120px;
@@ -3052,6 +3200,14 @@ export component AppWindow inherits Window {
     in property <[ConflictItem]> conflicts;
     in property <[PluginItem]> plugins;
     in property <[OrderItem]> order;
+    // The Witcher 3: the scripts that several mods change are joined.
+    in property <bool> scripts;
+    // ELDEN RING: the same, with the tables of regulation.bin.
+    in property <bool> tables;
+    property <string> join-text: tables ? @tr("Join the tables that several mods change") : @tr("Join the scripts that several mods change");
+    in-out property <bool> scripts-join;
+    in property <[string]> scripts-joined;
+    callback join-scripts(bool);
     // Settings files of the mods, and the values of the one that is open.
     in property <bool> has-mod-settings;
     in property <[SettingFile]> setting-files;
@@ -3140,14 +3296,17 @@ export component AppWindow inherits Window {
     // 1 Nexus, 2 Thunderstore.
     in-out property <int> browse-source: 1;
     in property <int> browse-picked;
-    // Some of them need a click on a page of the Nexus.
-    in property <bool> picked-pages;
     callback browse-pick(string);
     callback browse-pick-clear();
     callback browse-pick-get();
     in-out property <string> browse-query;
     in-out property <int> browse-sort;
+    in-out property <bool> browse-adult;
+    in-out property <bool> browse-deprecated;
     in-out property <bool> browse-hidden;
+    in property <int> browse-hidden-count;
+    callback browse-hidden-changed();
+    callback browse-hide(string);
     // Of the Nexus: order, when it was added, category, language, tags.
     in property <[FilterItem]> browse-filters;
     callback browse-filter(int);
@@ -3203,6 +3362,8 @@ export component AppWindow inherits Window {
     callback open-plugins();
     callback toggle-plugin(string, bool);
     callback sort-plugins();
+    in property <bool> can-undo-sort;
+    callback undo-sort();
     callback install-vcrun();
     callback show-add-game();
     callback install-loader(int, string);
@@ -3225,6 +3386,8 @@ export component AppWindow inherits Window {
     in-out property <bool> problems-open;
     in property <string> problems-link;
     in property <string> problems-note;
+    // They come from a log that can be opened.
+    in property <bool> problems-log;
     in property <[ProblemItem]> problems;
     callback open-log();
     // Looking for the mod behind a problem: 0 what it does, 1 asking, 2 found, 3 none.
@@ -3243,6 +3406,7 @@ export component AppWindow inherits Window {
     callback hunt-stop();
     callback hunt-off();
     callback problem-off(string);
+    callback problem-fix(string);
     in-out property <bool> files-open;
     in property <string> files-title;
     in property <string> files-note;
@@ -3252,6 +3416,9 @@ export component AppWindow inherits Window {
     callback files-search();
     callback toggle-file(string, bool);
     callback show-versions(string);
+    callback pin-mod(string);
+    callback show-news(string);
+    callback news-found(string, string, string);
     callback versions-found(int, string, string);
     // A list to choose one line from.
     in-out property <bool> pick-open;
@@ -3265,6 +3432,8 @@ export component AppWindow inherits Window {
     callback deps-found(int, string);
     callback deps-prompt(int, string, string);
     callback nxm-received(string);
+    // A file on disk, to install in the game that is open.
+    callback file-received(string);
     callback open-panel();
     callback clear-notices();
     callback dismiss-toast(int);
@@ -3272,6 +3441,7 @@ export component AppWindow inherits Window {
     callback browse-search();
     callback browse-query-edited(string);
     callback browse-install(string);
+    callback browse-with-needs(string);
     callback browse-results(int, string, string);
     callback browse-icons(int);
     callback confirm-accept();
@@ -3298,6 +3468,10 @@ export component AppWindow inherits Window {
     callback merge-profile();
     in property <bool> has-collections;
     callback show-collections();
+    callback show-save-copies();
+    in property <bool> profile-in-menu;
+    callback toggle-menu-entry();
+    callback copy-mod-list();
     in property <bool> has-tools;
     in property <[ToolItem]> tools;
     callback open-tools();
@@ -3333,6 +3507,7 @@ export component AppWindow inherits Window {
     callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
     callback replace-prompt(int, string, string);
+    callback needs-prompt(int, string, string, string);
     callback fomod-click(int, int);
     callback fomod-back();
     callback fomod-next();
@@ -3588,6 +3763,10 @@ export component AppWindow inherits Window {
                                 merge => { root.merge-profile(); }
                                 has-collections: root.has-collections;
                                 collections => { root.show-collections(); }
+                                save-copies => { root.show-save-copies(); }
+                                in-menu: root.profile-in-menu;
+                                menu-entry => { root.toggle-menu-entry(); }
+                                copy-list => { root.copy-mod-list(); }
                                     share => { root.share-profile(); }
                                     own(what, on) => { root.own-set(what, on); }
                                 delete => { root.delete-profile(); }
@@ -3882,6 +4061,8 @@ export component AppWindow inherits Window {
                             open-folder => { root.open-mod-folder(m.id); }
                             properties => { root.show-properties(m.id); }
                             versions => { root.show-versions(m.id); }
+                            news => { root.show-news(m.id); }
+                            pin => { root.pin-mod(m.id); }
                             picked(ctrl, shift) => { root.mod-clicked(m.id, ctrl, shift); }
                             update => { root.update-mod(m.id); }
                             get-deps => { root.get-deps(m.id); }
@@ -4026,6 +4207,11 @@ export component AppWindow inherits Window {
                         wrap: word-wrap;
                         horizontal-stretch: 1;
                     }
+                    if root.can-undo-sort && root.plugins.length > 0: Button {
+                        text: @tr("Undo the sorting");
+                        enabled: !root.busy;
+                        clicked => { root.undo-sort(); }
+                    }
                     if root.plugins.length > 0: Button {
                         text: @tr("Sort with LOOT");
                         enabled: !root.busy;
@@ -4093,7 +4279,7 @@ export component AppWindow inherits Window {
                     padding-bottom: 20px;
                     spacing: 2px;
                     if root.order.length > 1: Text {
-                        text: @tr("When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order.");
+                        text: @tr("When two mods have the same file, the game uses the one from the mod higher in this list. Drag to change the order.");
                         color: Theme.faint;
                         font-size: 12px;
                         wrap: word-wrap;
@@ -4121,6 +4307,41 @@ export component AppWindow inherits Window {
                         DropLine { drag: root.drag; }
                     }
                     if root.order.length > 1: Rectangle { height: 18px; }
+                    if root.order.length > 1 && root.scripts: HorizontalLayout {
+                        alignment: start;
+                        spacing: 12px;
+                        Text {
+                            text: root.join-text;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 32px;
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: root.join-text;
+                                on <=> root.scripts-join;
+                                toggled(v) => { root.join-scripts(v); }
+                            }
+                        }
+                    }
+                    if root.order.length > 1 && root.scripts: Text {
+                        text: root.tables ? @tr("Weapons, enemies and prices are in one file, regulation.bin. The app makes one with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental.") : @tr("The game uses one copy of each script. When two mods change different parts of it, the app makes one with both.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.order.length > 1 && root.scripts: VerticalLayout {
+                        padding-top: 4px;
+                        for j in root.scripts-joined: Text {
+                            text: j;
+                            color: Theme.dim;
+                            font-size: 12px;
+                            height: 20px;
+                            overflow: elide;
+                        }
+                    }
+                    if root.order.length > 1 && root.scripts: Rectangle { height: 18px; }
                     if root.conflicts.length > 0: Text {
                         text: @tr("These mods have the same files. The game uses one copy; the other is kept.");
                         color: Theme.faint;
@@ -4173,13 +4394,36 @@ export component AppWindow inherits Window {
                     }
                     Rectangle { }
                     LinkText {
-                        text: root.browse-hidden ? @tr("Hide adult and deprecated") : @tr("Show adult and deprecated");
+                        text: root.browse-adult ? @tr("Hide adult mods") : @tr("Show adult mods");
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        clicked => {
+                            root.browse-adult = !root.browse-adult;
+                            root.browse-search();
+                        }
+                    }
+                    if root.browse-hidden || root.browse-hidden-count > 0: LinkText {
+                        text: root.browse-hidden ? @tr("Leave out the hidden ones") : @tr("Show hidden ({})", root.browse-hidden-count);
                         font-size: 12px;
                         vertical-alignment: center;
                         overflow: elide;
                         min-width: 0px;
                         clicked => {
                             root.browse-hidden = !root.browse-hidden;
+                            root.browse-hidden-changed();
+                        }
+                    }
+                    // The Nexus doesn't mark mods as deprecated.
+                    if root.browse-source != 1: LinkText {
+                        text: root.browse-deprecated ? @tr("Hide deprecated mods") : @tr("Show deprecated mods");
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        clicked => {
+                            root.browse-deprecated = !root.browse-deprecated;
                             root.browse-search();
                         }
                     }
@@ -4259,6 +4503,8 @@ export component AppWindow inherits Window {
                             nexus: root.browse-source == 1 && !root.nexus-premium;
                             install => { root.browse-install(b.id); }
                             pick => { root.browse-pick(b.id); }
+                            hide => { root.browse-hide(b.page); }
+                            with-needs => { root.browse-with-needs(b.id); }
                             open-url(u) => { root.open-url(u); }
                         }
                     }
@@ -4292,7 +4538,7 @@ export component AppWindow inherits Window {
                     clicked => { root.browse-pick-clear(); }
                 }
                 Button {
-                    text: root.picked-pages ? @tr("Finish") : @tr("Download selected");
+                    text: @tr("Download selected");
                     primary: true;
                     enabled: !root.busy;
                     clicked => { root.browse-pick-get(); }
@@ -4547,6 +4793,16 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 0;
                                 clicked => { root.open-url(p.page); }
                             }
+                            if p.fix != "": LinkText {
+                                over: true;
+                                text: @tr("Install again");
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                clicked => {
+                                    root.problems-open = false;
+                                    root.problem-fix(p.fix);
+                                }
+                            }
                             if p.id != "": LinkText {
                                 over: true;
                                 text: @tr("Turn off");
@@ -4568,7 +4824,7 @@ export component AppWindow inherits Window {
                     alignment: end;
                     spacing: 8px;
                     vertical-stretch: 0;
-                    Button {
+                    if root.problems-log: Button {
                         over: true;
                         text: @tr("Open log");
                         clicked => { root.open-log(); }
@@ -4893,11 +5149,19 @@ export component AppWindow inherits Window {
                     font-weight: 700;
                     wrap: word-wrap;
                 }
-                if root.confirm-text != "": Text {
-                    text: root.confirm-text;
-                    color: Theme.dim;
-                    font-size: 13px;
-                    wrap: word-wrap;
+                // Long texts scroll, so the buttons stay on the screen.
+                if root.confirm-text != "": ScrollView {
+                    height: min(confirm-words.preferred-height, max(60px, root.height - 300px));
+                    confirm-words := VerticalLayout {
+                        alignment: start;
+                        padding-right: 12px;
+                        Text {
+                            text: root.confirm-text;
+                            color: Theme.dim;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
                 if root.confirm-input: Rectangle {
                     height: 32px;
@@ -5055,8 +5319,13 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
                 height: 48px;
             }
-            if root.notices.length > 0: ScrollView {
+            if root.notices.length > 0: notice-list := ScrollView {
+                // As wide as the panel, whatever the longest word is.
+                content-width: self.visible-width;
                 VerticalLayout {
+                    // Beside the scrollbar, not under it.
+                    padding-right: 12px;
+                    alignment: start;
                     spacing: 2px;
                     for n in root.notices: Rectangle {
                         border-radius: 6px;
@@ -5075,6 +5344,8 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 spacing: 2px;
                                 Text {
+                                    // A long file name breaks, instead of making the list wider.
+                                    min-width: 0;
                                     text: n.text;
                                     color: n.error ? Theme.error : Theme.text;
                                     font-size: 12px;

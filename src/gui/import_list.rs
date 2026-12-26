@@ -45,7 +45,7 @@ pub fn gallery(ui: &AppWindow, state: &State) {
     let Some(game) = state.game().cloned() else { return };
     ui.set_confirm_open(false);
     set_progress(ui, tr!("Looking for lists…", "Procurando listas…"));
-    let (weak, adult) = (ui.as_weak(), ui.get_browse_hidden());
+    let (weak, adult) = (ui.as_weak(), ui.get_browse_adult());
     std::thread::spawn(move || {
         let found = crate::gallery::lists(&game, adult);
         let appid = game.steam.appid as i32;
@@ -283,6 +283,11 @@ fn waiting(appid: u32) -> Vec<String> {
     pages(|all| all.iter().filter(|p| p.appid == appid).map(|p| collections::page(&p.item)).collect())
 }
 
+/// Is the mod among the ones that were chosen and didn't come yet?
+pub fn coming(appid: u32, mod_id: u64) -> bool {
+    pages(|all| all.iter().any(|p| p.appid == appid && p.item.mod_id == mod_id && !crate::gamebanana::is(&p.item.domain)))
+}
+
 /// How many mods of the game were chosen and didn't come yet.
 pub fn left(appid: u32) -> usize {
     pages(|all| all.iter().filter(|p| p.appid == appid).count())
@@ -301,7 +306,7 @@ pub fn go_on(ui: &AppWindow, appid: u32, on: bool) {
 
 /// A link from the site, or pasted.
 pub fn collection(ui: &AppWindow, state: &mut State, link: Link) {
-    let Some(i) = state.games.iter().position(|g| g.matches_nexus(&link.domain)) else {
+    let Some(i) = crate::games::Game::of_nexus(&state.games, &link.domain, state.current) else {
         return set_msg(ui, tr!("The collection is for \"{}\", which is not among the detected games.", "A coleção é de \"{}\", que não está entre os jogos detectados.", link.domain), true);
     };
     ui.set_page(0);
@@ -565,7 +570,7 @@ fn download_rest(weak: slint::Weak<AppWindow>, plan: Plan, left_out: Vec<String>
     let mut stopped = Vec::new();
     for (dl, e) in r.stopped {
         match replace_prompt::stop(e) {
-            Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false }, s)),
+            Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false, get: false }, s)),
             Err(e) => failed.push(format!("{}: {e:#}", dl.mod_name)),
         }
     }

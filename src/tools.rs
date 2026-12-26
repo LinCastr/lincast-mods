@@ -82,6 +82,10 @@ fn args_for(g: &Game, file: &str) -> Vec<String> {
         Some(Kind::Oblivion) => "-tes4",
         Some(Kind::Skyrim) => "-tes5",
         Some(Kind::SkyrimSe) => "-sse",
+        Some(Kind::SkyrimVr) => "-tes5vr",
+        Some(Kind::Enderal) => "-enderal",
+        Some(Kind::EnderalSe) => "-enderalse",
+        Some(Kind::Fallout4Vr) => "-fo4vr",
         Some(Kind::Fallout3) => "-fo3",
         Some(Kind::FalloutNv) => "-fnv",
         Some(Kind::Fallout4) => "-fo4",
@@ -144,7 +148,7 @@ pub fn offers(g: &Game) -> Vec<Offer> {
         let what = tr!("Looks inside plugins, finds conflicts and cleans them", "Olha dentro dos plugins, acha conflitos e os limpa");
         all.push(Offer { name: "xEdit", what, repo: "TES5Edit/TES5Edit", file: ("xEdit", ".7z"), program: "xedit" });
     }
-    if matches!(kind, Some(Kind::Skyrim | Kind::SkyrimSe)) {
+    if matches!(kind, Some(Kind::Skyrim | Kind::SkyrimSe | Kind::SkyrimVr | Kind::Enderal | Kind::EnderalSe)) {
         let what = tr!("Makes the animations that mods add work, in the place of Nemesis and FNIS", "Faz funcionar as animações que os mods adicionam, no lugar do Nemesis e do FNIS");
         // The file without a system in its name brings everything it needs.
         all.push(Offer { name: "Pandora", what, repo: "Monitor221hz/Pandora-Behaviour-Engine-Plus", file: ("Pandora_Behaviour_Engine_v", ".zip"), program: "pandora behaviour engine" });
@@ -271,7 +275,7 @@ fn proton_of(data: &Path) -> Option<PathBuf> {
 }
 
 /// The command that runs a Windows program in the game's prefix.
-fn windows(g: &Game, exe: &Path) -> Result<Command> {
+pub fn windows(g: &Game, exe: &Path) -> Result<Command> {
     let no_prefix = || tr!("open {} once so its Windows folder is created, then try again", "abra {} uma vez para a pasta do Windows dele ser criada e tente de novo", g.steam.name);
     let prefix = proton::prefix(&g.steam).with_context(no_prefix)?;
     if let Some(l) = &g.steam.other
@@ -339,8 +343,8 @@ pub fn run(g: &Game, t: &Tool) -> Result<Vec<String>> {
     let is_windows = t.path.extension().is_some_and(|e| ["exe", "bat", "cmd", "msi"].iter().any(|x| e.eq_ignore_ascii_case(x)));
     let mut c = if is_windows {
         // These programs look for the game in the registry, where its installer would have put it.
-        if let Some(key) = plugins::kind(g).and_then(Kind::registry) {
-            proton::set_value(&g.steam, "system.reg", &format!(r"Software\\Wow6432Node\\Bethesda Softworks\\{key}"), "Installed Path", &windows_path(g.dir()))?;
+        if let Some((key, value)) = plugins::kind(g).and_then(Kind::registry) {
+            proton::set_value(&g.steam, "system.reg", &format!(r"Software\\Wow6432Node\\{key}"), value, &windows_path(g.dir()))?;
         }
         windows(g, &t.path)?
     } else {
@@ -363,7 +367,7 @@ pub fn run(g: &Game, t: &Tool) -> Result<Vec<String>> {
 }
 
 /// `/home/x/Game` as Windows programs see it, the way the registry writes it.
-fn windows_path(p: &Path) -> String {
+pub fn windows_path(p: &Path) -> String {
     format!("Z:{}\\", p.display().to_string().replace('/', "\\"))
 }
 

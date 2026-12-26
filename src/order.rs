@@ -1,5 +1,6 @@
 //! Which mod wins, in general: the order of the records. When two mods have the same file, the
-//! game uses the copy of the one that comes later.
+//! game uses the copy of the one that comes later. What the user sees is the other way around: the
+//! mod at the top wins.
 
 use crate::deploy::{Deploy, KEPT};
 use crate::games::{Game, Loader};
@@ -14,9 +15,9 @@ pub fn applies(g: &Game) -> bool {
     g.loader == Loader::Files
 }
 
-/// Ids of the mods, the one that wins last.
+/// Ids of the mods as the user sees them, the one that wins first.
 pub fn list(g: &Game) -> Vec<String> {
-    records::load(g.steam.appid).mods.iter().map(mods::id_of).collect()
+    records::load(g.steam.appid).mods.iter().rev().map(mods::id_of).collect()
 }
 
 /// Puts the copies of the files this mod shares in the order of the list.
@@ -53,7 +54,7 @@ pub fn set(g: &Game, ids: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Moves a mod to the place `to` (from 0) of the list.
+/// Moves a mod to the place `to` (from 0) of `list`: 0 wins.
 pub fn move_to(g: &Game, id: &str, to: usize) -> Result<()> {
     if !applies(g) {
         bail!("{}", tr!("the mods of {} don't replace each other's files", "os mods de {} não substituem arquivos uns dos outros", g.steam.name));
@@ -63,7 +64,7 @@ pub fn move_to(g: &Game, id: &str, to: usize) -> Result<()> {
     let mut recs = records::load(appid);
     let i = recs.mods.iter().position(|r| mods::id_of(r) == id).with_context(|| tr!("mod not found: {id}", "mod não encontrado: {id}"))?;
     let rec = recs.mods.remove(i);
-    let to = to.min(recs.mods.len());
+    let to = recs.mods.len().saturating_sub(to);
     recs.mods.insert(to, rec);
     let mut tx = Deploy::new(g.dir());
     if recs.mods[to].off.is_none() {

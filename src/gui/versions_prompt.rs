@@ -1,8 +1,9 @@
 //! "Versions…" of a mod: picks another version from its page or from the files kept.
 
-use super::{AppWindow, PickItem, State, date, download_and_install, install_package, open_download, replace_prompt, set_msg, set_progress};
+use super::{AppWindow, PickItem, State, browse_tab, date, download_and_install, install_package, open_download, replace_prompt, set_msg, set_progress};
 use crate::games::Game;
 use crate::records::NexusSource;
+use crate::thunderstore::PackageRef;
 use crate::versions::{self, From, Version};
 use crate::{collections, downloads, mods, nexus};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -20,6 +21,8 @@ pub enum Pick {
     Collection(Vec<collections::Link>),
     /// A list of Wabbajack's gallery.
     Gallery(Vec<crate::gallery::Entry>),
+    /// A copy of the saves; the first row makes one.
+    Saves(Vec<crate::backups::Copy>),
     /// A value for this setting.
     Setting(usize, Vec<String>),
     /// A filter of the search on the Nexus.
@@ -65,6 +68,42 @@ pub fn ask(ui: &AppWindow, state: &State, id: &str) {
     });
 }
 
+/// "What changed…": the words of the author, and the button to update.
+fn ask_news(ui: &AppWindow, state: &State, id: &str) {
+    let Some(game) = state.game().cloned() else { return };
+    let Some(m) = mods::list(&game).into_iter().find(|m| m.id == id) else { return };
+    let new = super::update_key(&m).and_then(|k| state.updates.get(&(game.steam.appid, k))).cloned().unwrap_or_default();
+    set_progress(ui, tr!("Reading what changed in {}…", "Lendo o que mudou em {}…", m.name));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let text = match crate::news::since(&m, Some(&new)) {
+            Ok(l) if l.is_empty() => Ok(tr!("The author wrote nothing about this version.", "O autor não escreveu nada sobre esta versão.")),
+            r => r.map(|l| l.join("\n")),
+        };
+        let title = format!("{}: {} → {new}", m.name, m.version.as_deref().unwrap_or("?"));
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            set_progress(&ui, "");
+            match text {
+                Ok(t) => ui.invoke_news_found(m.id.into(), title.into(), t.into()),
+                Err(e) => set_msg(&ui, format!("{}: {e:#}", m.name), true),
+            }
+        });
+    });
+}
+
+/// Installs the version that is installed, to put its files back.
+pub fn again(ui: &AppWindow, state: &State, id: &str) {
+    let Some(game) = state.game().cloned() else { return };
+    let Some(m) = mods::list(&game).into_iter().find(|m| m.id == id) else { return };
+    let from = match (&m.ts_key, &m.nexus) {
+        (Some((ns, n)), _) => From::Package(PackageRef { namespace: ns.clone(), name: n.clone(), version: m.version.clone() }),
+        (_, Some(s)) => From::Nexus { source: s.clone(), whole: false },
+        _ => return set_msg(ui, tr!("The app doesn't know where {} came from: install its file again.", "O app não sabe de onde veio {}: instale o arquivo dele de novo.", m.name), true),
+    };
+    let kept = m.nexus.as_ref().and_then(|s| downloads::kept(&s.domain, s.mod_id).into_iter().find(|k| k.0.file_id == s.file_id)).map(|k| k.1);
+    install(ui, state, game.steam.appid, Version { number: String::new(), name: String::new(), date: 0, from, installed: true, kept });
+}
+
 fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {
     let Some(game) = state.games.iter().find(|g| g.steam.appid == appid).cloned() else { return };
     let (source, whole) = match v.from {
@@ -76,7 +115,7 @@ fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {
     };
     if let Some(path) = v.kept {
         let name = mods::list(&game).into_iter().find(|m| m.nexus_key.as_ref().is_some_and(|k| k.1 == source.mod_id && k.0 == source.domain)).map(|m| m.name);
-        let job = replace_prompt::Job::Archive { path, name, nexus: Some(source), choices: None, fresh: whole };
+        let job = replace_prompt::Job::Archive { path, name, nexus: Some(source), choices: None, fresh: whole, get: false };
         return replace_prompt::run(ui, state, appid, vec![job], false);
     }
     if whole {
@@ -109,6 +148,19 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         }
     });
     let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_show_news(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            ask_news(&ui, &st.borrow(), &id);
+        }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_news_found(move |id, title, text| {
+        // Another dialog opened meanwhile.
+        if let Some(ui) = weak.upgrade().filter(|ui| !ui.get_confirm_open()) {
+            browse_tab::confirm(&ui, &mut st.borrow_mut(), &title, &text, &tr!("Update", "Atualizar"), browse_tab::Pending::Update(id.into()));
+        }
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_versions_found(move |appid, title, json| {
         let Some(ui) = weak.upgrade() else { return };
         ui.set_progress(Default::default());
@@ -127,6 +179,7 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
             Some(Pick::Merge(names)) if (i as usize) < names.len() => super::profile_menu::merge(&ui, &st.borrow(), names[i as usize].clone()),
             Some(Pick::Collection(mut all)) if (i as usize) < all.len() => super::import_list::collection(&ui, &mut st.borrow_mut(), all.swap_remove(i as usize)),
             Some(Pick::Gallery(mut all)) if (i as usize) < all.len() => super::import_list::gallery_picked(&ui, &st.borrow(), all.swap_remove(i as usize)),
+            Some(Pick::Saves(all)) => super::saves_menu::picked(&ui, &mut st.borrow_mut(), &all, i as usize),
             Some(Pick::Setting(row, all)) if (i as usize) < all.len() => super::settings_tab::picked(&ui, &st.borrow(), row, &all[i as usize]),
             Some(Pick::Filter(which, values)) => super::browse_tab::set_filter(&ui, &mut st.borrow_mut(), which, values, i as usize),
             _ => {}

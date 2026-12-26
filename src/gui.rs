@@ -24,6 +24,7 @@ mod plugins_tab;
 mod problems_prompt;
 mod profile_menu;
 mod replace_prompt;
+mod saves_menu;
 mod selection;
 mod settings_tab;
 mod tools_tab;
@@ -35,6 +36,8 @@ struct State {
     current: Option<usize>,
     /// Newer versions on the Nexus: (appid, mod_id) → version. Checked once per game.
     updates: std::collections::HashMap<(u32, String), String>,
+    /// Thunderstore packages that their authors marked as deprecated ("namespace-name").
+    deprecated: std::collections::HashSet<String>,
     checked: std::collections::HashSet<u32>,
     icons: RefCell<std::collections::HashMap<PathBuf, Image>>,
     /// Last "Browse" results, and a counter so an old search can't overwrite a newer one.
@@ -50,6 +53,8 @@ struct State {
     picked: Vec<browse_tab::Result>,
     /// The game they are for.
     picked_in: u32,
+    /// Results to be downloaded with what they need, by ID.
+    with_needs: std::collections::BTreeSet<String>,
     /// What the search on the Nexus is limited to.
     filter: crate::browse::Filter,
     selection: selection::Selection,
@@ -109,6 +114,15 @@ fn status_of(g: &Game) -> (String, bool, String, bool) {
     }
     if let Some(name) = crate::bethesda::not_started(g) {
         return (tr!("The game starts without {name}: the mods that need it won't work.", "O jogo abre sem o {name}: os mods que precisam dele não vão funcionar."), true, String::new(), true);
+    }
+    if crate::darktide::missing(g) {
+        return (tr!("The game starts without its mods until you open it with \"Play\": its updates turn them off.", "O jogo abre sem os mods até você abrir pelo \"Jogar\": as atualizações dele desligam os mods."), true, String::new(), false);
+    }
+    if crate::me3::missing(g) {
+        return (tr!("The mods need me3 (experimental)", "Os mods precisam do me3 (experimental)"), true, String::new(), false);
+    }
+    if crate::me3::starts(g) {
+        return (tr!("Starts with me3 (experimental)", "Abre com o me3 (experimental)"), false, String::new(), false);
     }
     if let Some((name, opt)) = crate::bethesda::missing_option(g).or_else(|| loaders::missing_option(g)) {
         return (tr!("The game starts without {name}: it needs a launch option on Steam.", "O jogo abre sem o {name}: falta uma opção de inicialização na Steam."), true, opt, false);
@@ -184,6 +198,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     profile_menu::refresh(ui, g);
     hunt_prompt::refresh(ui, g);
     let mut all = mods::list(g);
+    saves_menu::watch(g, &all);
     let community = crate::thunderstore::community_cached(&g.steam);
     ui.set_updatable(updatable(state, g, all.clone()).len() as i32);
     ui.set_pages_left(import_list::left(g.steam.appid) as i32);
@@ -197,6 +212,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
     ui.set_show_author(all.iter().any(|m| m.author.is_some()));
     let q = ui.get_filter().to_lowercase();
     let mode = ui.get_filter_mode();
+    let labels = crate::records::load(g.steam.appid).labels;
     let items: Vec<ModItem> = all
         .into_iter()
         .filter(|m| q.is_empty() || m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q))
@@ -207,7 +223,8 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         })
         .map(|m| {
             let missing = state.deps.get(&m.id).map(|d| d.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-            let update = update_key(&m).and_then(|k| state.updates.get(&(g.steam.appid, k))).cloned().unwrap_or_default();
+            let pinned = labels.pinned.contains(&m.id);
+            let update = update_key(&m).filter(|_| !pinned).and_then(|k| state.updates.get(&(g.steam.appid, k))).cloned().unwrap_or_default();
             let icon_path = m
                 .icon_src
                 .as_ref()
@@ -238,6 +255,8 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
                 },
                 update: update.into(),
                 missing: missing.into(),
+                pinned,
+                deprecated: m.ts_key.as_ref().is_some_and(|(ns, n)| state.deprecated.contains(&format!("{ns}-{n}").to_lowercase())),
                 enabled: m.enabled,
                 queued: nexus_id.as_ref().is_some_and(|id| browse_tab::is_picked(state, id)),
                 nexus_id: nexus_id.unwrap_or_default().into(),
@@ -255,7 +274,7 @@ fn refresh_mods(ui: &AppWindow, state: &State) {
         }
     };
     ui.set_counts(counts.into());
-    let items = labels_menu::arrange(items, &crate::records::load(g.steam.appid).labels, !q.is_empty() || mode != 0);
+    let items = labels_menu::arrange(items, &labels, !q.is_empty() || mode != 0);
     ui.set_mods(ModelRc::new(VecModel::from(items)));
 }
 
@@ -280,7 +299,8 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
     show_status(ui, g);
     ui.set_game_on_steam(g.steam.other.is_none());
     ui.set_vcrun_missing(g.steam.uses_proton() && g.installed_loader.is_some() && crate::proton::vcrun_missing(&g.steam));
-    ui.set_game_missing_loader(if g.installed_loader.is_none() { g.loader.label().into() } else { SharedString::new() });
+    let missing = if g.installed_loader.is_none() { g.loader.label() } else if crate::me3::missing(g) { crate::me3::NAME } else { "" };
+    ui.set_game_missing_loader(missing.into());
     let appid = g.steam.appid;
     ui.set_hero(load_image(steam::art(appid, "library_hero.jpg").or_else(|| steam::art(appid, "library_hero_blur.jpg"))));
     ui.set_logo(load_image(steam::art(g.steam.appid, "logo.png")));
@@ -315,12 +335,13 @@ fn update_key(m: &mods::Mod) -> Option<String> {
 
 /// The mods of the game with a newer version on their site.
 fn updatable(state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
-    mods.into_iter().filter(|m| update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)))).collect()
+    let pinned = crate::records::load(g.steam.appid).labels.pinned;
+    mods.into_iter().filter(|m| !pinned.contains(&m.id) && update_key(m).is_some_and(|k| state.updates.contains_key(&(g.steam.appid, k)))).collect()
 }
 
 fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
     let (domain, mod_id) = m.nexus_key.clone()?;
-    Some(nexus_get::Want { domain, mod_id, name: m.name.clone(), have: m.nexus.as_ref().map(|n| n.file_id) })
+    Some(nexus_get::Want { domain, mod_id, name: m.name.clone(), have: m.nexus.as_ref().map(|n| n.file_id), with_needs: false })
 }
 
 /// Icons and versions of the game's mods, once per game per session, off the UI thread:
@@ -362,6 +383,9 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
         if !packages.is_empty()
             && let Some(c) = crate::thunderstore::community_for(&steam)
         {
+            for full in crate::browse::ts_deprecated(&c).unwrap_or_default().into_iter().filter(|p| packages.iter().any(|(full, _)| full == p)) {
+                found.insert(format!("old:{full}"), "".into());
+            }
             match crate::browse::ts_latest(&c) {
                 Ok(latest) => {
                     for (full, local) in &packages {
@@ -439,7 +463,7 @@ fn check_updates(ui: &AppWindow, state: &mut State, appid: u32, force: bool) {
 }
 
 /// "2026-10-11" from a Unix time (UTC), without pulling a date crate.
-fn date(secs: u64) -> String {
+pub fn date(secs: u64) -> String {
     let days = (secs / 86400) as i64;
     let z = days + 719468;
     let era = z.div_euclid(146097);
@@ -628,7 +652,7 @@ fn open(target: &str) {
     });
 }
 
-/// Do pages with a download button open in the app's own window?
+/// Do the pages of mods open in the app's own window?
 fn own_window() -> bool {
     !crate::config::load().use_browser && crate::web::available()
 }
@@ -636,6 +660,13 @@ fn own_window() -> bool {
 /// Opens a page of the Nexus with something to do on it: in the app's own window, unless the user prefers the browser.
 fn open_download(page: &str) {
     if !(own_window() && crate::web::show(page, WAYLAND_DISPLAY.get())) {
+        open(page);
+    }
+}
+
+/// Opens the page of a mod, in the app's own window when it is one that shows there.
+fn open_to_read(page: &str) {
+    if !(own_window() && crate::web::read(page, WAYLAND_DISPLAY.get())) {
         open(page);
     }
 }
@@ -649,6 +680,15 @@ fn open_ahead(pages: &[String]) {
 
 /// The window, for what has no other way to reach it.
 static WINDOW: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
+
+/// Shows how something slow is going: in the window, or in the terminal without one.
+pub fn progress(msg: &str) {
+    let msg = msg.to_string();
+    match WINDOW.get() {
+        Some(w) => drop(w.upgrade_in_event_loop(move |ui| set_progress(&ui, msg))),
+        None => eprint!("\r\x1b[K{msg}"),
+    }
+}
 
 /// The default browser, when it is a Flatpak that wouldn't start: Flatpak's documents folder can lose its
 /// mount while its service goes on running. Nothing opens then, and xdg-open says that all went well.
@@ -786,7 +826,7 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
     if let Some(g) = state.game() {
         ui.set_pages_left(import_list::left(g.steam.appid) as i32);
     }
-    let Some(i) = state.games.iter().position(|g| g.matches_nexus(&link.domain)) else {
+    let Some(i) = Game::of_nexus(&state.games, &link.domain, state.current) else {
         return set_msg(
             ui,
             tr!("The link is for \"{}\", which is not among the detected games with a mod loader.", "O link é de \"{}\", que não está entre os jogos detectados com loader de mods.", link.domain),
@@ -863,9 +903,10 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
                     let what = match &stop {
                         replace_prompt::Stop::Conflict(_) => tr!("It replaces files of other mods: choose in the window.", "Ele substitui arquivos de outros mods: escolha na janela."),
                         replace_prompt::Stop::Choose(_) => tr!("It asks what to install: choose in the window.", "Ele pergunta o que instalar: escolha na janela."),
+                        replace_prompt::Stop::Needs(_) => tr!("It needs other downloads: choose in the window.", "Ele precisa de outros downloads: escolha na janela."),
                     };
                     notify(&dl.mod_name, &what, false);
-                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh };
+                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh, get: false };
                     replace_prompt::ask(&weak, &game, vec![(job, stop)]);
                 }
                 Err(e) => finish(
@@ -881,10 +922,16 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
 /// Offers the download pages of what the mod's Nexus page says it needs. SMAPI mods are
 /// checked from their manifests instead.
 fn ask_nexus_deps(weak: &slint::Weak<AppWindow>, game: &Game, mod_name: &str, source: &crate::records::NexusSource) {
+    // Mods for Reloaded-II say themselves what they need, and it is there by now.
+    let known = || crate::records::load(game.steam.appid).mods.iter().any(|r| r.name == mod_name && crate::reloaded::is_mod(r));
     if !gamebanana::is(&source.domain)
         && game.loader != games::Loader::Smapi
-        && let Ok(missing) = crate::deps::nexus_missing(game, source.mod_id)
-        && !missing.is_empty()
+        && !known()
+        && let Ok(mut missing) = crate::deps::nexus_missing(game, source.mod_id)
+        && {
+            missing.retain(|d| !d.nexus_id.is_some_and(|id| import_list::coming(game.steam.appid, id)));
+            !missing.is_empty()
+        }
     {
         let (appid, name) = (game.steam.appid as i32, mod_name.to_string());
         let json = serde_json::to_string(&missing).unwrap_or_default();
@@ -976,7 +1023,7 @@ fn check_deps(ui: &AppWindow, state: &State) {
 
 /// The missing dependencies of a mod that smapi.io or the Nexus know.
 fn deps_wanted(game: &Game, missing: &[crate::deps::Missing]) -> Vec<nexus_get::Want> {
-    missing.iter().filter_map(|d| Some(nexus_get::Want { domain: game.nexus_domain(), mod_id: d.nexus_id?, name: d.name.clone(), have: None })).collect()
+    missing.iter().filter_map(|d| Some(nexus_get::Want { domain: game.nexus_domain(), mod_id: d.nexus_id?, name: d.name.clone(), have: None, with_needs: false })).collect()
 }
 
 /// Asks to get the missing dependencies of a just-installed mod.
@@ -1337,6 +1384,23 @@ fn unity_items() -> Vec<UnityItem> {
         .collect()
 }
 
+fn install_me3(ui: &AppWindow, appid: i32) {
+    ui.set_installing(appid);
+    set_progress(ui, tr!("Downloading {}…", "Baixando o {}…", crate::me3::NAME));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = crate::me3::install(|_, _| {}).and_then(|v| {
+            log::line(&format!("me3 {v} installed"));
+            games::find(&appid.to_string()).map_or(Ok(()), |g| crate::bethesda::prepare(&g))
+        });
+        let (msg, err) = match r {
+            Ok(()) => (tr!("me3 installed. \"Play\" starts the game with the mods.", "me3 instalado. O \"Jogar\" abre o jogo com os mods."), false),
+            Err(e) => (tr!("Couldn't install {}: {e:#}", "Não deu para instalar o {}: {e:#}", crate::me3::NAME), true),
+        };
+        let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_loader_finished(appid, msg.into(), err));
+    });
+}
+
 fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
     let loader = match which.to_lowercase().as_str() {
         "melonloader" => games::Loader::MelonLoader,
@@ -1353,6 +1417,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
             let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_loader_finished(appid, msg.into(), err));
             return;
         }
+        crate::me3::NAME => return install_me3(ui, appid),
         _ => return,
     };
     let game = state
@@ -1409,6 +1474,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         games: games::moddable_games(),
         current: None,
         updates: Default::default(),
+        deprecated: Default::default(),
         checked: Default::default(),
         icons: Default::default(),
         browse: Vec::new(),
@@ -1418,6 +1484,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         files_of: String::new(),
         picked: Vec::new(),
         picked_in: 0,
+        with_needs: Default::default(),
         filter: Default::default(),
         selection: Default::default(),
         deps: Default::default(),
@@ -1636,46 +1703,18 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
-        ui.on_toggle_mod(move |id, on| {
-            let Some(ui) = weak.upgrade() else { return };
-            let st = state.borrow();
-            let Some(g) = st.game() else { return };
-            match mods::set_enabled(g, &id, on) {
-                Ok(None) => {}
-                Ok(Some(w)) => set_msg(&ui, format!("{id}: {w}"), true),
-                Err(e) => set_msg(&ui, if on { tr!("Couldn't enable {id}: {e:#}", "Não deu para ligar {id}: {e:#}") } else { tr!("Couldn't disable {id}: {e:#}", "Não deu para desligar {id}: {e:#}") }, true),
-            }
-            refresh_mods(&ui, &st);
-        });
-    }
-    {
-        let (weak, state) = (ui.as_weak(), state.clone());
-        ui.on_remove_mod(move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            profile_menu::remove_mod(&ui, &mut state.borrow_mut(), &id);
-        });
-    }
-    {
-        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_play(move || {
             let Some(g) = state.borrow().game().cloned() else { return };
             let weak = weak.clone();
             std::thread::spawn(move || {
-                if let Err(e) = crate::bethesda::prepare(&g) {
-                    log::line(&format!("settings of {}: {e:#}", g.steam.name));
-                }
-                let watch = crate::generated::Watch::new(&g);
                 let started = std::time::SystemTime::now();
-                let cmd = g.steam.run_command();
-                match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
-                    Err(e) => log::line(&format!("{}: {e}", cmd.join(" "))),
-                    Ok(mut c) => {
-                        std::thread::spawn(move || c.wait());
-                        if let Err(e) = watch.record() {
-                            log::line(&format!("files created in {}: {e:#}", g.steam.name));
-                        }
-                        problems_prompt::check(&weak, g, Some(started));
+                match crate::play::run(&g) {
+                    Err(e) => {
+                        log::line(&format!("{e:#}"));
+                        let text = tr!("Couldn't open {}: {e:#}", "Não deu para abrir {}: {e:#}", g.steam.name);
+                        let _ = weak.upgrade_in_event_loop(move |ui| set_msg(&ui, text, true));
                     }
+                    Ok(()) => problems_prompt::check(&weak, g, Some(started)),
                 }
             });
         });
@@ -1751,7 +1790,9 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         let weak = ui.as_weak();
         ui.on_nxm_received(move |url| {
             if let Some(ui) = weak.upgrade() {
-                if url.starts_with("ror2mm://") {
+                if let Some(file) = url.strip_prefix(crate::web::FILE) {
+                    nexus_get::by_hand(&ui, &mut state.borrow_mut(), file);
+                } else if url.starts_with("ror2mm://") {
                     handle_thunderstore(&ui, &state.borrow(), &url);
                 } else if let Some(l) = crate::collections::parse(&url) {
                     log::line(&format!("received collection {} of {}", l.slug, l.domain));
@@ -1759,6 +1800,15 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 } else {
                     handle_nxm(&ui, &mut state.borrow_mut(), &url);
                 }
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_file_received(move |path| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_page(0);
+                install_files(&ui, &state.borrow(), vec![path.as_str().into()]);
             }
         });
     }
@@ -1914,6 +1964,30 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     }
     {
         let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_with_needs(move |id| {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::toggle_needs(&ui, &mut state.borrow_mut(), &id);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_hide(move |page| {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::hide(&ui, &state.borrow(), &page);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_hidden_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::refresh_items(&ui, &state.borrow());
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
         ui.on_browse_pick_clear(move || {
             if let Some(ui) = weak.upgrade() {
                 browse_tab::clear_picked(&ui, &mut state.borrow_mut());
@@ -1949,6 +2023,14 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         ui.on_replace_prompt(move |appid, files, jobs| {
             if let Some(ui) = weak.upgrade() {
                 replace_prompt::on_prompt(&ui, &mut state.borrow_mut(), appid, &files, &jobs);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_needs_prompt(move |appid, name, list, jobs| {
+            if let Some(ui) = weak.upgrade() {
+                replace_prompt::on_needs(&ui, &mut state.borrow_mut(), appid, &name, &list, &jobs);
             }
         });
     }
@@ -2082,7 +2164,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         });
     }
     ui.on_open_key_page(|| open_download(nexus::API_KEYS_PAGE));
-    ui.on_open_url(|u| open(&u));
+    ui.on_open_url(|u| open_to_read(&u));
     ui.set_can_own_window(crate::web::available());
     ui.set_window_mode(crate::config::load().use_browser.into());
     ui.set_window_used(crate::web::has_data());
@@ -2106,6 +2188,8 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             let map: std::collections::HashMap<String, String> = serde_json::from_str(&json).unwrap_or_default();
+            let (old, map): (Vec<_>, Vec<_>) = map.into_iter().partition(|(k, _)| k.starts_with("old:"));
+            st.deprecated.extend(old.into_iter().map(|(k, _)| k[4..].to_string()));
             let n = map.len();
             for (k, v) in map {
                 st.updates.insert((appid as u32, k), v);
@@ -2192,6 +2276,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     fomod_prompt::connect(&ui, &state);
     plugins_tab::connect(&ui, &state);
     profile_menu::connect(&ui, &state);
+    saves_menu::connect(&ui, &state);
     update_check::connect(&ui);
     {
         let (weak, state) = (ui.as_weak(), state.clone());
@@ -2290,6 +2375,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
                 && let Some(ui) = weak.upgrade() {
                 refresh_mods(&ui, &st);
                 check_deps(&ui, &st);
+                problems_prompt::check(&weak, g.clone(), None);
             }
         });
     }
@@ -2298,7 +2384,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
     {
         let weak = ui.as_weak();
         ipc::listen(move |msg| {
-            if msg.starts_with("nxm://") || msg.starts_with("ror2mm://") {
+            if msg.starts_with("nxm://") || msg.starts_with("ror2mm://") || msg.starts_with(crate::web::FILE) {
                 let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_nxm_received(msg.into()));
             }
         });

@@ -71,9 +71,27 @@ pub struct Records {
     /// The game's .ini was changed so that it uses the mods' loose files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<crate::bethesda::Loose>,
-    /// Modules the app put in the game's list of mods (Baldur's Gate 3).
+    /// What the app put in the game's own list of mods: modules (Baldur's Gate 3) or folders (`folders`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listed: Vec<String>,
+    /// The app made that list (Kingdom Come).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub order_file: bool,
+    /// Scripts of The Witcher 3 that the app joined, and the folders whose changes are in them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joined: crate::join::Joined,
+    /// Files of Hades that have the changes of the mods in them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub edited: BTreeMap<String, crate::hades::Edited>,
+    /// The user doesn't want them joined.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    /// The update of the game that the files kept in `originals` are of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
+    /// The order of the plugins, and which were on, before LOOT sorted them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_sort: Option<Vec<(String, bool)>>,
     /// Programs the user added to the "Tools" tab.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<crate::tools::Tool>,
@@ -170,7 +188,9 @@ impl Records {
     /// exactly the same files. With a known site on both sides, the name alone is not enough.
     pub fn same_mod(&self, rec: &Record) -> Option<usize> {
         let sited = |r: &Record| r.nexus.is_some() || r.thunderstore.is_some();
-        let same_files = |r: &Record| r.files.len() == rec.files.len() && r.files.iter().all(|f| rec.files.contains(f));
+        // Of ELDEN RING, many mods are only this file.
+        let tables = rec.files.iter().all(|f| f.to_lowercase().ends_with("/regulation.bin"));
+        let same_files = |r: &Record| !tables && r.files.len() == rec.files.len() && r.files.iter().all(|f| rec.files.contains(f));
         self.mods.iter().position(|r| match (&r.nexus, &rec.nexus, &r.thunderstore, &rec.thunderstore) {
             (Some(a), Some(b), _, _) => a.mod_id == b.mod_id && a.domain.eq_ignore_ascii_case(&b.domain),
             (_, _, Some(a), Some(b)) => a.namespace.eq_ignore_ascii_case(&b.namespace) && a.name.eq_ignore_ascii_case(&b.name),

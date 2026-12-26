@@ -5,7 +5,7 @@ use super::versions_prompt::{self, Pick};
 use super::{AppWindow, INSTALL_LOCK, PickItem, State, copy_text, log, refresh_mods, set_msg, set_progress};
 use crate::games::Game;
 use crate::sets::{self, What};
-use crate::{mods, profile_code, profiles, records};
+use crate::{profile_code, profiles, records};
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -16,6 +16,7 @@ pub fn refresh(ui: &AppWindow, g: &Game) {
     let state = |w| if !sets::known(g, w) { -1 } else { (own.of(w) != 0) as i32 };
     ui.set_own_settings(state(What::Settings));
     ui.set_own_saves(state(What::Saves));
+    ui.set_profile_in_menu(profiles::in_menu(g));
     let mut names = profiles::names(g);
     ui.set_profile(names[0].clone().into());
     ui.set_has_collections(!crate::records::load(g.steam.appid).collections.is_empty());
@@ -64,6 +65,29 @@ pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
         let title = tr!("Turn on in {} the mods of…", "Ligar em {} os mods de…", names.remove(0));
         let items = names.iter().map(|n| PickItem { title: n.into(), ..Default::default() }).collect();
         versions_prompt::show(&ui, &mut st, &title, items, Pick::Merge(names));
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_toggle_menu_entry(move || {
+        let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game().cloned()) else { return };
+        let on = !profiles::in_menu(&g);
+        match profiles::set_in_menu(&g, on) {
+            Ok(()) if on => set_msg(&ui, tr!("{} ({}) is in the applications menu. It opens the game with this profile.", "{} ({}) está no menu de aplicativos. Ele abre o jogo com este perfil.", g.steam.name, ui.get_profile()), false),
+            Ok(()) => set_msg(&ui, tr!("Taken off the applications menu.", "Tirado do menu de aplicativos."), false),
+            Err(e) => set_msg(&ui, format!("{e:#}"), true),
+        }
+        refresh(&ui, &g);
+    });
+    let (weak, st) = (ui.as_weak(), state.clone());
+    ui.on_copy_mod_list(move || {
+        let (Some(ui), Some(g)) = (weak.upgrade(), st.borrow().game().cloned()) else { return };
+        let weak = ui.as_weak();
+        // The name of the game on Thunderstore may have to be asked.
+        std::thread::spawn(move || {
+            let copied = copy_text(&crate::mods::as_text(&g));
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                set_msg(&ui, if copied { tr!("List of mods copied.", "Lista de mods copiada.") } else { tr!("Couldn't copy: install wl-clipboard or xclip.", "Não deu para copiar: instale o wl-clipboard ou o xclip.") }, !copied);
+            });
+        });
     });
     let (weak, st) = (ui.as_weak(), state.clone());
     ui.on_show_collections(move || {
@@ -217,25 +241,4 @@ pub fn delete(ui: &AppWindow, state: &State, name: String) {
     if let Some(g) = state.game().cloned() {
         change(ui, g, move |g| profiles::delete(g, &name));
     }
-}
-
-/// Removes a mod, asking first when other profiles use it.
-pub fn remove_mod(ui: &AppWindow, state: &mut State, id: &str) {
-    let Some(g) = state.game().cloned() else { return };
-    let others = profiles::with_mod(&g, id);
-    if others.is_empty() {
-        return remove_now(ui, state, id);
-    }
-    let name = mods::list(&g).into_iter().find(|m| m.id == id).map_or(id.to_string(), |m| m.name);
-    let text = tr!("It is also on in: {}. To keep it there, turn it off here instead.", "Ele também está ligado em: {}. Para manter lá, só desligue ele aqui.", others.join(", "));
-    browse_tab::confirm(ui, state, &tr!("Remove {name} from every profile?", "Remover {name} de todos os perfis?"), &text, &tr!("Move to trash", "Mover para a Lixeira"), Pending::RemoveMod(id.into()));
-}
-
-pub fn remove_now(ui: &AppWindow, state: &State, id: &str) {
-    let Some(g) = state.game() else { return };
-    match mods::uninstall(g, id) {
-        Ok(name) => set_msg(ui, tr!("{name} was moved to the trash.", "{name} foi para a Lixeira."), false),
-        Err(e) => set_msg(ui, tr!("Couldn't remove {id}: {e:#}", "Não deu para remover {id}: {e:#}"), true),
-    }
-    refresh_mods(ui, state);
 }

@@ -20,9 +20,13 @@ pub enum Kind {
     Oblivion,
     Skyrim,
     SkyrimSe,
+    SkyrimVr,
+    Enderal,
+    EnderalSe,
     Fallout3,
     FalloutNv,
     Fallout4,
+    Fallout4Vr,
     Starfield,
     OblivionRemastered,
 }
@@ -34,6 +38,10 @@ impl Kind {
             Kind::Oblivion => (GameId::Oblivion, GameType::Oblivion, "oblivion"),
             Kind::Skyrim => (GameId::Skyrim, GameType::Skyrim, "skyrim"),
             Kind::SkyrimSe => (GameId::SkyrimSE, GameType::SkyrimSE, "skyrimse"),
+            Kind::SkyrimVr => (GameId::SkyrimVR, GameType::SkyrimVR, "skyrimvr"),
+            Kind::Enderal => (GameId::Skyrim, GameType::Skyrim, "enderal"),
+            Kind::EnderalSe => (GameId::SkyrimSE, GameType::SkyrimSE, "enderal"),
+            Kind::Fallout4Vr => (GameId::Fallout4VR, GameType::Fallout4VR, "fallout4vr"),
             Kind::Fallout3 => (GameId::Fallout3, GameType::Fallout3, "fallout3"),
             Kind::FalloutNv => (GameId::FalloutNV, GameType::FalloutNV, "falloutnv"),
             Kind::Fallout4 => (GameId::Fallout4, GameType::Fallout4, "fallout4"),
@@ -42,15 +50,20 @@ impl Kind {
         }
     }
 
-    /// Key of the game under "Bethesda Softworks" in the registry.
-    pub fn registry(self) -> Option<&'static str> {
+    /// Key of the game in the registry, inside "Software", with the name of the value that has its folder.
+    pub fn registry(self) -> Option<(&'static str, &'static str)> {
+        const FOLDER: &str = "Installed Path";
         Some(match self {
-            Kind::Oblivion => "Oblivion",
-            Kind::Skyrim => "Skyrim",
-            Kind::SkyrimSe => "Skyrim Special Edition",
-            Kind::Fallout3 => "Fallout3",
-            Kind::FalloutNv => "FalloutNV",
-            Kind::Fallout4 => "Fallout4",
+            Kind::Oblivion => (r"Bethesda Softworks\\Oblivion", FOLDER),
+            Kind::Skyrim => (r"Bethesda Softworks\\Skyrim", FOLDER),
+            Kind::SkyrimSe => (r"Bethesda Softworks\\Skyrim Special Edition", FOLDER),
+            Kind::SkyrimVr => (r"Bethesda Softworks\\Skyrim VR", FOLDER),
+            Kind::Enderal => (r"SureAI\\Enderal", "Install_Path"),
+            Kind::EnderalSe => (r"SureAI\\EnderalSE", "Install_Path"),
+            Kind::Fallout3 => (r"Bethesda Softworks\\Fallout3", FOLDER),
+            Kind::FalloutNv => (r"Bethesda Softworks\\FalloutNV", FOLDER),
+            Kind::Fallout4 => (r"Bethesda Softworks\\Fallout4", FOLDER),
+            Kind::Fallout4Vr => (r"Bethesda Softworks\\Fallout 4 VR", FOLDER),
             Kind::Morrowind | Kind::Starfield | Kind::OblivionRemastered => return None,
         })
     }
@@ -61,6 +74,10 @@ impl Kind {
             Kind::Oblivion => &["Oblivion"],
             Kind::Skyrim => &["Skyrim"],
             Kind::SkyrimSe => &["Skyrim Special Edition", "Skyrim Special Edition GOG", "Skyrim Special Edition EPIC"],
+            Kind::SkyrimVr => &["Skyrim VR"],
+            Kind::Enderal => &["enderal", "enderal GOG"],
+            Kind::EnderalSe => &["Enderal Special Edition", "Enderal Special Edition GOG"],
+            Kind::Fallout4Vr => &["Fallout4VR"],
             Kind::Fallout3 => &["Fallout3"],
             Kind::FalloutNv => &["FalloutNV", "FalloutNV_Epic"],
             Kind::Fallout4 => &["Fallout4", "Fallout4 EPIC"],
@@ -289,6 +306,8 @@ pub fn tidy(g: &Game) {
 
 /// Version of the lists that this version of libloot reads.
 const LISTS: &str = "v0.29";
+/// The last ones that the lists of the VR games have.
+const OLD_LISTS: &str = "v0.21";
 
 /// LOOT's list for the game, downloaded at most once a day. Without network, the last one.
 fn download(repo: &str, file: &str) -> Result<PathBuf> {
@@ -297,7 +316,8 @@ fn download(repo: &str, file: &str) -> Result<PathBuf> {
     if fresh {
         return Ok(path);
     }
-    let url = format!("https://raw.githubusercontent.com/loot/{repo}/{LISTS}/{file}");
+    let lists = if repo.ends_with("vr") { OLD_LISTS } else { LISTS };
+    let url = format!("https://raw.githubusercontent.com/loot/{repo}/{lists}/{file}");
     let get = || -> Result<()> {
         let text = crate::loaders::agent().get(&url).timeout(std::time::Duration::from_secs(30)).call()?.into_string()?;
         fs::create_dir_all(path.parent().unwrap())?;
@@ -317,7 +337,32 @@ pub fn sort(g: &Game) -> Result<usize> {
     let (_, game_type, repo) = kind.ids();
     let list = download(repo, "masterlist.yaml")?;
     let prelude = download("prelude", "prelude.yaml")?;
-    sort_with(g, game_type, &local_dir(g, kind)?, &list, &prelude)
+    let before = self::list(g)?.into_iter().map(|p| (p.name, p.active)).collect();
+    let moved = sort_with(g, game_type, &local_dir(g, kind)?, &list, &prelude)?;
+    if moved > 0 {
+        keep_order(g, Some(before))?;
+    }
+    Ok(moved)
+}
+
+fn keep_order(g: &Game, order: Option<Vec<(String, bool)>>) -> Result<()> {
+    let _lock = crate::records::lock(g.steam.appid)?;
+    let mut recs = crate::records::load(g.steam.appid);
+    recs.before_sort = order;
+    crate::records::save(g.steam.appid, &recs)
+}
+
+pub fn can_undo(g: &Game) -> bool {
+    crate::records::load(g.steam.appid).before_sort.is_some()
+}
+
+/// Puts the plugins as they were before LOOT sorted them.
+pub fn undo_sort(g: &Game) -> Result<()> {
+    let before = crate::records::load(g.steam.appid).before_sort.with_context(|| tr!("there is no order to go back to", "não há uma ordem para voltar"))?;
+    // One that was turned on or off since then stays so.
+    let now: std::collections::HashMap<String, bool> = list(g)?.into_iter().map(|p| (p.name, p.active)).collect();
+    set_order(g, &before.into_iter().filter_map(|(n, _)| now.get(&n).copied().map(|on| (n, on))).collect::<Vec<_>>())?;
+    keep_order(g, None)
 }
 
 fn sort_with(g: &Game, game_type: GameType, local: &Path, list: &Path, prelude: &Path) -> Result<usize> {

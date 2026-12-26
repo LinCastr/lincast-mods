@@ -33,6 +33,9 @@ pub struct Config {
     /// Download pages of the Nexus open in the browser, not in a window of the app.
     #[serde(default)]
     pub use_browser: bool,
+    /// Pages of the mods the user doesn't want to see in "Browse".
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub hidden: std::collections::BTreeSet<String>,
     /// The help of the first time was shown.
     #[serde(default)]
     pub welcomed: bool,

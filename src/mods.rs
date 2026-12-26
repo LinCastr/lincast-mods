@@ -394,6 +394,7 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
             switch(game.dir(), &mut recs, &mut tx, i, enable)?;
             if enable {
                 crate::order::arrange(game, &mut recs, &mut tx, i)?;
+                crate::folders::turn_on(game, &recs.mods[i].files);
             }
             records::save(game.steam.appid, &recs)?;
             tx.commit();
@@ -533,7 +534,7 @@ pub fn contests(game: &Game) -> Vec<Contest> {
     let recs = records::load(game.steam.appid);
     let mut out: Vec<Contest> = Vec::new();
     for l in &recs.mods {
-        for f in l.replaced.keys() {
+        for f in l.replaced.keys().filter(|f| !crate::me3::is_joined(game, f)) {
             let Some(w) = recs.owner(f).map(|i| &recs.mods[i].name) else { continue };
             match out.iter_mut().find(|c| c.winner == *w && c.loser == l.name) {
                 Some(c) => c.files.push(f.clone()),
@@ -593,6 +594,22 @@ pub fn prefer(game: &Game, name: &str, over: &str) -> Result<usize> {
 
 /// Sends the mod to the trash (recoverable), with everything it installed that no
 /// other mod uses. A mod without a record (installed by hand): only its own unit.
+/// The mods that are on, one per line with version and page, to paste somewhere.
+pub fn as_text(g: &Game) -> String {
+    let community = crate::thunderstore::community_for(&g.steam);
+    let line = |m: Mod| {
+        let page = match (&m.ts_key, &m.nexus_key, &community) {
+            (Some((ns, n)), _, Some(c)) => crate::thunderstore::package_page(c, ns, n),
+            (_, Some((d, id)), _) => crate::nexus::mod_page(d, *id).trim_end_matches("?tab=files").to_string(),
+            _ => String::new(),
+        };
+        [m.name, m.version.unwrap_or_default(), page].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+    };
+    let lines: Vec<String> = list(g).into_iter().filter(|m| m.enabled).map(line).collect();
+    let on = if lines.len() == 1 { tr!("1 mod", "1 mod") } else { tr!("{} mods", "{} mods", lines.len()) };
+    format!("{} ({}, {on})\n{}\n", g.steam.name, crate::profiles::names(g)[0], lines.join("\n"))
+}
+
 pub fn uninstall(game: &Game, id: &str) -> Result<String> {
     if id.contains('/') || id == ".." || id.is_empty() {
         bail!("{}", tr!("invalid mod name: {id}", "nome de mod inválido: {id}"));
@@ -747,7 +764,7 @@ pub fn prune(dir: &Path, p: &Path) {
     let mut cur = p.parent();
     while let Some(d) = cur {
         let Ok(rel) = d.strip_prefix(dir) else { return };
-        let ours = rel.starts_with(DISABLED) || rel.starts_with(KEPT);
+        let ours = rel.starts_with(DISABLED) || rel.starts_with(KEPT) || rel.starts_with(crate::reloaded::DIR);
         let depth = rel.components().count();
         if depth == 0 || (!ours && (depth == 1 || (depth == 2 && rel.starts_with("BepInEx")))) || fs::remove_dir(d).is_err() {
             return;

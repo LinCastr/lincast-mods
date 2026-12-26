@@ -72,6 +72,12 @@ impl Game {
         self.nexus.as_ref().is_some_and(|n| *n == d) || as_nexus_domain(&self.steam.name) == d
     }
 
+    /// The game of a Nexus domain. Two may share one (Skyrim VR uses the mods of Special Edition): then the one that
+    /// is open.
+    pub fn of_nexus(games: &[Game], domain: &str, open: Option<usize>) -> Option<usize> {
+        open.filter(|i| games.get(*i).is_some_and(|g| g.matches_nexus(domain))).or_else(|| games.iter().position(|g| g.matches_nexus(domain)))
+    }
+
     /// Game "domain" on the Nexus (stardewvalley, slimerancher2...).
     pub fn nexus_domain(&self) -> String {
         self.nexus.clone().unwrap_or_else(|| as_nexus_domain(&self.steam.name))
@@ -106,7 +112,7 @@ impl Game {
         match self.def {
             Some(d) if self.loader == Loader::Files => {
                 let there = d.dlls.iter().map(Path::new).filter(|p| self.dir().join(p).is_file());
-                there.filter_map(|p| p.file_stem()).map(|s| s.to_string_lossy().to_lowercase()).collect()
+                there.filter_map(|p| p.file_stem()).map(|s| s.to_string_lossy().to_lowercase()).chain(crate::reloaded::proxy(self)).collect()
             }
             _ => self.loader.proxy_dll().map(String::from).into_iter().collect(),
         }
@@ -114,7 +120,8 @@ impl Game {
 
     /// What the mods that are on need and isn't in the game folder.
     pub fn missing(&self) -> Vec<&'static crate::defs::Need> {
-        let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty()) else { return Vec::new() };
+        // me3 does what these do.
+        let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty() && !crate::me3::applies(self)) else { return Vec::new() };
         let mods = crate::records::load(self.steam.appid).mods;
         let files: Vec<String> = mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files).map(|f| f.to_lowercase()).collect();
         // In the letter case of what is there: it may not be the one of the definition.
@@ -132,9 +139,13 @@ impl Game {
         self.dir().join(self.mods_rel())
     }
 
-    /// Where the link to the user's folder leads, for the games that have one.
+    /// Where the link to the user's folder leads, for the games that have one. A Linux game has the same folder in
+    /// the home, and Unity's own place for AppData/LocalLow.
     pub fn user_dir(&self) -> Option<PathBuf> {
         let rel = self.def.filter(|_| self.loader == Loader::Files)?.user.as_ref()?;
+        if !self.steam.uses_proton() {
+            return Some(crate::steam::home().join(rel.strip_prefix("AppData/LocalLow/").map_or(rel.clone(), |r| format!(".config/unity3d/{r}"))));
+        }
         Some(crate::plugins::user_dir(self)?.join(rel))
     }
 

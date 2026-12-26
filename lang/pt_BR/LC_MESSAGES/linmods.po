@@ -198,11 +198,17 @@ msgstr "Recentes"
 msgid "Name"
 msgstr "Nome"
 
-msgid "Hide adult and deprecated"
-msgstr "Esconder adultos e descontinuados"
+msgid "Hide adult mods"
+msgstr "Esconder mods adultos"
 
-msgid "Show adult and deprecated"
-msgstr "Mostrar adultos e descontinuados"
+msgid "Hide deprecated mods"
+msgstr "Esconder descontinuados"
+
+msgid "Show adult mods"
+msgstr "Mostrar mods adultos"
+
+msgid "Show deprecated mods"
+msgstr "Mostrar descontinuados"
 
 msgid "Searching…"
 msgstr "Buscando…"
@@ -420,8 +426,8 @@ msgstr "Buscar arquivos"
 msgid "Order"
 msgstr "Ordem"
 
-msgid "When two mods have the same file, the game uses the one from the mod lower in this list. Drag to change the order."
-msgstr "Quando dois mods têm o mesmo arquivo, o jogo usa o do mod que está mais embaixo nesta lista. Arraste para mudar a ordem."
+msgid "When two mods have the same file, the game uses the one from the mod higher in this list. Drag to change the order."
+msgstr "Quando dois mods têm o mesmo arquivo, o jogo usa o do mod que está mais acima nesta lista. Arraste para mudar a ordem."
 
 msgid "Mod settings"
 msgstr "Ajustes dos mods"
@@ -564,8 +570,8 @@ msgstr "Ver as listas do Wabbajack"
 msgid "Download selected"
 msgstr "Baixar selecionados"
 
-msgid "Open the download pages of the Nexus in"
-msgstr "Abrir as páginas de download do Nexus em"
+msgid "Open the pages of mods in"
+msgstr "Abrir as páginas dos mods em"
 
 msgid "My browser"
 msgstr "Meu navegador"
@@ -573,14 +579,11 @@ msgstr "Meu navegador"
 msgid "A window of linmods"
 msgstr "Uma janela do linmods"
 
-msgid "The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page."
-msgstr "A janela se fecha sozinha depois que você clica no botão de download. Na primeira vez, você entra no Nexus ali, na página do próprio site."
+msgid "To download, the window closes by itself once you click the site's button. You sign in to the Nexus there the first time, on the site's own page."
+msgstr "Ao baixar, a janela se fecha sozinha depois que você clica no botão do site. Na primeira vez, você entra no Nexus ali, na página do próprio site."
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Sair do Nexus nesta janela"
-
-msgid "Finish"
-msgstr "Finalizar"
 
 msgid "Selected"
 msgstr "Selecionado"
@@ -638,3 +641,57 @@ msgstr "Esquecer"
 
 msgid "Continue"
 msgstr "Continuar"
+
+msgid "Copies of the saves…"
+msgstr "Cópias dos saves…"
+
+msgid "What changed…"
+msgstr "O que mudou…"
+
+msgid "Keep this version"
+msgstr "Manter esta versão"
+
+msgid "{} (kept)"
+msgstr "{} (mantida)"
+
+msgid "deprecated"
+msgstr "descontinuado"
+
+msgid "In the applications menu"
+msgstr "No menu de aplicativos"
+
+msgid "Copy the list of mods"
+msgstr "Copiar a lista de mods"
+
+msgid "Undo the sorting"
+msgstr "Desfazer a ordenação"
+
+msgid "Show again"
+msgstr "Mostrar de novo"
+
+msgid "Hide"
+msgstr "Esconder"
+
+msgid "Leave out the hidden ones"
+msgstr "Tirar os escondidos"
+
+msgid "Show hidden ({})"
+msgstr "Mostrar escondidos ({})"
+
+msgid "Include dependencies"
+msgstr "Incluir dependências"
+
+msgid "Needs: {}"
+msgstr "Precisa de: {}"
+
+msgid "Join the scripts that several mods change"
+msgstr "Juntar os scripts que vários mods mudam"
+
+msgid "The game uses one copy of each script. When two mods change different parts of it, the app makes one with both."
+msgstr "O jogo usa uma cópia de cada script. Quando dois mods mudam partes diferentes dele, o app faz um com as duas."
+
+msgid "Join the tables that several mods change"
+msgstr "Juntar as tabelas que vários mods mudam"
+
+msgid "Weapons, enemies and prices are in one file, regulation.bin. The app makes one with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental."
+msgstr "Armas, inimigos e preços ficam em um arquivo só, o regulation.bin. O app faz um com as mudanças de todos os mods; no mesmo valor, vence o mod mais acima na lista. Experimental."
