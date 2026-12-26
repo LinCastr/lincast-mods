@@ -1833,8 +1833,8 @@ msgstr "{done} instalados; fallaron: {}"
 msgid "The browser didn't open. Check which one is your system's default."
 msgstr "El navegador no se abrió. Mira cuál es el predeterminado de tu sistema."
 
-msgid "not a page of the Nexus"
-msgstr "no es una página de Nexus"
+msgid "not a page of a site with mods"
+msgstr "no es una página de un sitio de mods"
 
 msgid "WebKitGTK is not installed"
 msgstr "WebKitGTK no está instalado"
@@ -2150,3 +2150,6 @@ msgstr "no hay un orden al que volver"
 
 msgid "The plugins are in the order they had before."
 msgstr "Los plugins volvieron al orden que tenían."
+
+msgid "Not downloaded: install this one from lin-mods' Browse tab"
+msgstr "No descargado: instala este desde la pestaña Explorar de lin-mods"

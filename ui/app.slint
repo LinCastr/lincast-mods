@@ -982,14 +982,26 @@ component ModRow inherits Rectangle {
     // The press that is going on has opened the menu.
     property <bool> long;
     property <bool> hovered: ta.has-hover || rm.has-hover;
+    // The name opens the mod's page. It isn't an area of its own: the row's menu and selection work there too.
+    property <length> name-x: name.absolute-position.x - root.absolute-position.x;
+    property <bool> on-name: ta.has-hover && item.page != "" && ta.mouse-x >= name-x && ta.mouse-x <= name-x + name.width && abs(ta.mouse-y - root.height / 2) <= 12px;
+    // The press that is going on has Ctrl or Shift.
+    property <bool> selecting;
     height: 44px;
     border-radius: Theme.radius;
     background: item.selected ? Theme.accent.transparentize(0.84) : hovered ? #ffffff06 : transparent;
     // Right click: the mod's menu. Ctrl or Shift + click: selects.
     ta := TouchArea {
+        mouse-cursor: root.on-name ? pointer : default;
+        clicked => {
+            if root.on-name && !root.long && !root.selecting {
+                root.open-url(item.page);
+            }
+        }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                 root.long = false;
+                root.selecting = e.modifiers.control || e.modifiers.shift;
                 root.picked(e.modifiers.control, e.modifiers.shift);
             }
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
@@ -1153,9 +1165,9 @@ component ModRow inherits Rectangle {
                     colorize: Theme.faint;
                 }
             }
-            Text {
+            name := Text {
                 text: item.name;
-                color: item.enabled ? Theme.text : Theme.faint;
+                color: root.on-name ? Theme.accent : item.enabled ? Theme.text : Theme.faint;
                 font-size: 13px;
                 overflow: elide;
                 vertical-alignment: center;
@@ -1640,20 +1652,20 @@ component SettingsPage inherits VerticalLayout {
         padding-top: 10px;
         spacing: 8px;
         Text {
-            text: @tr("Open the download pages of the Nexus in");
+            text: @tr("Open the pages of mods in");
             color: Theme.text;
         }
         HorizontalLayout {
             alignment: start;
             Segmented {
-                label: @tr("Open the download pages of the Nexus in");
+                label: @tr("Open the pages of mods in");
                 options: [@tr("A window of lin-mods"), @tr("My browser")];
                 current <=> root.window-mode;
                 changed(i) => { root.window-changed(i); }
             }
         }
         Text {
-            text: @tr("The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page.");
+            text: @tr("To download, the window closes by itself once you click the site's button. You sign in to the Nexus there the first time, on the site's own page.");
             color: Theme.faint;
             font-size: 12px;
             wrap: word-wrap;

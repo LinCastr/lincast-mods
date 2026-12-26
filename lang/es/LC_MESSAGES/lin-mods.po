@@ -570,8 +570,8 @@ msgstr "Ver las listas de Wabbajack"
 msgid "Download selected"
 msgstr "Descargar seleccionados"
 
-msgid "Open the download pages of the Nexus in"
-msgstr "Abrir las páginas de descarga de Nexus en"
+msgid "Open the pages of mods in"
+msgstr "Abrir las páginas de los mods en"
 
 msgid "My browser"
 msgstr "Mi navegador"
@@ -579,8 +579,8 @@ msgstr "Mi navegador"
 msgid "A window of lin-mods"
 msgstr "Una ventana de lin-mods"
 
-msgid "The window closes by itself once you click the download button. You sign in to the Nexus there the first time, on the site's own page."
-msgstr "La ventana se cierra sola después de que haces clic en el botón de descarga. La primera vez, inicias sesión en Nexus allí, en la página del propio sitio."
+msgid "To download, the window closes by itself once you click the site's button. You sign in to the Nexus there the first time, on the site's own page."
+msgstr "Al descargar, la ventana se cierra sola después de que haces clic en el botón del sitio. La primera vez, inicias sesión en Nexus allí, en la página del propio sitio."
 
 msgid "Sign out of the Nexus in this window"
 msgstr "Cerrar la sesión de Nexus en esta ventana"

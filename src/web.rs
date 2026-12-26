@@ -1,5 +1,6 @@
-//! A window of the app's own for the download pages of the Nexus, for accounts without Premium. The user
-//! clicks on the site's button, as in any browser, and the nxm:// link that comes out of it goes to the app.
+//! A window of the app's own for the pages of mods: the ones of the Nexus with a download to click on, for
+//! accounts without Premium, and any page that the user wants to read. The user clicks on the site's button, as
+//! in any browser, and the nxm:// link that comes out of it goes to the app.
 //! It never clicks, fills in or reads anything on the page. Files that the site gives itself ("Manual
 //! Download") are saved with the other downloads, and the app hears where.
 //!
@@ -16,6 +17,10 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::Relaxed};
 
 const WEBKIT: &CStr = c"libwebkit2gtk-4.1.so.0";
 const SITE: &str = "https://www.nexusmods.com/";
+/// Other sites with pages of mods. To read: files come from the Nexus only.
+const OTHERS: &[&str] = &["https://thunderstore.io/", "https://gamebanana.com/"];
+/// Before the address of a page that is only to be read.
+const READ: char = '?';
 
 /// Starts the message about a file that was downloaded: its path, a tab, and the page it came from.
 pub const FILE: &str = "file\t";
@@ -91,13 +96,26 @@ pub fn ahead(pages: &[String]) {
     }
 }
 
-/// Shows a page of the Nexus in the window. False: it can't, and the page has to open elsewhere.
+/// Shows a page of the Nexus with something to download. False: it can't, and the page has to open elsewhere.
 pub fn show(page: &str, wayland: Option<&std::ffi::OsString>) -> bool {
-    let Some(rest) = page.strip_prefix(SITE) else { return false };
-    if !available() {
+    page.strip_prefix(SITE).is_some_and(|rest| ask(format!("{}{rest}", site()), wayland))
+}
+
+/// Shows the page of a mod, which stays open until the user closes it. False: as in `show`.
+pub fn read(page: &str, wayland: Option<&std::ffi::OsString>) -> bool {
+    let page = match page.strip_prefix(SITE) {
+        Some(rest) => format!("{}{rest}", site()),
+        None if OTHERS.iter().any(|s| page.starts_with(s)) => page.into(),
+        None => return false,
+    };
+    ask(format!("{READ}{page}"), wayland)
+}
+
+/// Gives a page to the window that is open, or opens one.
+fn ask(page: String, wayland: Option<&std::ffi::OsString>) -> bool {
+    if !available() || page.contains(['\n', '\r']) {
         return false;
     }
-    let page = format!("{}{rest}", site());
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = open.as_mut()
         && c.try_wait().is_ok_and(|s| s.is_none())
@@ -137,6 +155,8 @@ static CONTEXT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static NEXT: Mutex<Vec<(CString, usize)>> = Mutex::new(Vec::new());
 /// The page of the API key is the one asked for.
 static KEY_PAGE: AtomicBool = AtomicBool::new(false);
+/// The page that shows is only to be read: the window doesn't close after a download.
+static READING: AtomicBool = AtomicBool::new(false);
 /// Counts the pages asked for: a window that was about to close stays when another page comes.
 static PAGES: AtomicU32 = AtomicU32::new(0);
 
@@ -158,6 +178,7 @@ fn go(uri: &str) -> Go {
     match scheme.as_str() {
         "http" | "https" | "about" | "blob" | "data" => Go::Here,
         "nxm" if crate::nexus::NxmLink::parse(uri).is_ok() => Go::App,
+        "ror2mm" if crate::thunderstore::PackageRef::parse(uri).is_ok() => Go::App,
         _ => Go::Nowhere,
     }
 }
@@ -225,7 +246,11 @@ unsafe extern "C" fn on_destination(download: P, suggested: *const c_char, _: P)
     if !from_nexus(&from) {
         let host = from.split("://").nth(1).and_then(|r| r.split(['/', '?']).next()).unwrap_or_default().to_string();
         crate::log::line(&format!("a file of {host} was refused in the app's window"));
-        say(tr!("Not downloaded: the file is from {host}, not from the Nexus", "Não baixado: o arquivo é de {host}, não do Nexus"));
+        let page = text(c!(webkit_web_view_get_uri(VIEW.load(Relaxed) => P) -> *const c_char));
+        say(match OTHERS.iter().any(|s| page.starts_with(s)) {
+            true => tr!("Not downloaded: install this one from lin-mods' Browse tab", "Não baixado: instale este pela aba Navegar do lin-mods"),
+            false => tr!("Not downloaded: the file is from {host}, not from the Nexus", "Não baixado: o arquivo é de {host}, não do Nexus"),
+        });
         c!(webkit_download_cancel(download => P));
         return 1;
     }
@@ -329,6 +354,9 @@ unsafe extern "C" fn on_decide(view: P, decision: P, kind: c_int, _: P) -> c_int
 
 /// The app opens the next page when there is one; otherwise this is over.
 fn close_soon() {
+    if READING.load(Relaxed) {
+        return;
+    }
     let now = PAGES.load(Relaxed);
     c!(g_timeout_add(4000 => u32, close_if_idle => unsafe extern "C" fn(P) -> c_int, now as usize as P => P) -> u32);
 }
@@ -342,9 +370,15 @@ unsafe extern "C" fn close_if_idle(pages: P) -> c_int {
 
 /// Goes to a page that the app asked for, and says above it what to do there.
 fn visit(page: &CStr) {
-    let key = page.to_bytes().ends_with(b"/settings/api-keys");
+    let bytes = page.to_bytes();
+    let read = bytes.first() == Some(&(READ as u8));
+    let page = if read { CStr::from_bytes_with_nul(&page.to_bytes_with_nul()[1..]).unwrap_or(page) } else { page };
+    READING.store(read, Relaxed);
+    let key = bytes.ends_with(b"/settings/api-keys");
     KEY_PAGE.store(key, Relaxed);
     let hint = match key {
+        // The site's name is above it.
+        _ if read => String::new(),
         true => tr!("At the bottom of the page, create your personal key and copy it to lin-mods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do lin-mods"),
         false => tr!("Click the download button: the mod goes to lin-mods", "Clique no botão de download: o mod vai para o lin-mods"),
     };
@@ -395,6 +429,7 @@ unsafe extern "C" fn load(page: P) -> c_int {
     let page = unsafe { CString::from_raw(page as *mut c_char) };
     let mut next = NEXT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(at) = next.iter().position(|(p, _)| *p == page) {
+        READING.store(false, Relaxed);
         let view = next.remove(at).1 as P;
         let old = VIEW.swap(view, Relaxed);
         c!(gtk_stack_set_visible_child(STACK.load(Relaxed) => P, view => P));
@@ -402,8 +437,10 @@ unsafe extern "C" fn load(page: P) -> c_int {
         unsafe { on_uri(view, std::ptr::null_mut(), std::ptr::null_mut()) };
         c!(gtk_widget_grab_focus(view => P));
     } else {
-        // Of another list.
-        for (_, view) in next.drain(..) {
+        // Of another list; or a page to read, and the list may go on afterwards.
+        let read = page.to_bytes().first() == Some(&(READ as u8));
+        let gone = if read { Vec::new() } else { std::mem::take(&mut *next) };
+        for (_, view) in gone {
             c!(gtk_widget_destroy(view as P => P));
         }
         visit(&page);
@@ -428,8 +465,9 @@ unsafe extern "C" fn on_uri(view: P, _: P, _: P) {
     }
     let uri = text(c!(webkit_web_view_get_uri(view => P) -> *const c_char));
     let host = uri.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or_default();
-    if let Ok(host) = CString::new(host) {
+    if let (Ok(title), Ok(host)) = (CString::new(format!("{host} - lin-mods")), CString::new(host)) {
         c!(gtk_header_bar_set_title(BAR.load(Relaxed) => P, host.as_ptr() => *const c_char));
+        c!(gtk_window_set_title(WINDOW.load(Relaxed) => P, title.as_ptr() => *const c_char));
     }
 }
 
@@ -455,10 +493,18 @@ fn clean() {
     }
 }
 
+/// Does this window open the page?
+fn takes(page: &str) -> bool {
+    match page.strip_prefix(READ) {
+        Some(p) => p.starts_with(&site()) || OTHERS.iter().any(|s| p.starts_with(s)),
+        None => page.starts_with(&site()),
+    }
+}
+
 /// `lin-mods web <page>`: the window. More pages come through stdin, one per line; it closes with the app.
 pub fn run(page: &str) -> Result<()> {
-    if !page.starts_with(&site()) {
-        bail!("{}", tr!("not a page of the Nexus", "não é uma página do Nexus"));
+    if !takes(page) {
+        bail!("{}", tr!("not a page of a site with mods", "não é uma página de um site de mods"));
     }
     if symbol(c"webkit_web_view_new_with_context").is_none() {
         bail!("{}", tr!("WebKitGTK is not installed", "o WebKitGTK não está instalado"));
@@ -520,7 +566,7 @@ pub fn run(page: &str) -> Result<()> {
                 if page.starts_with(&site()) && let Ok(page) = CString::new(page) {
                     c!(g_idle_add(prepare => unsafe extern "C" fn(P) -> c_int, page.into_raw() as P => P) -> u32);
                 }
-            } else if line.starts_with(&site()) && let Ok(page) = CString::new(line) {
+            } else if takes(&line) && let Ok(page) = CString::new(line) {
                 PAGES.fetch_add(1, Relaxed);
                 c!(g_idle_add(load => unsafe extern "C" fn(P) -> c_int, page.into_raw() as P => P) -> u32);
             }
@@ -540,7 +586,8 @@ mod tests {
         assert_eq!(go("https://www.nexusmods.com/witcher3/mods/1"), Go::Here);
         assert_eq!(go("about:blank"), Go::Here);
         assert_eq!(go("nxm://witcher3/mods/1/files/2?key=a&expires=3"), Go::App);
-        for bad in ["nxm://../mods/x", "file:///etc/passwd", "steam://run/1", "javascript:alert(1)", ""] {
+        assert_eq!(go("ror2mm://v1/install/thunderstore.io/Owner/Cool_Mod/1.2.3/"), Go::App);
+        for bad in ["nxm://../mods/x", "ror2mm://v1/install/", "file:///etc/passwd", "steam://run/1", "javascript:alert(1)", ""] {
             assert_eq!(go(bad), Go::Nowhere, "{bad}");
         }
     }
@@ -562,5 +609,11 @@ mod tests {
     fn other_sites_open_in_the_browser() {
         assert!(!show("https://gamebanana.com/mods/1", None));
         assert!(!show("https://www.nexusmods.com.example.org/", None));
+        for bad in ["https://github.com/a/b", "https://gamebanana.com.example.org/mods/1", "http://thunderstore.io/", "file:///etc/passwd", "?https://gamebanana.com/mods/1"] {
+            assert!(!read(bad, None), "{bad}");
+        }
+        assert!(takes("?https://gamebanana.com/mods/1") && takes("?https://www.nexusmods.com/a/mods/1") && takes("https://www.nexusmods.com/a/mods/1"));
+        // Only the Nexus has pages to download from here.
+        assert!(!takes("https://gamebanana.com/mods/1") && !takes("?https://example.com/") && !takes("??https://gamebanana.com/"));
     }
 }

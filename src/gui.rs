@@ -640,7 +640,7 @@ fn open(target: &str) {
     });
 }
 
-/// Do pages with a download button open in the app's own window?
+/// Do the pages of mods open in the app's own window?
 fn own_window() -> bool {
     !crate::config::load().use_browser && crate::web::available()
 }
@@ -648,6 +648,13 @@ fn own_window() -> bool {
 /// Opens a page of the Nexus with something to do on it: in the app's own window, unless the user prefers the browser.
 fn open_download(page: &str) {
     if !(own_window() && crate::web::show(page, WAYLAND_DISPLAY.get())) {
+        open(page);
+    }
+}
+
+/// Opens the page of a mod, in the app's own window when it is one that shows there.
+fn open_to_read(page: &str) {
+    if !(own_window() && crate::web::read(page, WAYLAND_DISPLAY.get())) {
         open(page);
     }
 }
@@ -2090,7 +2097,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         });
     }
     ui.on_open_key_page(|| open_download(nexus::API_KEYS_PAGE));
-    ui.on_open_url(|u| open(&u));
+    ui.on_open_url(|u| open_to_read(&u));
     ui.set_can_own_window(crate::web::available());
     ui.set_window_mode(crate::config::load().use_browser.into());
     ui.set_window_used(crate::web::has_data());

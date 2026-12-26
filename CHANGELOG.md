@@ -26,6 +26,7 @@
   `lin-mods play <game> [profile]` does the same.
 - "Copy the list of mods", in the profile menu: names, versions and pages, to paste somewhere.
 - Mods that their authors marked as deprecated on Thunderstore show it in the list.
+- Clicking the name of a mod in the list opens its page in lin-mods' window, also for Thunderstore and GameBanana.
 - "Hide", in the results of Browse, for mods you don't want to see again; "Show hidden" brings them back.
 - "Undo the sorting", in the Plugins tab: the order from before LOOT.
 - A download whose connection drops, or whose server is busy, tries again by itself, from where it was.
