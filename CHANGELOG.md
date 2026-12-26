@@ -45,6 +45,10 @@
   the game's prefix, the mods that they need, and the last version of the mod itself when your file is an older one.
   `lin-mods install --get` does the same. Only 64-bit games. A problem of Reloaded-II that made the games crash in
   Proton is fixed as it is installed.
+- More games: Balatro, Project Zomboid, Slay the Spire 2, Pathfinder: Kingmaker and Wrath of the Righteous, Warhammer
+  40,000: Rogue Trader and Darktide, Jagged Alliance 3, Daggerfall Unity, Skyrim VR, Fallout 4 VR and Enderal (both
+  editions). In Darktide the app writes the list of mods that the loader reads, and makes the game load them again after
+  its updates.
 - "Include dependencies", next to the button of each mod of the Nexus in Browse: downloads what its page says that it
   needs too, and what those need. It is off, and can't be marked when the page lists nothing that you don't have. The
   Nexus doesn't say which ones are optional: the app goes by the notes of the author, also when it asks after an install.

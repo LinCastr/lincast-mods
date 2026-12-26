@@ -135,6 +135,7 @@ fn start(g: &Game, path: &str) -> Option<(&'static str, PathBuf)> {
 /// The places of the list: the ones that exist, or, for a set in the store, the ones that are in it.
 fn from_list(g: &Game, kept: Option<&Path>) -> Vec<Place> {
     let recs = records::load(g.steam.appid);
+    let mods = [Some(g.mods_dir()), g.user_dir()];
     let mut out: Vec<Place> = Vec::new();
     for key in listed(g) {
         let Some((name, root)) = start(g, key) else { continue };
@@ -146,7 +147,8 @@ fn from_list(g: &Game, kept: Option<&Path>) -> Vec<Place> {
         for rel in found {
             let at = root.join(&rel);
             // A folder with mods in it isn't only saves.
-            let has_mods = name == "game/" && (recs.mods.iter().flat_map(|r| &r.files).any(|f| Path::new(f).starts_with(&rel)) || g.mods_dir().starts_with(&at));
+            let of_mods = |r: &str| recs.mods.iter().flat_map(|m| &m.files).any(|f| Path::new(f).starts_with(r));
+            let has_mods = mods.iter().flatten().any(|m| m.starts_with(&at)) || name == "game/" && of_mods(&rel);
             if !has_mods {
                 out.push(Place { key: key.into(), name: format!("{name}{rel}"), at });
             }

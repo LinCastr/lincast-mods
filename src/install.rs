@@ -358,8 +358,7 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
     let dir = game.dir().to_path_buf();
     let off = dir.join(DISABLED);
     let mut tx = Deploy::new(&dir);
-    // Few mods of an Unreal game go there.
-    let to_user = |d: &GameDef| d.user.is_some() && (d.configs.is_none() || plan.files.iter().any(|(_, to)| to.starts_with(USER)));
+    let to_user = |d: &GameDef| d.user.is_some() && plan.files.iter().any(|(_, to)| to.starts_with(USER));
     if game.def.is_some_and(to_user) && game.loader == Loader::Files {
         // The game reads its settings from there even when it hasn't written any yet.
         if game.def.is_some_and(|d| d.configs.is_some())
@@ -692,25 +691,56 @@ fn plan_unity(game: &Game, root: &Path, stem: &str) -> Result<Plan> {
     Ok(plan)
 }
 
-/// The folders that have `marker`. One inside another is part of it.
-fn marked(marker: &str, files: &[PathBuf]) -> Vec<PathBuf> {
-    let at = |r: &PathBuf| r.components().position(|c| c.as_os_str().eq_ignore_ascii_case(marker)).map(|i| r.components().take(i).collect::<PathBuf>());
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for d in files.iter().filter_map(at) {
-        if !dirs.contains(&d) {
-            dirs.push(d);
+/// The folders of the archive that are mods, by the `marker` and the `markers` of the game, and where each goes. One
+/// inside another is part of it.
+fn marked(def: &GameDef, files: &[PathBuf], stem: &str) -> Vec<(PathBuf, PathBuf)> {
+    let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut add = |has: &str, versions: bool, to: &dyn Fn(&Path) -> PathBuf| {
+        for f in files {
+            let at = match has.strip_prefix("*.") {
+                Some(ext) => f.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)).then(|| f.components().count() - 1),
+                None => f.components().position(|c| c.as_os_str().eq_ignore_ascii_case(has)),
+            };
+            let Some(mut d) = at.map(|i| f.components().take(i).collect::<PathBuf>()) else { continue };
+            if versions && is_version(&name_of(&d)) {
+                d.pop();
+            }
+            if !found.iter().any(|(x, _)| *x == d) {
+                let to = to(&d);
+                found.push((d, to));
+            }
+        }
+    };
+    if let Some(m) = &def.marker {
+        add(m, false, &|d| {
+            let name = if d.as_os_str().is_empty() { format!("{}{}", def.prefix, stem.replace(' ', "")) } else { name_of(d) };
+            let to = def.folders.iter().find(|(p, _)| name.to_lowercase().starts_with(&p.to_lowercase())).map_or(&def.mods, |(_, dir)| dir);
+            Path::new(to).join(name)
+        });
+    }
+    for m in &def.markers {
+        add(&m.has, m.versions, &|d| Path::new(&m.to).join(if d.as_os_str().is_empty() { stem.to_string() } else { name_of(d) }));
+    }
+    let all: Vec<(PathBuf, PathBuf)> = found.clone();
+    found.retain(|(d, _)| !all.iter().any(|(a, _)| a != d && d.starts_with(a)));
+    for (d, to) in &mut found {
+        let both = def.markers.iter().any(|m| m.all && to.parent() == Some(Path::new(&m.to)));
+        if both && all.iter().any(|(a, t)| a != d && t == to) {
+            to.set_file_name(d.iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join(" - "));
         }
     }
-    let all = dirs.clone();
-    dirs.retain(|d| !all.iter().any(|a| a != d && d.starts_with(a)));
-    dirs
+    found
+}
+
+/// "42", "42.13" and "common": what a mod of Project Zomboid has for each version of the game.
+fn is_version(name: &str) -> bool {
+    name.eq_ignore_ascii_case("common") || name.starts_with(|c: char| c.is_ascii_digit()) && name.chars().all(|c| c.is_ascii_digit() || c == '.')
 }
 
 /// Folders that are a mod whole, whatever they have inside. A mod folder of The Witcher 3 may
 /// also have what it changes in the game's.
 fn whole_mods(def: &GameDef, files: &[PathBuf]) -> Vec<PathBuf> {
-    let marker = def.marker.as_ref().filter(|_| def.prefix.is_empty());
-    marker.map(|m| marked(m, files)).unwrap_or_default()
+    if def.prefix.is_empty() { marked(def, files, "").into_iter().map(|(d, _)| d).collect() } else { Vec::new() }
 }
 
 /// Settings that an Unreal game reads from the user's folder.
@@ -761,6 +791,7 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
     };
     let mut found = find(&|name, deep| deep && def.roots.iter().any(|x| x.eq_ignore_ascii_case(name)), "");
     let whole = whole_mods(def, &rels);
+    let marks = marked(def, &rels, stem);
     found.retain(|d, _| !whole.iter().any(|w| d.starts_with(w)));
     let mods = Path::new(&def.mods);
     if found.is_empty() && def.wrap {
@@ -768,7 +799,7 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
         for (dir, tops) in found.iter_mut().filter(|(d, _)| !d.as_os_str().is_empty()) {
             *tops = BTreeMap::from([(String::new(), text(&mods.join(name_of(dir))))]);
         }
-    } else if found.is_empty() && def.marker.is_none() {
+    } else if found.is_empty() && marks.is_empty() && def.marker.is_none() {
         found = find(&|name, deep| is_inside(def, name, deep), &def.mods);
         // The rest of each folder goes along with what was recognised.
         for r in &rels {
@@ -779,12 +810,11 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
                 tops.insert(top.clone(), text(&mods.join(&top)));
             }
         }
-    } else if let Some(marker) = def.marker.as_ref().filter(|_| found.is_empty()) {
+    } else if found.is_empty() {
         // The same mod folder more than once: versions of it.
-        let dirs = marked(marker, &rels);
-        let names: Vec<String> = dirs.iter().map(|d| name_of(d).to_lowercase()).collect();
-        if (1..names.len()).any(|i| names[..i].contains(&names[i])) {
-            found = dirs.into_iter().map(|d| (d.clone(), BTreeMap::from([(String::new(), text(&mods.join(name_of(&d))))]))).collect();
+        let places: Vec<String> = marks.iter().map(|(_, to)| text(to).to_lowercase()).collect();
+        if (1..places.len()).any(|i| places[..i].contains(&places[i])) {
+            found = marks.iter().map(|(d, to)| (d.clone(), BTreeMap::from([(String::new(), text(to))]))).collect();
         }
     }
     // Loose files in several folders: versions, or parts the player may not want.
@@ -793,7 +823,7 @@ fn variants(def: &GameDef, root: &Path, stem: &str) -> Option<fomod::Module> {
         let mut keys = def.beside.keys().map(|k| k.trim_end_matches('/')).chain(def.roots.iter().map(String::as_str)).chain(def.marker.as_deref());
         keys.any(|k: &str| c.eq_ignore_ascii_case(k)) || Path::new(c).extension().is_some_and(|e| e == "uplugin")
     };
-    if found.is_empty() && !rels.iter().any(|r| r.components().any(has_place)) {
+    if found.is_empty() && marks.is_empty() && !rels.iter().any(|r| r.components().any(has_place)) {
         for r in &rels {
             if let Some(to) = loose(def, r, stem) {
                 found.entry(r.parent().unwrap_or(Path::new("")).to_path_buf()).or_default().insert(name_of(r), text(&to));
@@ -949,20 +979,12 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
         }
         return Ok(plan);
     }
-    if let Some(marker) = &def.marker {
-        let dirs = marked(marker, &files.iter().map(|f| rel(f)).collect::<Vec<_>>());
-        for d in &dirs {
-            let name = if d.as_os_str().is_empty() { format!("{}{}", def.prefix, stem.replace(' ', "")) } else { name_of(d) };
-            let to = def.folders.iter().find(|(p, _)| name.to_lowercase().starts_with(&p.to_lowercase())).map_or(mods, |(_, dir)| Path::new(dir));
-            for f in &files {
-                if let Ok(r) = rel(f).strip_prefix(d) {
-                    plan.files.push((f.clone(), to.join(&name).join(r)));
-                }
-            }
-        }
-        if !dirs.is_empty() {
-            return Ok(plan);
-        }
+    let marks = marked(def, &rels, stem);
+    for (d, to) in &marks {
+        plan.files.extend(files.iter().filter_map(|f| Some((f.clone(), to.join(rel(f).strip_prefix(d).ok()?)))));
+    }
+    if !marks.is_empty() {
+        return Ok(plan);
     }
     if let Some(b) = base(&is_inside) {
         let own = if b.as_os_str().is_empty() { stem.to_string() } else { name_of(&b) };

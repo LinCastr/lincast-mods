@@ -722,3 +722,183 @@ inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "menus", "sound", "mu
 beside = { "Data/" = "OblivionRemastered/Content/Dev/ObvData", "ObvData/" = "OblivionRemastered/Content/Dev", "obse64_loader.exe" = "OblivionRemastered/Binaries/Win64", "OBSE/" = "OblivionRemastered/Binaries/Win64" }
 launch = [{ name = "OBSE64", has = "OblivionRemastered/Binaries/Win64/obse64_loader.exe", program = "OblivionRemastered.exe", with = "OblivionRemastered/Binaries/Win64/obse64_loader.exe" }]
 saves = ["Documents/My Games/Oblivion Remastered/Saved/SaveGames"]
+
+[[game]]
+name = "The Elder Scrolls V: Skyrim VR"
+steam = [611670]
+loader = "files"
+nexus = "skyrimspecialedition"
+mods = "Data"
+plugins = "skyrimvr"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "mcm", "lodsettings", "grass", "pbrtextures", "shaders", "nemesis_engine"]
+settings = ["Documents/My Games/Skyrim VR/SkyrimVR.ini", "Documents/My Games/Skyrim VR/SkyrimPrefs.ini", "Documents/My Games/Skyrim VR/SkyrimCustom.ini"]
+saves = ["Documents/My Games/Skyrim VR/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "SKSEVR", mods = "Data/SKSE/Plugins/", has = ["sksevr_loader.exe"], page = "https://skse.silverlock.org/" },
+]
+
+[[game]]
+name = "Enderal: Forgotten Stories"
+steam = [933480]
+loader = "files"
+nexus = "enderal"
+mods = "Data"
+plugins = "enderal"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "lodsettings", "grass", "dialogueviews"]
+settings = ["Documents/My Games/Enderal/Enderal.ini", "Documents/My Games/Enderal/EnderalPrefs.ini"]
+saves = ["Documents/My Games/Enderal/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Enderal: Forgotten Stories (Special Edition)"
+steam = [976620]
+loader = "files"
+nexus = "enderalspecialedition"
+mods = "Data"
+plugins = "enderalse"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.esl", "*.bsa", "meshes", "textures", "scripts", "interface", "sound", "music", "seq", "strings", "skse", "calientetools", "shadersfx", "video", "mcm", "lodsettings", "grass", "pbrtextures", "shaders", "nemesis_engine"]
+settings = ["Documents/My Games/Enderal Special Edition/Enderal.ini", "Documents/My Games/Enderal Special Edition/EnderalPrefs.ini"]
+saves = ["Documents/My Games/Enderal Special Edition/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+
+[[game]]
+name = "Fallout 4 VR"
+steam = [611660]
+loader = "files"
+nexus = "fallout4"
+mods = "Data"
+plugins = "fallout4vr"
+roots = ["Data"]
+inside = ["*.esp", "*.esm", "*.esl", "*.ba2", "meshes", "textures", "materials", "scripts", "interface", "sound", "music", "seq", "strings", "f4se", "tools", "video", "mcm", "lodsettings"]
+settings = ["Documents/My Games/Fallout4VR/Fallout4.ini", "Documents/My Games/Fallout4VR/Fallout4Prefs.ini", "Documents/My Games/Fallout4VR/Fallout4Custom.ini"]
+saves = ["Documents/My Games/Fallout4VR/Saves"]
+beside = { "enbseries.ini" = "", "enbseries/" = "", "d3d11.dll" = "", "d3d9.dll" = "", "dinput8.dll" = "", "reshade-shaders/" = "" }
+dlls = ["dinput8.dll"]
+needs = [
+    { name = "F4SEVR", mods = "Data/F4SE/Plugins/", has = ["f4sevr_loader.exe"], page = "https://www.nexusmods.com/fallout4/mods/42159" },
+]
+
+[[game]]
+name = "Balatro"
+steam = [2379780]
+loader = "files"
+nexus = "balatro"
+user = "AppData/Roaming/Balatro"
+mods = ".lin-mods-user/Mods"
+wrap = true
+inside = ["*.lua", "lovely.toml", "*.json", "lovely", "assets"]
+# Lovely, which loads the mods. It had the other name until version 0.5.
+beside = { "version.dll" = "", "winmm.dll" = "" }
+dlls = ["version.dll", "winmm.dll"]
+saves = ["AppData/Roaming/Balatro/1", "AppData/Roaming/Balatro/2", "AppData/Roaming/Balatro/3"]
+settings = ["AppData/Roaming/Balatro/settings.jkr"]
+needs = [
+    { name = "Lovely", mods = ".lin-mods-user/Mods/", has = ["version.dll", "winmm.dll"], page = "https://github.com/ethangreen-dev/lovely-injector/releases" },
+]
+
+[[game]]
+name = "Project Zomboid"
+steam = [108600]
+loader = "files"
+nexus = "projectzomboid"
+user = "Zomboid"
+mods = ".lin-mods-user/mods"
+markers = [{ has = "mod.info", to = ".lin-mods-user/mods", versions = true }]
+
+[[game]]
+name = "Slay the Spire 2"
+steam = [2868840]
+loader = "files"
+nexus = "slaythespire2"
+mods = "mods"
+wrap = true
+inside = ["*.dll", "*.pck", "*.json"]
+
+[[game]]
+name = "Jagged Alliance 3"
+steam = [1084160]
+loader = "files"
+nexus = "jaggedalliance3"
+user = "AppData/Roaming/Jagged Alliance 3"
+mods = ".lin-mods-user/Mods"
+markers = [
+    { has = "metadata.lua", to = ".lin-mods-user/Mods" },
+    { has = "ModContent.hpk", to = ".lin-mods-user/Mods" },
+    { has = "items.lua", to = ".lin-mods-user/Mods" },
+]
+loose = { hpk = ".lin-mods-user/Mods" }
+
+[[game]]
+name = "Daggerfall Unity"
+loader = "files"
+nexus = "daggerfallunity"
+mods = "DaggerfallUnity_Data/StreamingAssets"
+roots = ["DaggerfallUnity_Data"]
+inside = ["BIOGs", "Books", "Docs", "Factions", "Fonts", "GameFiles", "Mods", "Movies", "Presets", "QuestPacks", "Quests", "Sound", "SoundFonts", "SpellIcons", "Tables", "Text", "Textures", "WorldData"]
+beside = { "StreamingAssets/" = "DaggerfallUnity_Data", "CifRci/" = "DaggerfallUnity_Data/StreamingAssets/Textures", "Img/" = "DaggerfallUnity_Data/StreamingAssets/Textures" }
+loose = { dfmod = "DaggerfallUnity_Data/StreamingAssets/Mods" }
+
+[[game]]
+name = "Pathfinder: Kingmaker"
+steam = [640820]
+loader = "files"
+nexus = "pathfinderkingmaker"
+user = "AppData/LocalLow/Owlcat Games/Pathfinder Kingmaker"
+mods = "Mods"
+markers = [
+    { has = "Info.json", to = "Mods" },
+    { has = "Fulllength.png", to = ".lin-mods-user/Portraits", all = true },
+]
+needs = [
+    { name = "Unity Mod Manager", mods = "Mods/", has = ["Kingmaker_Data/Managed/UnityModManager/UnityModManager.dll"], page = "https://www.nexusmods.com/site/mods/21" },
+]
+
+[[game]]
+name = "Pathfinder: Wrath of the Righteous"
+steam = [1184370]
+loader = "files"
+nexus = "pathfinderwrathoftherighteous"
+user = "AppData/LocalLow/Owlcat Games/Pathfinder Wrath Of The Righteous"
+mods = "Mods"
+markers = [
+    { has = "Info.json", to = "Mods" },
+    { has = "OwlcatModificationManifest.json", to = ".lin-mods-user/Modifications" },
+    { has = "Fulllength.png", to = ".lin-mods-user/Portraits", all = true },
+]
+needs = [
+    { name = "Unity Mod Manager", mods = "Mods/", has = ["Wrath_Data/Managed/UnityModManager/UnityModManager.dll"], page = "https://www.nexusmods.com/site/mods/21" },
+]
+
+# It comes with Unity Mod Manager.
+[[game]]
+name = "Warhammer 40,000: Rogue Trader"
+steam = [2186680]
+loader = "files"
+nexus = "warhammer40kroguetrader"
+user = "AppData/LocalLow/Owlcat Games/Warhammer 40000 Rogue Trader"
+mods = ".lin-mods-user/UnityModManager"
+markers = [
+    { has = "Info.json", to = ".lin-mods-user/UnityModManager" },
+    { has = "OwlcatModificationManifest.json", to = ".lin-mods-user/Modifications" },
+    { has = "Fulllength.png", to = ".lin-mods-user/Portraits", all = true },
+]
+
+[[game]]
+name = "Warhammer 40,000: Darktide"
+steam = [1361210]
+loader = "files"
+nexus = "warhammer40kdarktide"
+mods = "mods"
+roots = ["mods", "binaries", "bundle", "tools"]
+markers = [{ has = "*.mod", to = "mods" }]
+needs = [
+    { name = "Darktide Mod Loader", mods = "mods/", has = ["binaries/mod_loader"], page = "https://www.nexusmods.com/warhammer40kdarktide/mods/19" },
+    { name = "Darktide Mod Framework", mods = "mods/", has = ["mods/dmf/dmf.mod"], page = "https://www.nexusmods.com/warhammer40kdarktide/mods/8" },
+]

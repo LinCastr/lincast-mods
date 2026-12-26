@@ -115,6 +115,9 @@ fn status_of(g: &Game) -> (String, bool, String, bool) {
     if let Some(name) = crate::bethesda::not_started(g) {
         return (tr!("The game starts without {name}: the mods that need it won't work.", "O jogo abre sem o {name}: os mods que precisam dele não vão funcionar."), true, String::new(), true);
     }
+    if crate::darktide::missing(g) {
+        return (tr!("The game starts without its mods until you open it with \"Play\": its updates turn them off.", "O jogo abre sem os mods até você abrir pelo \"Jogar\": as atualizações dele desligam os mods."), true, String::new(), false);
+    }
     if let Some((name, opt)) = crate::bethesda::missing_option(g).or_else(|| loaders::missing_option(g)) {
         return (tr!("The game starts without {name}: it needs a launch option on Steam.", "O jogo abre sem o {name}: falta uma opção de inicialização na Steam."), true, opt, false);
     }
@@ -816,7 +819,7 @@ fn handle_nxm(ui: &AppWindow, state: &mut State, url: &str) {
     if let Some(g) = state.game() {
         ui.set_pages_left(import_list::left(g.steam.appid) as i32);
     }
-    let Some(i) = state.games.iter().position(|g| g.matches_nexus(&link.domain)) else {
+    let Some(i) = Game::of_nexus(&state.games, &link.domain, state.current) else {
         return set_msg(
             ui,
             tr!("The link is for \"{}\", which is not among the detected games with a mod loader.", "O link é de \"{}\", que não está entre os jogos detectados com loader de mods.", link.domain),

@@ -1,7 +1,8 @@
 //! Games where each mod has a folder of its own, and the game keeps the list that says which one goes first:
 //! The Witcher 3 (`mods.settings`, the lowest number wins), Kingdom Come: Deliverance (`Mods/mod_order.txt`,
-//! the last line wins) and Lenny's Mod Loader of Red Dead Redemption 2 (`lml/mods.xml`, the last one wins). This
-//! brings those lists in line with the order of the app.
+//! the last line wins), Lenny's Mod Loader of Red Dead Redemption 2 (`lml/mods.xml`, the last one wins), Darktide
+//! (`mods/mod_load_order.txt`, the last line wins) and the games of Owlcat. This brings those lists in line with the
+//! order of the app.
 
 use crate::deploy::Deploy;
 use crate::games::{Game, Loader};
@@ -21,6 +22,8 @@ enum Kind {
     Witcher,
     KingdomCome,
     Lenny,
+    Darktide,
+    Owlcat,
 }
 
 /// Kingdom Come II isn't here: its list has to name the mods of the Steam Workshop too, or they don't load.
@@ -32,6 +35,8 @@ fn kind(g: &Game) -> Option<Kind> {
     match def.nexus.as_deref()? {
         "witcher3" => Some(Kind::Witcher),
         "kingdomcomedeliverance" => Some(Kind::KingdomCome),
+        "warhammer40kdarktide" => Some(Kind::Darktide),
+        "pathfinderwrathoftherighteous" | "warhammer40kroguetrader" => Some(Kind::Owlcat),
         _ => None,
     }
 }
@@ -76,6 +81,8 @@ pub fn sync(g: &Game) -> Result<()> {
         Some(Kind::Witcher) => witcher(g),
         Some(Kind::KingdomCome) => kingdom_come(g),
         Some(Kind::Lenny) => lenny(g),
+        Some(Kind::Darktide) => darktide(g),
+        Some(Kind::Owlcat) => owlcat(g),
         None => Ok(()),
     }
 }
@@ -251,7 +258,7 @@ fn priorities(old: &str, gone: &[String], mods: &[String], first: &[String]) -> 
 
 /// The game loads the folders by name when there is no list. With one, it leaves out what isn't in it.
 fn kingdom_come(g: &Game) -> Result<()> {
-    let mut recs = records::load(g.steam.appid);
+    let recs = records::load(g.steam.appid);
     let mut mine = mine(&recs);
     mine.reverse();
     let Some((dir, names)) = there(g) else { return Ok(()) };
@@ -263,22 +270,27 @@ fn kingdom_come(g: &Game) -> Result<()> {
     let new = order_list(old.as_deref(), recs.order_file, &recs.listed, &mine, &names);
     let own = new.is_some() && (recs.order_file || old.is_none());
     let listed = if new.is_some() { mine } else { Vec::new() };
+    put(g, recs, &at, old, new, own, listed)
+}
+
+/// Writes the list, or takes it away, and what the record says of it.
+fn put(g: &Game, mut recs: Records, at: &std::path::Path, old: Option<String>, new: Option<String>, own: bool, listed: Vec<String>) -> Result<()> {
     if new == old && own == recs.order_file && listed == recs.listed {
         return Ok(());
     }
     let mut tx = Deploy::new(g.dir());
-    let tmp = records::data_dir().join(format!("{}.order.tmp", g.steam.appid));
     if new != old {
         closed(g)?;
         match &new {
             Some(text) => {
+                let tmp = records::data_dir().join(format!("{}.order.tmp", g.steam.appid));
                 fs::write(&tmp, text)?;
-                let copied = tx.copy(&tmp, &at);
+                let copied = tx.copy(&tmp, at);
                 let _ = fs::remove_file(&tmp);
                 copied?;
             }
             None => {
-                tx.set_aside(&at)?;
+                tx.set_aside(at)?;
             }
         }
     }
@@ -286,6 +298,82 @@ fn kingdom_come(g: &Game) -> Result<()> {
     records::save(g.steam.appid, &recs)?;
     tx.commit();
     Ok(())
+}
+
+/// Darktide Mod Loader loads what `mods/mod_load_order.txt` names, one after the other, and nothing else.
+fn darktide(g: &Game) -> Result<()> {
+    let recs = records::load(g.steam.appid);
+    let loader = g.dir().join(crate::darktide::LOADER).is_file();
+    // The framework comes first on its own.
+    let is_mod = |n: &String| !same(n, "base") && !same(n, "dmf") && recs.mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files).any(|f| f.to_lowercase().starts_with(&format!("mods/{}/", n.to_lowercase())) && f.to_lowercase().ends_with(".mod"));
+    let mut mine: Vec<String> = if loader { mine(&recs).into_iter().filter(is_mod).collect() } else { Vec::new() };
+    mine.reverse();
+    let at = there(g).map_or_else(|| g.dir().join("mods"), |(d, _)| d).join("mod_load_order.txt");
+    let old = match fs::read(&at) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        r => Some(crate::fomod::decode(&r.with_context(|| at.display().to_string())?)),
+    };
+    let text = order_list(Some(old.as_deref().unwrap_or("\n")), false, &recs.listed, &mine, &[]).unwrap_or_default();
+    // Nothing of the app in it: it stays as it is.
+    let new = if mine.is_empty() && recs.listed.is_empty() { old.clone() } else { Some(text).filter(|t| !t.trim().is_empty() || !recs.order_file && old.is_some()) };
+    let own = new.is_some() && (recs.order_file || old.is_none());
+    put(g, recs, &at, old, new, own, mine)?;
+    crate::darktide::undo(g)
+}
+
+const OWLCAT_MODS: &str = "Modifications";
+const OWLCAT_LIST: &str = "OwlcatModificationManagerSettings.json";
+
+/// The games of Owlcat load the mods made with their own tool when this file names them, the last one over the others.
+fn owlcat(g: &Game) -> Result<()> {
+    let mut recs = records::load(g.steam.appid);
+    let Some(dir) = g.user_dir().filter(|d| d.is_dir()) else { return Ok(()) };
+    let mut mine: Vec<String> = Vec::new();
+    for f in recs.mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files) {
+        let parts: Vec<&str> = f.split('/').collect();
+        if let [crate::deploy::USER, OWLCAT_MODS, _, "OwlcatModificationManifest.json"] = parts[..]
+            && let Some(name) = fs::read(g.dir().join(f)).ok().and_then(|b| unique_name(&crate::fomod::decode(&b)))
+            && !mine.contains(&name)
+        {
+            mine.push(name);
+        }
+    }
+    if mine == recs.listed {
+        return Ok(());
+    }
+    let at = dir.join(OWLCAT_LIST);
+    let old = match fs::read(&at) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        r => Some(crate::fomod::decode(&r.with_context(|| at.display().to_string())?)),
+    };
+    let new = owlcat_list(old.as_deref(), &recs.listed, &mine).with_context(|| at.display().to_string())?;
+    if old.as_ref() != Some(&new) {
+        closed(g)?;
+        let tmp = at.with_extension("json.lin-mods");
+        fs::write(&tmp, new)?;
+        fs::rename(&tmp, &at)?;
+    }
+    recs.listed = mine;
+    records::save(g.steam.appid, &recs)
+}
+
+fn unique_name(manifest: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(manifest.trim_start_matches('\u{feff}')).ok()?;
+    Some(v.get("UniqueName")?.as_str()?.to_string()).filter(|n| !n.is_empty())
+}
+
+/// The file with `mine` on, in this order, after what isn't of the app. The ones that the user turned off in the
+/// game after the app turned them on (`before`) stay off.
+fn owlcat_list(old: Option<&str>, before: &[String], mine: &[String]) -> Result<String> {
+    use serde_json::{Value, json};
+    let mut all: Value = serde_json::from_str(old.unwrap_or("{}").trim_start_matches('\u{feff}'))?;
+    let map = all.as_object_mut().context("not an object")?;
+    let on: Vec<String> = map.get("EnabledModifications").and_then(Value::as_array).into_iter().flatten().filter_map(|v| Some(v.as_str()?.to_string())).collect();
+    let others = on.iter().filter(|n| !before.contains(n) && !mine.contains(n));
+    let own = mine.iter().filter(|n| on.contains(n) || !before.contains(n));
+    let list: Vec<&String> = others.chain(own).collect();
+    map.insert("EnabledModifications".into(), json!(list));
+    Ok(serde_json::to_string_pretty(&all)?)
 }
 
 /// What `mod_order.txt` should say; `None`: there should be none. `own`: the app made the one there is.
@@ -336,7 +424,7 @@ fn manifests(recs: &Records) -> Vec<String> {
 
 /// The loader makes the list when the game opens, and adds to it the folders that aren't there.
 fn lenny(g: &Game) -> Result<()> {
-    let mut recs = records::load(g.steam.appid);
+    let recs = records::load(g.steam.appid);
     let mine = manifests(&recs);
     if mine.is_empty() && recs.listed.is_empty() {
         return Ok(());
@@ -352,29 +440,7 @@ fn lenny(g: &Game) -> Result<()> {
     let new = lenny_list(old.as_deref(), recs.order_file, &gone, &mine).with_context(|| at.display().to_string())?;
     let own = new.is_some() && (recs.order_file || old.is_none());
     let listed = if new.is_some() { mine } else { Vec::new() };
-    if new == old && own == recs.order_file && listed == recs.listed {
-        return Ok(());
-    }
-    let mut tx = Deploy::new(g.dir());
-    if new != old {
-        closed(g)?;
-        match &new {
-            Some(text) => {
-                let tmp = records::data_dir().join(format!("{}.order.tmp", g.steam.appid));
-                fs::write(&tmp, text)?;
-                let copied = tx.copy(&tmp, &at);
-                let _ = fs::remove_file(&tmp);
-                copied?;
-            }
-            None => {
-                tx.set_aside(&at)?;
-            }
-        }
-    }
-    (recs.order_file, recs.listed) = (own, listed);
-    records::save(g.steam.appid, &recs)?;
-    tx.commit();
-    Ok(())
+    put(g, recs, &at, old, new, own, listed)
 }
 
 /// What `mods.xml` should say; `None`: there should be none. `own`: the app made the one there is. `gone`: mods
@@ -484,6 +550,21 @@ mod tests {
         assert_eq!(order(&new), "b Hers");
         assert_eq!(list(Some(&list(None, false, &[], &["A", "B"]).unwrap()), true, &["A", "B"], &[]), None);
         assert!(lenny_list(Some("<html/>"), false, &[], &v(&["A", "B"])).is_err() && lenny_list(Some("<Mods"), false, &[], &v(&["A", "B"])).is_err());
+    }
+
+    #[test]
+    fn owlcats_list_keeps_what_the_user_chose() {
+        let on = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap()["EnabledModifications"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>().join(" ");
+        assert_eq!(on(&owlcat_list(None, &[], &v(&["A"])).unwrap()), "A");
+        let old = "\u{feff}{\"SourceDirectories\": [\"x\"], \"EnabledModifications\": [\"Hers\", \"B\"]}";
+        let new = owlcat_list(Some(old), &[], &v(&["A", "B"])).unwrap();
+        assert_eq!(on(&new), "Hers A B");
+        assert!(new.contains("SourceDirectories"));
+        // Turned off in the game: A stays off when the order changes, and what is new goes in.
+        assert_eq!(on(&owlcat_list(Some(old), &v(&["A", "B"]), &v(&["C", "B", "A"])).unwrap()), "Hers C B");
+        assert_eq!(on(&owlcat_list(Some(&new), &v(&["A", "B"]), &[]).unwrap()), "Hers");
+        assert!(owlcat_list(Some("[]"), &[], &[]).is_err() && owlcat_list(Some("{"), &[], &[]).is_err());
+        assert_eq!(unique_name("\u{feff}{\"UniqueName\": \"A\"}").as_deref(), Some("A"));
     }
 
     #[test]

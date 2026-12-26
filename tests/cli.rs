@@ -2659,6 +2659,102 @@ fn programs_run_in_the_games_windows() {
     assert!(!game.join("Data/Patch.txt").exists());
 }
 
+/// Darktide loads the mods that its list names, once the list of bundles names the loader.
+#[test]
+fn darktide_loads_the_mods() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("darktide");
+    let g = h.game(1361210, "Warhammer 40,000 DARKTIDE", &["binaries/Darktide.exe", "launcher/Launcher.exe"]);
+    let bundles = g.join("bundle/bundle_database.data");
+    fs::create_dir_all(g.join("bundle")).unwrap();
+    fs::write(&bundles, "the game's").unwrap();
+    let p = prefix(&h, 1361210);
+    // A Proton that does what the loader's program does, in the folder that it is given.
+    let proton = h.0.join("Proton X");
+    fs::create_dir_all(proton.join("files/share/fonts")).unwrap();
+    fs::write(proton.join("proton"), "#!/bin/sh\n[ \"$3\" = --patch ] || exit 1\nd=$(echo \"$4\" | sed 's/^Z://; s/\\\\/\\//g')\nprintf ' patch_999' >> \"$d/bundle_database.data\"\n").unwrap();
+    fs::set_permissions(proton.join("proton"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(p.parent().unwrap().join("config_info"), format!("X-1\n{}/files/share/fonts/\n", proton.display())).unwrap();
+
+    let list = g.join("mods/mod_load_order.txt");
+    let install = |n: &str, files: &[(&str, &str)]| h.ok(&["install", "1361210", h.zip(&format!("{n}.zip"), files).to_str().unwrap()]);
+    install("Early", &[("early/early.mod", "m"), ("early/scripts/a.lua", "l")]);
+    assert!(!list.exists(), "nothing loads it yet");
+    install("Loader", &[("binaries/mod_loader", "l"), ("bundle/9ba626afa44a3aa3.patch_999", "b"), ("mods/base/mod_manager.lua", "l"), ("mods/mod_load_order.txt", "-- names, one per line\r\n"), ("tools/dtkit-patch.exe", "x")]);
+    assert_eq!(read(bundles.clone()), "the game's patch_999");
+    assert_eq!(read(g.join("bundle/bundle_database.data.bak")), "the game's");
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nearly\r\n");
+    install("Framework", &[("dmf/dmf.mod", "m"), ("dmf/scripts/a.lua", "l")]);
+    install("Late", &[("late/late.mod", "m")]);
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nearly\r\nlate\r\n");
+    // One that the user put there and named by hand.
+    fs::write(&list, "-- names, one per line\r\nhers\r\nearly\r\nlate\r\n").unwrap();
+    h.ok(&["order", "1361210", "Early", "1"]);
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nhers\r\nlate\r\nearly\r\n");
+    h.ok(&["disable", "1361210", "Late"]);
+    assert_eq!(read(list.clone()), "-- names, one per line\r\nhers\r\nearly\r\n");
+
+    // Without the loader, the game's list is the one of before; with it again, or after an update, it is changed again.
+    h.ok(&["disable", "1361210", "Loader"]);
+    assert_eq!(read(bundles.clone()), "the game's");
+    assert!(!g.join("bundle/bundle_database.data.bak").exists());
+    h.ok(&["enable", "1361210", "Loader"]);
+    fs::write(&bundles, "an update").unwrap();
+    install("Other", &[("other/other.mod", "m")]);
+    assert_eq!(read(bundles.clone()), "an update patch_999");
+    h.ok(&["restore", "1361210"]);
+    assert_eq!(read(bundles), "an update");
+}
+
+/// The games of Owlcat only load the mods of their own tool that a file of theirs names.
+#[test]
+fn owlcat_mods_are_turned_on() {
+    let h = Home::new("owlcat");
+    let g = h.game(1184370, "Pathfinder Second Adventure", &["Wrath.exe"]);
+    let z = h.zip("Both.zip", &[("Mine/OwlcatModificationManifest.json", "\u{feff}{\"UniqueName\": \"MyMod\"}"), ("Mine/Blueprints/a.jbp", "b")]);
+    let umm = h.zip("Umm.zip", &[("Info.json", "{}"), ("OwlcatModificationManifest.json", "{\"UniqueName\": \"No\"}"), ("a.dll", "d")]);
+    assert!(h.run(&["install", "1184370", z.to_str().unwrap()]).1.contains("once so it creates its folder"));
+    // What goes in the game's folder doesn't need the other one.
+    h.ok(&["install", "1184370", umm.to_str().unwrap()]);
+    assert!(g.join("Mods/Umm/Info.json").is_file());
+    let user = prefix(&h, 1184370).join("drive_c/users/steamuser/AppData/LocalLow/Owlcat Games/Pathfinder Wrath Of The Righteous");
+    fs::create_dir_all(&user).unwrap();
+    let list = user.join("OwlcatModificationManagerSettings.json");
+    fs::write(&list, "{\"EnabledModifications\": [\"Hers\"]}").unwrap();
+    let on = || serde_json::from_str::<serde_json::Value>(&read(list.clone())).unwrap()["EnabledModifications"].to_string();
+    h.ok(&["install", "1184370", z.to_str().unwrap()]);
+    assert!(user.join("Modifications/Mine/Blueprints/a.jbp").is_file());
+    assert_eq!(on(), r#"["Hers","MyMod"]"#);
+    h.ok(&["disable", "1184370", "Both"]);
+    assert_eq!(on(), r#"["Hers"]"#);
+    h.ok(&["enable", "1184370", "Both"]);
+    assert_eq!(on(), r#"["Hers","MyMod"]"#);
+    // Portraits with the same names in two folders are all wanted.
+    let z = h.zip("Faces.zip", &[("Pack/Female/1/Fulllength.png", "f"), ("Pack/Male/1/Fulllength.png", "m"), ("Pack/Male/2/Fulllength.png", "m")]);
+    h.ok(&["install", "1184370", z.to_str().unwrap()]);
+    let mut faces: Vec<String> = fs::read_dir(user.join("Portraits")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    faces.sort();
+    assert_eq!(faces, ["2", "Pack - Female - 1", "Pack - Male - 1"]);
+    h.ok(&["restore", "1184370"]);
+    assert_eq!(on(), r#"["Hers"]"#);
+}
+
+/// Mods of games that keep them in a folder of the user, also on Linux.
+#[test]
+fn mods_in_the_users_folder() {
+    let h = Home::new("userfolder");
+    h.game(108600, "ProjectZomboid", &["projectzomboid.sh"]);
+    let two = h.zip("Two.zip", &[("Two/mods/A/mod.info", "a"), ("Two/mods/A/media/lua/a.lua", "a"), ("Two/mods/B/42/mod.info", "b"), ("Two/mods/B/42.13/mod.info", "b"), ("Two/mods/B/common/media/b.lua", "b"), ("Two/preview.png", "p")]);
+    assert!(h.run(&["install", "108600", two.to_str().unwrap()]).1.contains("once so it creates its folder"));
+    fs::create_dir_all(h.0.join("Zomboid")).unwrap();
+    h.ok(&["install", "108600", two.to_str().unwrap()]);
+    for f in ["A/mod.info", "A/media/lua/a.lua", "B/42/mod.info", "B/42.13/mod.info", "B/common/media/b.lua"] {
+        assert!(h.0.join("Zomboid/mods").join(f).is_file(), "{f}");
+    }
+    h.ok(&["remove", "108600", "Two"]);
+    assert_eq!(fs::read_dir(h.0.join("Zomboid/mods")).map_or(0, |d| d.count()), 0);
+}
+
 /// A .bsa of Skyrim SE with one file, not compressed.
 fn bsa(dir: &str, file: &str, data: &[u8]) -> Vec<u8> {
     let at = 36 + 24 + 1 + dir.len() + 1 + 16 + file.len() + 1;

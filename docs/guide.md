@@ -92,6 +92,9 @@ higher in the list wins. Skyrim, Fallout, Oblivion and Starfield also have the *
 In The Witcher 3 the app also joins the scripts that several mods change, as Script Merger does. The
 **Order** tab lists them.
 
+In Project Zomboid, Jagged Alliance 3 and Daggerfall Unity, installing isn't enough: turn the mods on in the
+game's own menu of mods.
+
 ## Profiles
 
 ![The profile menu](screenshots/profiles.png)

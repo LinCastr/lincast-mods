@@ -19,6 +19,8 @@ pub struct Extender {
     /// What Steam starts. The loader takes its place, so the game runs with the extender from
     /// anywhere. Empty: Steam starts the game itself, which the loader needs under its own name.
     launchers: &'static [&'static str],
+    /// The game itself, for the ones without a launcher.
+    program: &'static str,
 }
 
 pub fn extender(k: Kind) -> Extender {
@@ -30,12 +32,22 @@ pub fn extender(k: Kind) -> Extender {
         Kind::FalloutNv => ("NVSE", "nvse_loader.exe", &["FalloutNVLauncher.exe"]),
         Kind::Fallout4 => ("F4SE", "f4se_loader.exe", &["Fallout4Launcher.exe"]),
         Kind::Starfield => ("SFSE", "sfse_loader.exe", &[]),
+        Kind::SkyrimVr => ("SKSEVR", "sksevr_loader.exe", &[]),
+        Kind::Fallout4Vr => ("F4SEVR", "f4sevr_loader.exe", &[]),
+        // It comes with the game, whose launcher starts it.
+        Kind::Enderal | Kind::EnderalSe => ("SKSE", "", &[]),
         // Its place and its launch option are in the game's definition.
         Kind::OblivionRemastered => ("OBSE64", "", &[]),
         // It loads by itself, with MGE XE.
         Kind::Morrowind => ("MWSE", "", &[]),
     };
-    Extender { name, loader, launchers }
+    let program = match k {
+        Kind::Starfield => "Starfield.exe",
+        Kind::SkyrimVr => "SkyrimVR.exe",
+        Kind::Fallout4Vr => "Fallout4VR.exe",
+        _ => "",
+    };
+    Extender { name, loader, launchers, program }
 }
 
 /// The game's folder in "My Games". It exists once the game was opened: before that its own
@@ -45,6 +57,10 @@ fn my_games(g: &Game, k: Kind) -> Option<PathBuf> {
         Kind::Oblivion => &["Oblivion", "Oblivion GOG"],
         Kind::Skyrim => &["Skyrim", "Skyrim GOG"],
         Kind::SkyrimSe => &["Skyrim Special Edition", "Skyrim Special Edition GOG", "Skyrim Special Edition EPIC"],
+        Kind::SkyrimVr => &["Skyrim VR"],
+        Kind::Enderal => &["Enderal", "Enderal GOG"],
+        Kind::EnderalSe => &["Enderal Special Edition", "Enderal Special Edition GOG"],
+        Kind::Fallout4Vr => &["Fallout4VR"],
         Kind::Fallout3 => &["Fallout3", "Fallout3 GOG"],
         Kind::FalloutNv => &["FalloutNV", "FalloutNV_Epic"],
         Kind::Fallout4 => &["Fallout4", "Fallout4 GOG", "Fallout4 EPIC"],
@@ -75,7 +91,7 @@ pub fn add_launcher(g: &Game, files: &mut Vec<(PathBuf, PathBuf)>) -> Option<Str
     let ext = extender(k);
     let src = files.iter().find(|(_, rel)| rel.as_os_str().eq_ignore_ascii_case(ext.loader))?.0.clone();
     if ext.launchers.is_empty() {
-        return g.steam.other.is_none().then(|| tr!("to play with {}, put this in the game's launch options on Steam: {}", "para jogar com o {}, coloque isto nas opções de inicialização do jogo na Steam: {}", ext.name, option(ext.loader)));
+        return g.steam.other.is_none().then(|| tr!("to play with {}, put this in the game's launch options on Steam: {}", "para jogar com o {}, coloque isto nas opções de inicialização do jogo na Steam: {}", ext.name, option(&ext)));
     }
     let recs = records::load(g.steam.appid);
     let opened = my_games(g, k).is_some();
@@ -91,8 +107,8 @@ pub fn swap(program: &str, with: &str, args: &str) -> String {
     format!("bash -c 'exec \"${{@/%{program}/{with}}}\"{args}' -- %command%")
 }
 
-fn option(loader: &str) -> String {
-    swap("Starfield.exe", loader, "")
+fn option(e: &Extender) -> String {
+    swap(e.program, e.loader, "")
 }
 
 /// The launch option that is missing for the extender to load.
@@ -103,8 +119,8 @@ pub fn missing_option(g: &Game) -> Option<(&'static str, String)> {
         return (g.steam.other.is_none() && !set).then(|| (l.name.as_str(), swap(&l.program, &l.with, &l.args)));
     }
     let ext = extender(kind(g)?);
-    let there = ext.launchers.is_empty() && g.steam.other.is_none() && g.dir().join(ext.loader).is_file();
-    (there && !crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(ext.loader))).then(|| (ext.name, option(ext.loader)))
+    let there = !ext.program.is_empty() && g.steam.other.is_none() && g.dir().join(ext.loader).is_file();
+    (there && !crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(ext.loader))).then(|| (ext.name, option(&ext)))
 }
 
 /// The mod with the extender and the launchers its loader isn't in the place of: the extender
@@ -186,7 +202,8 @@ pub fn prepare(g: &Game) -> Result<()> {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;
-    sync(g)
+    sync(g)?;
+    crate::darktide::patch(g)
 }
 
 // ---- Loose files ---------------------------------------------------------------
@@ -218,8 +235,9 @@ fn rules(k: Kind) -> Option<Rules> {
     const NEW: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("sResourceDataDirsFinal", "")];
     const OLD: &[(&str, &str)] = &[("bInvalidateOlderFiles", "1"), ("SInvalidationFile", "")];
     Some(match k {
-        Kind::Morrowind | Kind::Skyrim | Kind::SkyrimSe | Kind::OblivionRemastered => return None,
+        Kind::Morrowind | Kind::Skyrim | Kind::SkyrimSe | Kind::SkyrimVr | Kind::Enderal | Kind::EnderalSe | Kind::OblivionRemastered => return None,
         Kind::Fallout4 => Rules { ini: "Fallout4Custom.ini", default: None, keys: NEW, archive: None },
+        Kind::Fallout4Vr => Rules { ini: "Fallout4Custom.ini", default: None, keys: NEW, archive: None },
         Kind::Starfield => Rules { ini: "StarfieldCustom.ini", default: None, keys: NEW, archive: None },
         Kind::Fallout3 | Kind::FalloutNv => Rules { ini: "Fallout.ini", default: Some("Fallout_default.ini"), keys: OLD, archive: Some(("Fallout - Invalidation.bsa", 0x68)) },
         Kind::Oblivion => Rules { ini: "Oblivion.ini", default: Some("Oblivion_default.ini"), keys: OLD, archive: Some(("Oblivion - Invalidation.bsa", 0x67)) },

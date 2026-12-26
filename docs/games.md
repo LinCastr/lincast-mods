@@ -32,6 +32,7 @@ for the first of these that it finds:
 | `roots` | Folders that exist in the game folder. An archive that has one is laid over the game folder; when several of its folders have one, the app asks which to install. |
 | `unreal` | `true` for Unreal Engine games: fills in `.pak` mods in `Content/Paks/~mods`, `LogicMods`, UE4SS and its Lua mods, and settings like `Engine.ini` in the prefix. The other keys can still change or add to it. |
 | `marker` | A file or folder every mod has. The folder holding it is the mod, and goes to `mods`. |
+| `markers` | The same for games whose kinds of mod go to different folders: a list of `{ has = "Info.json", to = "Mods" }`. `has` can be `"*.ext"`. The first that a folder has says where it goes. `versions = true`: it may be in a folder of the mod named as a version of the game (`42`). `all = true`: folders with the same name are different mods, not versions to choose from. |
 | `inside` | What a mod puts directly in `mods`: folder names, or `"*.ext"`. |
 | `beside` | A file, a folder (`"Name/"`) or `"*.ext"`, and where the folder of the archive that has it goes. Names come before `"*.ext"`. |
 | `loose` | Loose files by extension (`pak`, or a longer `"partsbnd.dcx"`), and the folder each goes to. When they come in several folders, the app asks which. |
@@ -44,8 +45,8 @@ And these say where things go:
 | `wrap` | `true` when the game wants each mod in a folder of its own in `mods`: the one that has something of `inside`, or one with the archive's name. |
 | `prefix` | Put before a mod folder's name when the archive doesn't name it. |
 | `folders` | Mod folders whose name starts with the key go to another folder. |
-| `user` | A folder of the Windows user where the game reads mods. The other keys call it `.lin-mods-user`, the name of the link that the app makes to it in the game folder. |
-| `plugins` | The game has plugins with a load order: `skyrimse`, `skyrim`, `fallout4`, `falloutnv`, `fallout3`, `oblivion`, `oblivionremastered`, `morrowind` or `starfield`. |
+| `user` | A folder of the Windows user where the game reads mods. The other keys call it `.lin-mods-user`, the name of the link that the app makes to it in the game folder. In a Linux game it is the same folder in your home, or in `~/.config/unity3d/` when it starts with `AppData/LocalLow/`. |
+| `plugins` | The game has plugins with a load order: `skyrimse`, `skyrimvr`, `skyrim`, `enderal`, `enderalse`, `fallout4`, `fallout4vr`, `falloutnv`, `fallout3`, `oblivion`, `oblivionremastered`, `morrowind` or `starfield`. |
 | `saves` | The game's saves, for profiles with their own: paths in the Windows user's folder (`"Documents/My Games/X/Saves"`), or `"~/..."` for a Linux game. |
 | `settings` | The game's settings files, in the same way. |
 | `launch` | Programs that have to start in the place of the game's: `{ name, has, program, with, args }`. When the file `has` is in the game folder, the app shows the launch option that starts `with` instead of `program`. |

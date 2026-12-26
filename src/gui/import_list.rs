@@ -306,7 +306,7 @@ pub fn go_on(ui: &AppWindow, appid: u32, on: bool) {
 
 /// A link from the site, or pasted.
 pub fn collection(ui: &AppWindow, state: &mut State, link: Link) {
-    let Some(i) = state.games.iter().position(|g| g.matches_nexus(&link.domain)) else {
+    let Some(i) = crate::games::Game::of_nexus(&state.games, &link.domain, state.current) else {
         return set_msg(ui, tr!("The collection is for \"{}\", which is not among the detected games.", "A coleção é de \"{}\", que não está entre os jogos detectados.", link.domain), true);
     };
     ui.set_page(0);

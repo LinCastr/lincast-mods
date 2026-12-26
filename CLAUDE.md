@@ -86,7 +86,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/witcher.rs` | The Witcher 3: compares the scripts of the mods with the game's, to find the ones of another version and the ones that change the same script. |
 | `src/join.rs` | The Witcher 3: joins the scripts that several mods change (three-way merge with the game's), into `Mods/mod0000_LinMods`. |
 | `src/patches.rs` | RE Engine: links that give the .pak files of mods the next patch numbers. |
-| `src/folders.rs` | The order of games whose mods have a folder each: `mods.settings` (The Witcher 3), `Mods/mod_order.txt` (Kingdom Come), `lml/mods.xml` (Red Dead Redemption 2). |
+| `src/folders.rs` | The order of games whose mods have a folder each: `mods.settings` (The Witcher 3), `Mods/mod_order.txt` (Kingdom Come), `lml/mods.xml` (Red Dead Redemption 2), `mods/mod_load_order.txt` (Darktide), and the mods that are on in Owlcat's games. |
+| `src/darktide.rs` | Darktide: has the loader's own program (in Proton) make the game load the mods, after every update of it. |
 | `src/reloaded.rs` | Reloaded-II: its mods in `Reloaded-II/Mods/`, what they need (GitHub, GameBanana, its NuGet site), .NET in the prefix, `ReloadedII.json` and `AppConfig.json`. |
 | `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
 | `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |

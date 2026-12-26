@@ -75,7 +75,7 @@ pub fn by_hand(ui: &AppWindow, state: &mut super::State, msg: &str) {
     }
     let about = nexus::page_of(page);
     if let Some((domain, ..)) = &about {
-        let Some(i) = state.games.iter().position(|g| g.matches_nexus(domain)) else {
+        let Some(i) = crate::games::Game::of_nexus(&state.games, domain, state.current) else {
             return set_msg(ui, tr!("The file is for \"{domain}\", which is not among the games here. It is in {}", "O arquivo é de \"{domain}\", que não está entre os jogos daqui. Ele está em {}", path.display()), true);
         };
         if state.current != Some(i) {

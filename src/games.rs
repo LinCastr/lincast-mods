@@ -72,6 +72,12 @@ impl Game {
         self.nexus.as_ref().is_some_and(|n| *n == d) || as_nexus_domain(&self.steam.name) == d
     }
 
+    /// The game of a Nexus domain. Two may share one (Skyrim VR uses the mods of Special Edition): then the one that
+    /// is open.
+    pub fn of_nexus(games: &[Game], domain: &str, open: Option<usize>) -> Option<usize> {
+        open.filter(|i| games.get(*i).is_some_and(|g| g.matches_nexus(domain))).or_else(|| games.iter().position(|g| g.matches_nexus(domain)))
+    }
+
     /// Game "domain" on the Nexus (stardewvalley, slimerancher2...).
     pub fn nexus_domain(&self) -> String {
         self.nexus.clone().unwrap_or_else(|| as_nexus_domain(&self.steam.name))
@@ -132,9 +138,13 @@ impl Game {
         self.dir().join(self.mods_rel())
     }
 
-    /// Where the link to the user's folder leads, for the games that have one.
+    /// Where the link to the user's folder leads, for the games that have one. A Linux game has the same folder in
+    /// the home, and Unity's own place for AppData/LocalLow.
     pub fn user_dir(&self) -> Option<PathBuf> {
         let rel = self.def.filter(|_| self.loader == Loader::Files)?.user.as_ref()?;
+        if !self.steam.uses_proton() {
+            return Some(crate::steam::home().join(rel.strip_prefix("AppData/LocalLow/").map_or(rel.clone(), |r| format!(".config/unity3d/{r}"))));
+        }
         Some(crate::plugins::user_dir(self)?.join(rel))
     }
 

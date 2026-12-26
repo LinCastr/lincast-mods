@@ -8,6 +8,7 @@ mod browse;
 mod collections;
 mod config;
 mod curated;
+mod darktide;
 mod defs;
 mod deploy;
 mod deps;

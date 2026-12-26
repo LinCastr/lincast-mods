@@ -76,6 +76,9 @@ pub struct GameDef {
     /// File or folder that every mod folder has: the folder holding it is the mod.
     #[serde(default)]
     pub marker: Option<String>,
+    /// The same for games whose kinds of mod go to different folders. The first that a folder has says which.
+    #[serde(default)]
+    pub markers: Vec<Marker>,
     /// Put before the name of a mod folder the app has to name itself.
     #[serde(default)]
     pub prefix: String,
@@ -141,6 +144,20 @@ pub struct GameDef {
     pub saves: Vec<String>,
 }
 
+/// The folder that holds `has` (a name or "*.ext") is a mod, and goes to the folder `to`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Marker {
+    pub has: String,
+    pub to: String,
+    /// It can be a folder further in, named as a version of the game.
+    #[serde(default)]
+    pub versions: bool,
+    /// Two folders with the same name are two mods, not versions of one: both go in, with the folder above in the name.
+    #[serde(default)]
+    pub all: bool,
+}
+
 /// Mods with files like `mods` ("folder/" or "*.ext") need `name`, which is there when one of
 /// the files of `has` is.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -175,7 +192,7 @@ fn parse(text: &str) -> Result<Vec<GameDef>> {
 
 fn check(games: Vec<GameDef>) -> Result<Vec<GameDef>> {
     for g in &games {
-        let dirs = [&g.mods].into_iter().filter(|m| !m.is_empty()).chain(g.folders.values()).chain(g.loose.values()).chain(g.beside.values().filter(|b| !b.is_empty())).chain(&g.roots).chain(&g.dlls);
+        let dirs = [&g.mods].into_iter().filter(|m| !m.is_empty()).chain(g.folders.values()).chain(g.loose.values()).chain(g.beside.values().filter(|b| !b.is_empty())).chain(&g.roots).chain(&g.dlls).chain(g.markers.iter().map(|m| &m.to));
         for d in dirs {
             if !is_safe(d) {
                 bail!("{}: {}", g.name, tr!("{d:?} has to be a path inside the game folder", "{d:?} tem que ser um caminho dentro da pasta do jogo"));
@@ -353,7 +370,8 @@ mod tests {
     #[test]
     fn built_in_games_are_valid() {
         let g = parse(BUILT_IN).unwrap();
-        assert!(g.iter().all(|g| !g.steam.is_empty() && g.nexus.is_some()));
+        // Daggerfall Unity is on no store.
+        assert!(g.iter().all(|g| (!g.steam.is_empty() || g.name == "Daggerfall Unity") && g.nexus.is_some()));
         let mut ids: Vec<u32> = g.iter().flat_map(|g| g.steam.clone()).collect();
         let n = ids.len();
         ids.sort();

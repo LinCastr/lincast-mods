@@ -2255,3 +2255,9 @@ msgstr "Scripts juntados"
 
 msgid "the app doesn't know any more where the saves of this copy go: they are in {}"
 msgstr "la aplicación ya no sabe adónde van las partidas de esta copia: están en {}"
+
+msgid "The game starts without its mods until you open it with \"Play\": its updates turn them off."
+msgstr "El juego se abre sin los mods hasta que lo abras con \"Jugar\": sus actualizaciones los apagan."
+
+msgid "Darktide Mod Loader couldn't change the game's list of bundles: it may need an update"
+msgstr "Darktide Mod Loader no pudo cambiar la lista de paquetes del juego: puede necesitar una actualización"

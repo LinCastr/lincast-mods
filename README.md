@@ -203,7 +203,8 @@ sideloaded), Lutris, Bottles or Faugus Launcher that has, or can get, one of:
 
 Games without a loader work too when the app knows where their mods go:
 
-- **Skyrim**, **Fallout** 3, New Vegas and 4, **Morrowind**, **Oblivion** (and Remastered), **Starfield**
+- **Skyrim** (and VR), **Enderal**, **Fallout** 3, New Vegas and 4 (and VR), **Morrowind**, **Oblivion** (and
+  Remastered), **Starfield**
 - **Mount & Blade II: Bannerlord**, **Blade and Sorcery**, **7 Days to Die**, **No Man's Sky**, **Dragon
   Age: Origins**, **Sekiro**, **Dark Souls III**
 - **Baldur's Gate 3**, **Elden Ring**, **Cyberpunk 2077**, **The Witcher 3**, **Kingdom Come:
@@ -213,9 +214,12 @@ Games without a loader work too when the app knows where their mods go:
 - **Hogwarts Legacy**, **Palworld**, **S.T.A.L.K.E.R. 2**, **Clair Obscur: Expedition 33**, **Black Myth:
   Wukong**, **TEKKEN 8**, **Persona 3 Reload** (with Reloaded-II), **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
 - **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
-- **RimWorld**, **The Sims 4**
+- **Pathfinder: Kingmaker** and **Wrath of the Righteous**, **Warhammer 40,000: Rogue Trader** and **Darktide**,
+  **Jagged Alliance 3**, **Daggerfall Unity**
+- **Balatro**, **Project Zomboid**, **Slay the Spire 2**, **RimWorld**, **The Sims 4**
 
-Bannerlord mods also have to be ticked in the game's own launcher. Mods for Red Dead Redemption 2 are for the
+Mods of Bannerlord also have to be ticked in the game's own launcher, and the ones of Project Zomboid, Jagged Alliance 3
+and Daggerfall Unity in the game's menu of mods. Mods for Red Dead Redemption 2 are for the
 story: take them out before going into Red Dead Online, where they can get you banned.
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the
