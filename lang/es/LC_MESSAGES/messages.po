@@ -2232,14 +2232,8 @@ msgstr "{} {}{mb}, de su página de GitHub: este archivo es el {}"
 msgid "what the mods need: {e:#}"
 msgstr "lo que necesitan los mods: {e:#}"
 
-msgid "only the scripts of The Witcher 3 can be joined"
-msgstr "solo se pueden juntar los scripts de The Witcher 3"
-
 msgid "choose join or apart"
 msgstr "elige join o apart"
-
-msgid "No script is joined."
-msgstr "Ningún script está juntado."
 
 msgid "Changes the same script as {with} ({file}), and the two aren't joined: the game uses the one higher in the Order tab."
 msgstr "Cambia el mismo script que {with} ({file}), y los dos no están juntados: el juego usa el que está más arriba en la pestaña Orden."
@@ -2285,3 +2279,78 @@ msgstr "Mod Importer no hace falta: la aplicación hace lo que él hace"
 
 msgid "this mod is for Hell2Modding, another mod loader, which the app doesn't install"
 msgstr "este mod es para Hell2Modding, otro cargador de mods, que la aplicación no instala"
+
+msgid " and {} more"
+msgstr " y {} más"
+
+msgid "Couldn't install {}: {e:#}"
+msgstr "No se pudo instalar {}: {e:#}"
+
+msgid "Couldn't open {}: {e:#}"
+msgstr "No se pudo abrir {}: {e:#}"
+
+msgid "Nothing is joined."
+msgstr "Nada está unido."
+
+msgid "it is of a version of the game from before Shadow of the Erdtree"
+msgstr "es de una versión del juego anterior a Shadow of the Erdtree"
+
+msgid "it isn't a regulation.bin of ELDEN RING"
+msgstr "no es un regulation.bin de ELDEN RING"
+
+msgid "its rows aren't like the game's"
+msgstr "sus filas no son como las del juego"
+
+msgid "its table {table} stays out: {why}"
+msgstr "su tabla {table} queda fuera: {why}"
+
+msgid "its tables (regulation.bin) may not work: {why}. Look for a newer version of the mod"
+msgstr "sus tablas (regulation.bin) pueden no funcionar: {why}. Busca una versión más nueva del mod"
+
+msgid "its tables (regulation.bin) stay out: {why}. Look for a newer version of the mod"
+msgstr "sus tablas (regulation.bin) quedan fuera: {why}. Busca una versión más nueva del mod"
+
+msgid "its tables (regulation.bin) weren't joined with the ones of the others: {e:#}"
+msgstr "sus tablas (regulation.bin) no se unieron con las de los otros: {e:#}"
+
+msgid "me3 couldn't start the game: {}"
+msgstr "me3 no pudo iniciar el juego: {}"
+
+msgid "me3 installed. \"Play\" starts the game with the mods."
+msgstr "me3 instalado. \"Jugar\" inicia el juego con los mods."
+
+msgid "me3 is missing, and the mods need it: lin-mods loader {} me3"
+msgstr "falta me3, y los mods lo necesitan: lin-mods loader {} me3"
+
+msgid "me3 would open the game with an old Windows folder, left in {}: move it to another place"
+msgstr "me3 abriría el juego con una carpeta antigua de Windows, que quedó en {}: muévela a otro lugar"
+
+msgid "only the scripts of The Witcher 3 and the tables of ELDEN RING (with me3) can be joined"
+msgstr "solo se pueden unir los scripts de The Witcher 3 y las tablas de ELDEN RING (con me3)"
+
+msgid "open Steam first: me3 starts the game, which needs Steam open"
+msgstr "abre Steam antes: quien inicia el juego es me3, y el juego necesita Steam abierto"
+
+msgid "the app doesn't know this kind of regulation.bin"
+msgstr "la app no conoce este tipo de regulation.bin"
+
+msgid "the file ends too early"
+msgstr "el archivo termina antes de tiempo"
+
+msgid "the game's own regulation.bin can't be read"
+msgstr "no se puede leer el regulation.bin del propio juego"
+
+msgid "they are for version {} of the game, and yours is {}"
+msgstr "son de la versión {} del juego, y la tuya es la {}"
+
+msgid "too many rows"
+msgstr "demasiadas filas"
+
+msgid "{winner} changes the same values and wins, for being higher in the order: {some}{more}"
+msgstr "{winner} cambia los mismos valores y gana, por estar más arriba en el orden: {some}{more}"
+
+msgid "The mods need me3 (experimental)"
+msgstr "Los mods necesitan me3 (experimental)"
+
+msgid "Starts with me3 (experimental)"
+msgstr "Se abre con me3 (experimental)"

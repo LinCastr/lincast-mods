@@ -417,7 +417,7 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
         let taken: Vec<(String, String)> = plan
             .files
             .iter()
-            .filter(|(src, rel)| !records::is_shared_dir(&text(rel)) && !same_content(src, &at(&root_of(&recs, rel), rel)))
+            .filter(|(src, rel)| !records::is_shared_dir(&text(rel)) && !crate::me3::is_joined(game, &text(rel)) && !same_content(src, &at(&root_of(&recs, rel), rel)))
             // Already covered by another mod: only our kept copy is updated.
             .filter(|(_, rel)| !me.is_some_and(|i| recs.mods[i].replaced.contains_key(&text(rel)) || recs.mods[i].hidden.contains_key(&text(rel))))
             .filter_map(|(_, rel)| {
@@ -980,7 +980,10 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
             if let Ok(r) = rel(f).strip_prefix(&b)
                 && !top_doc(r)
             {
-                plan.files.push((f.clone(), Path::new(to).join(r)));
+                // Packages for me3 are folders in mods/, which has .dll mods here: "mods/Name/parts/a.dcx".
+                let packed = def.me3.is_some().then(|| r.ancestors().skip(1).filter_map(|d| r.strip_prefix(d).ok().filter(|_| d.starts_with("mods"))));
+                let packed = packed.and_then(|mut all| all.find(|r| def.beside.iter().any(|(k, to)| *to == def.mods && is_beside(k, r))));
+                plan.files.push((f.clone(), packed.map_or_else(|| Path::new(to).join(r), |r| mods.join(r))));
             }
         }
         return Ok(plan);

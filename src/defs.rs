@@ -121,6 +121,9 @@ pub struct GameDef {
     /// Red Dead Redemption 2: its mods come in kinds that these keys can't tell (see `rdr2`).
     #[serde(default)]
     pub lml: bool,
+    /// What me3 calls the game: it can start it with the mods (see `me3`).
+    #[serde(default)]
+    pub me3: Option<String>,
     /// What some of the mods don't work without, and the player has to get.
     #[serde(default)]
     pub needs: Vec<Need>,

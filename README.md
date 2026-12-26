@@ -207,7 +207,8 @@ Games without a loader work too when the app knows where their mods go:
   Remastered), **Starfield**
 - **Mount & Blade II: Bannerlord**, **Blade and Sorcery**, **7 Days to Die**, **No Man's Sky**, **Dragon
   Age: Origins**, **Sekiro**, **Dark Souls III**
-- **Baldur's Gate 3**, **Elden Ring**, **Cyberpunk 2077**, **The Witcher 3**, **Kingdom Come:
+- **Baldur's Gate 3**, **Elden Ring** and **Nightreign** (through [me3](https://github.com/garyttierney/me3),
+  experimental), **Cyberpunk 2077**, **The Witcher 3**, **Kingdom Come:
   Deliverance** I and II
 - **Resident Evil** 2, 3, 4, 7, Village and Requiem, **Monster Hunter** Rise, Wilds and World, **Devil
   May Cry 5**, **Dragon's Dogma 2**, **Street Fighter 6**
@@ -285,7 +286,8 @@ The app is young. Most games were tested with made-up mods, so a report from a r
 [Amethyst Mod Manager](https://github.com/ChrisDKN/Amethyst-Mod-Manager) was a great
 reference for how the Nexus links and loaders behave on Linux. Plugins are read and sorted by
 [libloot](https://github.com/loot/libloot) and libloadorder, with the lists of the
-[LOOT](https://loot.github.io) team.
+[LOOT](https://loot.github.io) team. The tables of ELDEN RING are joined after the way of
+[Smithbox](https://github.com/vawser/Smithbox), with its definitions (GPL-3.0).
 
 ## License
 

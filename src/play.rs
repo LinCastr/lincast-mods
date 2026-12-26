@@ -13,8 +13,17 @@ pub fn run(g: &Game) -> Result<()> {
     }
     copy_saves(g);
     let watch = generated::Watch::new(g);
-    let cmd = g.steam.run_command();
-    let mut child = Command::new(&cmd[0]).args(&cmd[1..]).spawn().with_context(|| cmd.join(" "))?;
+    let mut child = match crate::me3::start(g)? {
+        Some(c) => c,
+        None => {
+            let cmd = g.steam.run_command();
+            Command::new(&cmd[0]).args(&cmd[1..]).spawn().with_context(|| cmd.join(" "))?
+        }
+    };
+    // me3 stays until the game closes.
+    if crate::me3::starts(g) && child.try_wait()?.is_some() {
+        return Ok(());
+    }
     std::thread::spawn(move || child.wait());
     if let Err(e) = watch.record() {
         log::line(&format!("files created in {}: {e:#}", g.steam.name));

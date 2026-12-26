@@ -19,6 +19,9 @@ lin-mods-tr = { path = "tr" }
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "frame"] }
 twox-hash = { version = "2", default-features = false, features = ["std", "xxhash64"] }
 ruzstd = "0.8"
+zstd = { version = "0.13", default-features = false }
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
 libloot = "0.29"
 saphyr = "0.2"
 base64 = "0.22"

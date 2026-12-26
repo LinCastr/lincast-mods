@@ -36,6 +36,7 @@ mod larian;
 mod launchers;
 mod loaders;
 mod log;
+mod me3;
 mod meta;
 mod migrate;
 mod mod_settings;
@@ -54,6 +55,7 @@ mod proton;
 mod r2modman;
 mod rdr2;
 mod records;
+mod regulation;
 mod reloaded;
 mod sets;
 mod steam;
@@ -92,8 +94,8 @@ Mods
   config <game> [<file> [<setting> <value>]]
                                   list or change the mods' settings
   order <game> [<mod> <place>]    list who wins (the first one), or move a mod
-  scripts <game> [join|apart]     The Witcher 3: list the scripts of several mods that were joined, or
-                                  say if they should be
+  scripts <game> [join|apart]     The Witcher 3 (scripts) and ELDEN RING (tables): list what was joined
+                                  from several mods, or say if it should be
   files <game> <mod>              list a mod's files
   files <game> <mod> on|off <file>
                                   turn a single file on or off
@@ -205,6 +207,9 @@ fn run(args: &[String]) -> Result<()> {
             let list = mods::list(&g);
             if list.is_empty() {
                 println!("{}", tr!("No mods installed.", "Nenhum mod instalado."));
+            }
+            if me3::missing(&g) {
+                println!("{}", tr!("me3 is missing, and the mods need it: lin-mods loader {} me3", "Falta o me3, e os mods precisam dele: lin-mods loader {} me3", g.steam.appid));
             }
             for n in g.missing() {
                 println!("{}", tr!("{} is missing, and some mods need it: {}", "Falta o {}, e alguns mods precisam dele: {}", n.name, n.page));
@@ -391,10 +396,10 @@ fn run(args: &[String]) -> Result<()> {
                 [w @ ("join" | "apart")] => join::set(&g, *w == "join")?,
                 _ => bail!("{}", tr!("choose join or apart", "escolha join ou apart")),
             }
-            let list = join::list(&g);
+            let list = if me3::joins(&g) { me3::list(&g) } else { join::list(&g) };
             list.iter().for_each(|l| println!("{l}"));
             if list.is_empty() {
-                println!("{}", tr!("No script is joined.", "Nenhum script está juntado."));
+                println!("{}", tr!("Nothing is joined.", "Nada está juntado."));
             }
         }
         ("order", [q, id, place]) => {
@@ -501,11 +506,17 @@ fn run(args: &[String]) -> Result<()> {
                 .into_iter()
                 .find(|g| g.appid.to_string() == q || g.name.to_lowercase().contains(&q))
                 .with_context(|| format!("game not found: {q}"))?;
+            if which.eq_ignore_ascii_case(me3::NAME)
+                && let Some(g) = games::find(&g.appid.to_string()).filter(me3::is_for)
+            {
+                println!("me3 {}", me3::install(|_, _| {})?);
+                return bethesda::prepare(&g);
+            }
             let loader = match which.to_lowercase().as_str() {
                 "melonloader" => games::Loader::MelonLoader,
                 "bepinex" => games::Loader::BepInEx,
                 "smapi" if defs::find(&g).is_some_and(|d| d.loader == games::Loader::Smapi) => games::Loader::Smapi,
-                _ => bail!("loader: melonloader, bepinex or (Stardew Valley) smapi"),
+                _ => bail!("loader: melonloader, bepinex, (Stardew Valley) smapi or (ELDEN RING and Nightreign) me3"),
             };
             let file = loaders::install(&g, loader, |_, _| {})?;
             println!("{file} installed in {}", g.dir.display());
@@ -540,7 +551,7 @@ fn run(args: &[String]) -> Result<()> {
                 }
                 return Ok(());
             }
-            let changes = hades::problems(&g);
+            let changes: Vec<(String, String)> = hades::problems(&g).into_iter().chain(me3::problems(&g)).collect();
             for (name, what) in &changes {
                 println!("{name}: {what}");
             }

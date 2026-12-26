@@ -116,6 +116,26 @@ keeps a record of every file it puts there, and this page says what that record 
 | `OwlcatModificationManagerSettings.json` of Wrath of the Righteous and Rogue Trader | The names of the mods made with the game's own tool, so that the game loads them. One that you turn off in the game stays off. |
 | The game's `.ini`, in "My Games" | Permission to use loose files, in Fallout, Oblivion and Starfield. The old values are recorded and come back when no mod needs it. |
 
+### ELDEN RING and Nightreign (experimental)
+
+With mods on, **Play** starts these games with [me3](https://github.com/garyttierney/me3), which the app downloads from its page on
+GitHub when you ask. The game folder keeps only the files of the mods, in `Game/mod` and `Game/mods`. The rest is in
+`~/.local/share/lin-mods/me3/`: the program, and for each game
+
+- `lin-mods.me3`, the list of what to load, written again when the mods change;
+- `joined/regulation.bin`, in ELDEN RING, when two or more mods bring one, or when one can't be used as it is: today's file of the
+  game with what each mod changes in it. For the same value of the same row, the mod higher in the Order tab wins, and the app
+  says which values those are. The file of a mod made for another version of the game stays out, because it would undo the update.
+  The Order tab turns this off.
+
+Good to know:
+
+- Steam has to be open, and the launch options of the game in Steam aren't used. Opened from Steam, the game has no mods.
+- The game with mods has a save of its own, `lin-mods.sl2`, which starts as a copy of yours. With Seamless Co-op the save is the
+  one of Seamless.
+- me3 keeps the game out of the official servers.
+- With ModEngine 2 in the game folder the app doesn't use me3, and Elden Mod Loader keeps loading the `.dll` mods when it is there.
+
 ## Why no hardlinks, symlinks or overlay
 
 Other managers keep every mod in a folder of their own and link it into the game. Here the installed

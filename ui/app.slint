@@ -3202,6 +3202,9 @@ export component AppWindow inherits Window {
     in property <[OrderItem]> order;
     // The Witcher 3: the scripts that several mods change are joined.
     in property <bool> scripts;
+    // ELDEN RING: the same, with the tables of regulation.bin.
+    in property <bool> tables;
+    property <string> join-text: tables ? @tr("Join the tables that several mods change") : @tr("Join the scripts that several mods change");
     in-out property <bool> scripts-join;
     in property <[string]> scripts-joined;
     callback join-scripts(bool);
@@ -4308,7 +4311,7 @@ export component AppWindow inherits Window {
                         alignment: start;
                         spacing: 12px;
                         Text {
-                            text: @tr("Join the scripts that several mods change");
+                            text: root.join-text;
                             color: Theme.text;
                             vertical-alignment: center;
                         }
@@ -4316,14 +4319,14 @@ export component AppWindow inherits Window {
                             width: 32px;
                             Toggle {
                                 y: (parent.height - self.height) / 2;
-                                label: @tr("Join the scripts that several mods change");
+                                label: root.join-text;
                                 on <=> root.scripts-join;
                                 toggled(v) => { root.join-scripts(v); }
                             }
                         }
                     }
                     if root.order.length > 1 && root.scripts: Text {
-                        text: @tr("The game uses one copy of each script. When two mods change different parts of it, the app makes one with both.");
+                        text: root.tables ? @tr("Weapons, enemies and prices are in one file, regulation.bin. The app makes one with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental.") : @tr("The game uses one copy of each script. When two mods change different parts of it, the app makes one with both.");
                         color: Theme.faint;
                         font-size: 12px;
                         wrap: word-wrap;

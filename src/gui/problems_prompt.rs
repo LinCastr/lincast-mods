@@ -44,7 +44,7 @@ pub fn check(weak: &slint::Weak<AppWindow>, g: Game, since: Option<SystemTime>) 
         }
         let page = if witcher::applies(&g) {
             Some(scripts(&g))
-        } else if crate::hades::applies(&g) {
+        } else if crate::hades::applies(&g) || crate::me3::is_for(&g) {
             Some(changes(&g))
         } else {
             last_run(&weak, &g, since)
@@ -107,10 +107,10 @@ fn scripts(g: &Game) -> Page {
     Page { items: items(g, &found), link, note, log: false }
 }
 
-/// Hades: the mods that ask for something that the app couldn't do.
+/// Hades and ELDEN RING: the mods whose changes the app couldn't make, or that another one wins over.
 fn changes(g: &Game) -> Page {
     let mut by_mod: Vec<(String, Vec<String>)> = Vec::new();
-    for (name, what) in crate::hades::problems(g) {
+    for (name, what) in crate::hades::problems(g).into_iter().chain(crate::me3::problems(g)) {
         match by_mod.iter_mut().find(|(n, _)| *n == name) {
             Some((_, l)) => l.push(what),
             None => by_mod.push((name, vec![what])),

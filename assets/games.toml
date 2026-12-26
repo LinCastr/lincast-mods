@@ -229,12 +229,13 @@ name = "ELDEN RING"
 steam = [1245620]
 loader = "files"
 nexus = "eldenring"
+me3 = "eldenring"
 needs = [
     { name = "Elden Mod Loader", mods = "Game/mods/", has = ["Game/dinput8.dll"], page = "https://www.nexusmods.com/eldenring/mods/117" },
     { name = "ModEngine 2", mods = "Game/mod/", has = ["Game/modengine2_launcher.exe"], page = "https://github.com/soulsmods/ModEngine2/releases" },
 ]
 
-# .dll mods are for Elden Mod Loader; the other files are for ModEngine 2, which reads "mod".
+# me3 loads both folders. Without it, .dll mods are for Elden Mod Loader, and the files are for ModEngine 2.
 mods = "Game/mod"
 roots = ["Game"]
 dlls = ["Game/dinput8.dll"]
@@ -249,6 +250,43 @@ launch = [
 "modengine2_launcher.exe" = "Game"
 "mods/" = "Game"
 "ersc_launcher.exe" = "Game"
+"SeamlessCoop/" = "Game"
+"toggle_anti_cheat.exe" = "Game"
+"regulation.bin" = "Game/mod"
+"action/" = "Game/mod"
+"asset/" = "Game/mod"
+"chr/" = "Game/mod"
+"event/" = "Game/mod"
+"facegen/" = "Game/mod"
+"font/" = "Game/mod"
+"map/" = "Game/mod"
+"material/" = "Game/mod"
+"menu/" = "Game/mod"
+"msg/" = "Game/mod"
+"parts/" = "Game/mod"
+"param/" = "Game/mod"
+"script/" = "Game/mod"
+"sfx/" = "Game/mod"
+"shader/" = "Game/mod"
+"sound/" = "Game/mod"
+"*.dll" = "Game/mods"
+
+[[game]]
+name = "ELDEN RING NIGHTREIGN"
+steam = [2622380]
+loader = "files"
+nexus = "eldenringnightreign"
+me3 = "nightreign"
+# me3 loads both folders.
+mods = "Game/mod"
+roots = ["Game"]
+launch = [
+    { name = "Seamless Co-op", has = "Game/nrsc_launcher.exe", program = "start_protected_game.exe", with = "nrsc_launcher.exe" },
+]
+
+[game.beside]
+"mods/" = "Game"
+"nrsc_launcher.exe" = "Game"
 "SeamlessCoop/" = "Game"
 "toggle_anti_cheat.exe" = "Game"
 "regulation.bin" = "Game/mod"

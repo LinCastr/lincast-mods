@@ -118,6 +118,12 @@ fn status_of(g: &Game) -> (String, bool, String, bool) {
     if crate::darktide::missing(g) {
         return (tr!("The game starts without its mods until you open it with \"Play\": its updates turn them off.", "O jogo abre sem os mods até você abrir pelo \"Jogar\": as atualizações dele desligam os mods."), true, String::new(), false);
     }
+    if crate::me3::missing(g) {
+        return (tr!("The mods need me3 (experimental)", "Os mods precisam do me3 (experimental)"), true, String::new(), false);
+    }
+    if crate::me3::starts(g) {
+        return (tr!("Starts with me3 (experimental)", "Abre com o me3 (experimental)"), false, String::new(), false);
+    }
     if let Some((name, opt)) = crate::bethesda::missing_option(g).or_else(|| loaders::missing_option(g)) {
         return (tr!("The game starts without {name}: it needs a launch option on Steam.", "O jogo abre sem o {name}: falta uma opção de inicialização na Steam."), true, opt, false);
     }
@@ -293,7 +299,8 @@ fn select(ui: &AppWindow, state: &mut State, i: usize) {
     show_status(ui, g);
     ui.set_game_on_steam(g.steam.other.is_none());
     ui.set_vcrun_missing(g.steam.uses_proton() && g.installed_loader.is_some() && crate::proton::vcrun_missing(&g.steam));
-    ui.set_game_missing_loader(if g.installed_loader.is_none() { g.loader.label().into() } else { SharedString::new() });
+    let missing = if g.installed_loader.is_none() { g.loader.label() } else if crate::me3::missing(g) { crate::me3::NAME } else { "" };
+    ui.set_game_missing_loader(missing.into());
     let appid = g.steam.appid;
     ui.set_hero(load_image(steam::art(appid, "library_hero.jpg").or_else(|| steam::art(appid, "library_hero_blur.jpg"))));
     ui.set_logo(load_image(steam::art(g.steam.appid, "logo.png")));
@@ -1377,6 +1384,23 @@ fn unity_items() -> Vec<UnityItem> {
         .collect()
 }
 
+fn install_me3(ui: &AppWindow, appid: i32) {
+    ui.set_installing(appid);
+    set_progress(ui, tr!("Downloading {}…", "Baixando o {}…", crate::me3::NAME));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = crate::me3::install(|_, _| {}).and_then(|v| {
+            log::line(&format!("me3 {v} installed"));
+            games::find(&appid.to_string()).map_or(Ok(()), |g| crate::bethesda::prepare(&g))
+        });
+        let (msg, err) = match r {
+            Ok(()) => (tr!("me3 installed. \"Play\" starts the game with the mods.", "me3 instalado. O \"Jogar\" abre o jogo com os mods."), false),
+            Err(e) => (tr!("Couldn't install {}: {e:#}", "Não deu para instalar o {}: {e:#}", crate::me3::NAME), true),
+        };
+        let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_loader_finished(appid, msg.into(), err));
+    });
+}
+
 fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
     let loader = match which.to_lowercase().as_str() {
         "melonloader" => games::Loader::MelonLoader,
@@ -1393,6 +1417,7 @@ fn install_loader(ui: &AppWindow, state: &State, appid: i32, which: &str) {
             let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_loader_finished(appid, msg.into(), err));
             return;
         }
+        crate::me3::NAME => return install_me3(ui, appid),
         _ => return,
     };
     let game = state
@@ -1684,7 +1709,11 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
             std::thread::spawn(move || {
                 let started = std::time::SystemTime::now();
                 match crate::play::run(&g) {
-                    Err(e) => log::line(&format!("{e:#}")),
+                    Err(e) => {
+                        log::line(&format!("{e:#}"));
+                        let text = tr!("Couldn't open {}: {e:#}", "Não deu para abrir {}: {e:#}", g.steam.name);
+                        let _ = weak.upgrade_in_event_loop(move |ui| set_msg(&ui, text, true));
+                    }
                     Ok(()) => problems_prompt::check(&weak, g, Some(started)),
                 }
             });

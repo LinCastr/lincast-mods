@@ -63,6 +63,15 @@ A mod made for an older version of the game carries all of the older tables. Com
 since looks like a change of the mod, and the merge would undo the update. The version is in the BND4 header: without the base of
 that version the mod must be refused or marked, never merged in silence.
 
+## What is done
+
+1 and 2 of the proposal below, as experimental: `src/me3.rs` and `src/regulation.rs`, with the definitions that
+`packaging/eldenring.py` takes from Smithbox. Nightreign starts with me3 too, without the merge. The mods stay in
+`Game/mod` and `Game/mods`, as before, and me3 reads them from there. Seamless Co-op alone keeps its own launcher.
+
+Tested with files made for it, and with the real me3 up to the point where it calls Proton. **Not tested in the game**, nor
+with a `regulation.bin` of the game: the four questions at the end are still open.
+
 ## Proposal for lin-mods
 
 1. **me3 instead of the two loaders.** The app downloads it, keeps each mod in its own folder and writes the profile. Files, `.dll`

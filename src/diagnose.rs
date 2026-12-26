@@ -82,7 +82,7 @@ pub fn report(game: Option<&Game>) -> String {
             let _ = writeln!(t, "  {}: {}", p.name, p.text());
         }
     }
-    for (name, what) in game.map(crate::hades::problems).unwrap_or_default() {
+    for (name, what) in game.into_iter().flat_map(|g| crate::hades::problems(g).into_iter().chain(crate::me3::problems(g))) {
         let _ = writeln!(t, "\n{name}: {what}");
     }
     let _ = writeln!(t, "\nLog:");

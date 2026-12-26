@@ -534,7 +534,7 @@ pub fn contests(game: &Game) -> Vec<Contest> {
     let recs = records::load(game.steam.appid);
     let mut out: Vec<Contest> = Vec::new();
     for l in &recs.mods {
-        for f in l.replaced.keys() {
+        for f in l.replaced.keys().filter(|f| !crate::me3::is_joined(game, f)) {
             let Some(w) = recs.owner(f).map(|i| &recs.mods[i].name) else { continue };
             match out.iter_mut().find(|c| c.winner == *w && c.loser == l.name) {
                 Some(c) => c.files.push(f.clone()),

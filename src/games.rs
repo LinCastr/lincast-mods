@@ -120,7 +120,8 @@ impl Game {
 
     /// What the mods that are on need and isn't in the game folder.
     pub fn missing(&self) -> Vec<&'static crate::defs::Need> {
-        let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty()) else { return Vec::new() };
+        // me3 does what these do.
+        let Some(d) = self.def.filter(|d| self.loader == Loader::Files && !d.needs.is_empty() && !crate::me3::applies(self)) else { return Vec::new() };
         let mods = crate::records::load(self.steam.appid).mods;
         let files: Vec<String> = mods.iter().filter(|r| r.off.is_none()).flat_map(|r| &r.files).map(|f| f.to_lowercase()).collect();
         // In the letter case of what is there: it may not be the one of the definition.

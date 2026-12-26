@@ -8,11 +8,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 pub fn refresh(ui: &AppWindow, g: &Game, contests: &[mods::Contest]) {
-    let scripts = crate::witcher::applies(g);
+    let tables = crate::me3::joins(g);
+    ui.set_tables(tables);
+    let scripts = tables || crate::witcher::applies(g);
     ui.set_scripts(scripts);
     if scripts {
         ui.set_scripts_join(!crate::records::load(g.steam.appid).apart);
-        ui.set_scripts_joined(ModelRc::new(VecModel::from(crate::join::list(g).into_iter().map(Into::into).collect::<Vec<slint::SharedString>>())));
+        ui.set_scripts_joined(ModelRc::new(VecModel::from(if tables { crate::me3::list(g) } else { crate::join::list(g) }.into_iter().map(Into::into).collect::<Vec<slint::SharedString>>())));
     }
     if !order::applies(g) {
         ui.set_order(ModelRc::default());

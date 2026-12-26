@@ -113,7 +113,7 @@ fn option(e: &Extender) -> String {
 
 /// The launch option that is missing for the extender to load.
 pub fn missing_option(g: &Game) -> Option<(&'static str, String)> {
-    let def = g.def.filter(|_| g.loader == crate::games::Loader::Files)?;
+    let def = g.def.filter(|_| g.loader == crate::games::Loader::Files && !crate::me3::starts(g))?;
     if let Some(l) = def.launch.iter().find(|l| g.dir().join(&l.has).is_file()) {
         let set = crate::steam::launch_options(g.steam.appid).iter().any(|o| o.contains(&l.with));
         return (g.steam.other.is_none() && !set).then(|| (l.name.as_str(), swap(&l.program, &l.with, &l.args)));
@@ -161,6 +161,9 @@ pub fn sync(g: &Game) -> Result<()> {
     if crate::hades::applies(g) {
         return crate::hades::sync(g);
     }
+    if crate::me3::is_for(g) {
+        return crate::me3::sync(g);
+    }
     let Some(k) = kind(g) else { return Ok(()) };
     let mut recs = records::load(g.steam.appid);
     let swap = to_swap(g, &recs);
@@ -201,7 +204,7 @@ pub fn tidy(g: &Game) {
 
 /// `sync` for who doesn't hold the lock.
 pub fn prepare(g: &Game) -> Result<()> {
-    if !crate::reloaded::applies(g) && kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) && !crate::patches::applies(g) && !crate::folders::applies(g) && !crate::hades::applies(g) {
+    if !crate::reloaded::applies(g) && kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) && !crate::patches::applies(g) && !crate::folders::applies(g) && !crate::hades::applies(g) && !crate::me3::is_for(g) {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;

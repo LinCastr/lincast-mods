@@ -2082,7 +2082,11 @@ fn mods_packed_in_odd_ways_find_their_place() {
     assert!(!ok && out.contains("saved game"), "{out}");
     let z = h.zip("Fps.zip", &[("Fps.dll", "f")]);
     h.ok(&["install", "1245620", z.to_str().unwrap()]);
-    assert!(h.ok(&["mods", "1245620"]).contains("Elden Mod Loader is missing"));
+    assert!(h.ok(&["mods", "1245620"]).contains("me3 is missing"));
+    let n = h.game(2622380, "ELDEN RING NIGHTREIGN", &["Game/nightreign.exe"]);
+    let z = h.zip("Fun.zip", &[("Fun_v31/mods/FIA/chr/c1.anibnd.dcx", "c"), ("Fun_v31/mods/FIA/regulation.bin", "r"), ("Fun_v31/mods/Fps/config.ini", "i"), ("Fun_v31/mods/Fps.dll", "d")]);
+    h.ok(&["install", "2622380", z.to_str().unwrap()]);
+    assert!(["mod/chr/c1.anibnd.dcx", "mod/regulation.bin", "mods/Fps/config.ini", "mods/Fps.dll"].iter().all(|f| n.join("Game").join(f).is_file()));
 
     let f = h.game(22380, "Fallout New Vegas", &["FalloutNV.exe", "Data/FalloutNV.esm"]);
     let inner = h.zip("inner.zip", &[("textures/a.dds", "t")]);
@@ -3008,4 +3012,142 @@ fn lists_of_the_gallery_download_and_are_checked() {
     let (ok, text) = online(&h, at(&hash), &get);
     assert!(ok, "{text}");
     assert_eq!(fs::read(text.trim()).unwrap(), file);
+}
+
+/// A regulation.bin with one table of rows (number, value), without the compression and the encryption that the
+/// real ones have, which are optional for the app.
+fn regulation(version: &str, rows: &[(i32, u32)]) -> Vec<u8> {
+    let mut t = vec![0; 0x40];
+    t[0xA..0xC].copy_from_slice(&(rows.len() as u16).to_le_bytes());
+    (t[0x2D], t[0x2E]) = (0x85, 1);
+    let start = 0x40 + rows.len() * 24;
+    let kind = (start + rows.len() * 4) as u64;
+    t[0x10..0x18].copy_from_slice(&kind.to_le_bytes());
+    for (i, (id, _)) in rows.iter().enumerate() {
+        t.extend((*id as i64).to_le_bytes());
+        t.extend(((start + i * 4) as u64).to_le_bytes());
+        t.extend([0; 8]);
+    }
+    rows.iter().for_each(|(_, v)| t.extend(v.to_le_bytes()));
+    t.extend(b"KIND\0\0\0");
+    let mut out = vec![0; 0x64];
+    out[..4].copy_from_slice(b"BND4");
+    (out[0xA], out[0xC], out[0x10], out[0x20], out[0x30], out[0x31]) = (1, 1, 0x40, 0x24, 1, 0x74);
+    out[0x18..0x20].copy_from_slice(version.as_bytes());
+    out.extend("N:\\Prices.param\0".encode_utf16().flat_map(u16::to_le_bytes));
+    let at = out.len() as u32;
+    out[0x28..0x30].copy_from_slice(&u64::from(at).to_le_bytes());
+    out[0x48..0x50].copy_from_slice(&(t.len() as u64).to_le_bytes());
+    out[0x58..0x5C].copy_from_slice(&at.to_le_bytes());
+    out[0x60] = 0x64;
+    out.extend(t);
+    out
+}
+
+/// The rows of the one that the app wrote.
+fn rows_of(b: &[u8]) -> Vec<(i32, u32)> {
+    let at = u32::from_le_bytes(b[0x58..0x5C].try_into().unwrap()) as usize;
+    let t = &b[at..];
+    let int = |i: usize| u32::from_le_bytes(t[i..i + 4].try_into().unwrap());
+    (0..usize::from(t[0xA])).map(|i| (int(0x40 + i * 24) as i32, int(int(0x48 + i * 24) as usize))).collect()
+}
+
+/// ELDEN RING: me3 is downloaded, gets a profile with what is on, and starts the game with it. The tables of the
+/// mods are joined.
+#[test]
+fn elden_ring_starts_with_me3() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("me3");
+    let g = h.game(1245620, "ELDEN RING", &["Game/eldenring.exe", "Game/start_protected_game.exe"]);
+    fs::write(g.join("Game/regulation.bin"), regulation("11601000", &[(1, 10), (2, 20), (3, 30)])).unwrap();
+    let prefix = prefix(&h, 1245620);
+    let put = |name: &str, files: &[(&str, &[u8])]| {
+        let p = h.0.join(name);
+        let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        for (path, data) in files {
+            z.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+        h.ok(&["install", "1245620", p.to_str().unwrap()]);
+    };
+    put("Old.zip", &[("regulation.bin", &regulation("11001000", &[(1, 1)]))]);
+    put("Cheap.zip", &[("regulation.bin", &regulation("11601000", &[(1, 11), (2, 20), (3, 30)])), ("parts/a.dcx", b"a")]);
+    put("Rich.zip", &[("Rich/regulation.bin", &regulation("11601000", &[(1, 12), (2, 22), (3, 30), (4, 40)]))]);
+    put("Fps.zip", &[("Fps.dll", b"d")]);
+    let out = h.ok(&["mods", "1245620"]);
+    assert!(out.contains("me3 is missing") && !out.contains("ModEngine 2 is missing"), "{out}");
+    assert!(!h.0.join(".local/share/lin-mods/me3").exists());
+
+    // The program: says how it was called, and becomes the game for a moment.
+    let files = h.0.join("release");
+    fs::create_dir_all(files.join("bin/win64")).unwrap();
+    fs::write(files.join("bin/win64/me3-launcher.exe"), "l").unwrap();
+    fs::copy("/bin/sleep", g.join("Game/sleep")).unwrap();
+    let script = format!("#!/bin/sh\necho \"$@\" > '{0}/called'\n[ -e '{0}/broken' ] && {{ echo 'ERROR launch: me3: error=no game here' >&2; exit 1; }}\nexec '{1}/Game/sleep' 0.6\n", h.0.display(), g.display());
+    fs::write(files.join("bin/me3"), script).unwrap();
+    fs::set_permissions(files.join("bin/me3"), fs::Permissions::from_mode(0o755)).unwrap();
+    let archive = h.0.join("me3.tar.gz");
+    assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(&files).arg(".").status().unwrap().success());
+    let archive = fs::read(archive).unwrap();
+    let at = serve(vec![("/garyttierney/me3/releases/download/v9.1.0/me3-linux-amd64.tar.gz".into(), archive.clone())]);
+    let asset = |size: usize| serde_json::json!({"assets": [{"name": "me3-linux-amd64.tar.gz", "size": size, "browser_download_url": format!("{at}/garyttierney/me3/releases/download/v9.1.0/me3-linux-amd64.tar.gz")}]}).to_string().into_bytes();
+    let latest = "/repos/garyttierney/me3/releases/latest".to_string();
+    let (ok, out) = online(&h, vec![(latest.clone(), asset(archive.len() + 1))], &["loader", "1245620", "me3"]);
+    assert!(!ok && !h.0.join(".local/share/lin-mods/me3/program").exists(), "{out}");
+    let (ok, out) = online(&h, vec![(latest, asset(archive.len()))], &["loader", "1245620", "me3"]);
+    assert!(ok && out.contains("me3 v9.1.0"), "{out}");
+
+    assert!(!h.ok(&["conflicts", "1245620"]).contains("regulation.bin"));
+    let own = h.0.join(".local/share/lin-mods/me3/1245620");
+    let profile = || read(own.join("lin-mods.me3"));
+    let t: toml::Value = toml::from_str(&profile()).unwrap();
+    assert_eq!(t["supports"][0]["game"].as_str(), Some("eldenring"));
+    assert_eq!(t["natives"][0]["path"].as_str().map(Path::new), Some(&*g.join("Game/mods/Fps.dll")));
+    assert_eq!(t["packages"][0]["path"].as_str().map(Path::new), Some(&*g.join("Game/mod")));
+    assert_eq!(t["packages"][1]["path"].as_str().map(Path::new), Some(&*own.join("joined")));
+    assert_eq!(t["savefile"].as_str(), Some("lin-mods.sl2"));
+    let rows = || rows_of(&fs::read(own.join("joined/regulation.bin")).unwrap());
+    assert_eq!(rows(), [(1, 12), (2, 22), (3, 30), (4, 40)]);
+    let out = h.ok(&["problems", "1245620"]);
+    assert!(out.contains("Old: its tables (regulation.bin) stay out: they are for version 1.10.1 of the game, and yours is 1.16.1"), "{out}");
+    assert!(out.contains("Cheap: Rich changes the same values and wins, for being higher in the order: Prices 1"), "{out}");
+    // The order decides, and a mod that is off isn't there.
+    let list = h.ok(&["scripts", "1245620"]);
+    assert_eq!(list.lines().collect::<Vec<_>>(), ["Rich", "Cheap"]);
+    h.ok(&["order", "1245620", "Cheap", "1"]);
+    assert_eq!(rows(), [(1, 11), (2, 22), (3, 30), (4, 40)]);
+    h.ok(&["scripts", "1245620", "apart"]);
+    assert!(!own.join("joined").exists() && !profile().contains("joined"));
+    h.ok(&["scripts", "1245620", "join"]);
+    h.ok(&["disable", "1245620", "Rich"]);
+    assert_eq!(rows(), [(1, 11), (2, 20), (3, 30)]);
+    h.ok(&["enable", "1245620", "Rich"]);
+
+    // Starting it.
+    fs::copy("/bin/sleep", h.0.join("steam")).unwrap();
+    let mut steam = Command::new(h.0.join("steam")).arg("60").spawn().unwrap();
+    h.ok(&["play", "1245620"]);
+    let called = read(h.0.join("called"));
+    assert!(called.starts_with("--crash-reporting false --windows-binaries-dir ") && called.contains(" launch --game eldenring --profile "), "{called}");
+    fs::write(h.0.join("broken"), "").unwrap();
+    let (ok, out) = h.run(&["play", "1245620"]);
+    assert!(!ok && out.contains("me3 couldn't start the game: no game here"), "{out}");
+    fs::remove_file(h.0.join("broken")).unwrap();
+    // The game was on another disk, and its old Windows folder is still there.
+    let other = h.0.join("disk");
+    fs::create_dir_all(other.join("steamapps/common")).unwrap();
+    fs::rename(&g, other.join("steamapps/common/ELDEN RING")).unwrap();
+    fs::rename(h.steamapps().join("appmanifest_1245620.acf"), other.join("steamapps/appmanifest_1245620.acf")).unwrap();
+    fs::write(h.steamapps().join("libraryfolders.vdf"), format!("\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{}\"\n}}\n\"1\"\n{{\n\"path\" \"{}\"\n}}\n}}\n", h.steamapps().parent().unwrap().display(), other.display())).unwrap();
+    let (ok, out) = h.run(&["play", "1245620"]);
+    assert!(!ok && out.contains("old Windows folder") && prefix.exists(), "{out}");
+    steam.kill().unwrap();
+    steam.wait().unwrap();
+
+    // Without mods it doesn't need me3.
+    for m in ["Old", "Cheap", "Rich", "Fps"] {
+        h.ok(&["disable", "1245620", m]);
+    }
+    assert!(!own.exists());
 }

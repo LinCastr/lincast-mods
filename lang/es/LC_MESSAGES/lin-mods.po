@@ -689,3 +689,9 @@ msgstr "Juntar los scripts que cambian varios mods"
 
 msgid "The game uses one copy of each script. When two mods change different parts of it, the app makes one with both."
 msgstr "El juego usa una copia de cada script. Cuando dos mods cambian partes distintas, la aplicación hace uno con las dos."
+
+msgid "Join the tables that several mods change"
+msgstr "Unir las tablas que varios mods cambian"
+
+msgid "Weapons, enemies and prices are in one file, regulation.bin. The app makes one with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental."
+msgstr "Armas, enemigos y precios están en un solo archivo, regulation.bin. La app hace uno con los cambios de todos los mods; en el mismo valor, gana el mod más arriba en la lista. Experimental."

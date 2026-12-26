@@ -280,14 +280,14 @@ pub fn sync(g: &Game, recs: &mut Records, order: &[String]) -> Result<bool> {
 
 /// Turns the joining on or off for the game.
 pub fn set(g: &Game, on: bool) -> Result<()> {
-    if !witcher::applies(g) {
-        bail!("{}", tr!("only the scripts of The Witcher 3 can be joined", "só os scripts do The Witcher 3 podem ser juntados"));
+    if !witcher::applies(g) && !crate::me3::joins(g) {
+        bail!("{}", tr!("only the scripts of The Witcher 3 and the tables of ELDEN RING (with me3) can be joined", "só os scripts do The Witcher 3 e as tabelas do ELDEN RING (com o me3) podem ser juntados"));
     }
     let _lock = records::lock(g.steam.appid)?;
     let mut recs = records::load(g.steam.appid);
     recs.apart = !on;
     records::save(g.steam.appid, &recs)?;
-    crate::folders::sync(g)
+    crate::bethesda::sync(g)
 }
 
 /// What is joined, to show: "map.ws: A, B".

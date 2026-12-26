@@ -188,7 +188,9 @@ impl Records {
     /// exactly the same files. With a known site on both sides, the name alone is not enough.
     pub fn same_mod(&self, rec: &Record) -> Option<usize> {
         let sited = |r: &Record| r.nexus.is_some() || r.thunderstore.is_some();
-        let same_files = |r: &Record| r.files.len() == rec.files.len() && r.files.iter().all(|f| rec.files.contains(f));
+        // Of ELDEN RING, many mods are only this file.
+        let tables = rec.files.iter().all(|f| f.to_lowercase().ends_with("/regulation.bin"));
+        let same_files = |r: &Record| !tables && r.files.len() == rec.files.len() && r.files.iter().all(|f| rec.files.contains(f));
         self.mods.iter().position(|r| match (&r.nexus, &rec.nexus, &r.thunderstore, &rec.thunderstore) {
             (Some(a), Some(b), _, _) => a.mod_id == b.mod_id && a.domain.eq_ignore_ascii_case(&b.domain),
             (_, _, Some(a), Some(b)) => a.namespace.eq_ignore_ascii_case(&b.namespace) && a.name.eq_ignore_ascii_case(&b.name),
