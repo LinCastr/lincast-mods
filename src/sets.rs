@@ -8,7 +8,9 @@ use crate::{mods, steam};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// Settings wait in the game folder, where most of them live.
 const STORE: &str = ".lin-mods-profiles";
@@ -64,6 +66,105 @@ fn resolve(g: &Game, path: &str) -> Option<PathBuf> {
     }
 }
 
+// ---- The list of Ludusavi --------------------------------------------------------
+
+/// Where the games keep their saves, made by `packaging/saves.py` from the manifest of Ludusavi (MIT), whose
+/// data comes from PCGamingWiki.
+fn listed(g: &Game) -> Vec<&'static str> {
+    static LIST: OnceLock<String> = OnceLock::new();
+    let list = LIST.get_or_init(|| {
+        let mut t = String::new();
+        let _ = flate2::read::GzDecoder::new(&include_bytes!("../assets/saves.txt.gz")[..]).read_to_string(&mut t);
+        t
+    });
+    let start = format!("{}\t", g.steam.appid);
+    let system = if g.steam.uses_proton() { "w " } else { "l " };
+    let line = list.lines().find_map(|l| l.strip_prefix(&start)).unwrap_or("");
+    line.split('\t').filter_map(|p| p.strip_prefix(system)).filter(|p| records::is_safe(p)).collect()
+}
+
+/// `*` and `?`, in any letter case.
+fn matches(name: &str, pattern: &str) -> bool {
+    let (n, p): (Vec<char>, Vec<char>) = (name.to_lowercase().chars().collect(), pattern.to_lowercase().chars().collect());
+    let (mut i, mut j, mut star) = (0, 0, None);
+    while i < n.len() {
+        if j < p.len() && p[j] == '*' {
+            star = Some((i, j));
+            j += 1;
+        } else if j < p.len() && (p[j] == '?' || p[j] == n[i]) {
+            (i, j) = (i + 1, j + 1);
+        } else if let Some((at, s)) = star {
+            star = Some((at + 1, s));
+            (i, j) = (at + 1, s + 1);
+        } else {
+            return false;
+        }
+    }
+    p[j..].iter().all(|c| *c == '*')
+}
+
+/// What there is in `root` for a path of the list. The game may have written it in another letter case.
+fn expand(root: &Path, pattern: &str) -> Vec<String> {
+    let mut found = vec![String::new()];
+    for part in pattern.split('/') {
+        let mut next = Vec::new();
+        for dir in &found {
+            let at = root.join(dir);
+            let join = |n: &str| if dir.is_empty() { n.to_string() } else { format!("{dir}/{n}") };
+            if !part.contains(['*', '?']) && exists(&at.join(part)) {
+                next.push(join(part));
+                continue;
+            }
+            let names = fs::read_dir(at).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_string());
+            next.extend(names.filter(|n| matches(n, part)).map(|n| join(&n)));
+        }
+        found = next;
+    }
+    found.sort();
+    found
+}
+
+/// The start of a path of the list, and the folder that it is. In a set, the same start is the name of a folder.
+fn start(g: &Game, path: &str) -> Option<(&'static str, PathBuf)> {
+    if path.starts_with("game/") {
+        return Some(("game/", g.dir().to_path_buf()));
+    }
+    if path.starts_with("home/") { Some(("home/", steam::home())) } else { Some(("", crate::plugins::user_dir(g)?)) }
+}
+
+/// The places of the list: the ones that exist, or, for a set in the store, the ones that are in it.
+fn from_list(g: &Game, kept: Option<&Path>) -> Vec<Place> {
+    let recs = records::load(g.steam.appid);
+    let mut out: Vec<Place> = Vec::new();
+    for key in listed(g) {
+        let Some((name, root)) = start(g, key) else { continue };
+        let rest = &key[name.len()..];
+        let found = match kept {
+            Some(k) => expand(&k.join(name), rest),
+            None => expand(&root, rest),
+        };
+        for rel in found {
+            let at = root.join(&rel);
+            // A folder with mods in it isn't only saves.
+            let has_mods = name == "game/" && (recs.mods.iter().flat_map(|r| &r.files).any(|f| Path::new(f).starts_with(&rel)) || g.mods_dir().starts_with(&at));
+            if !has_mods {
+                out.push(Place { key: key.into(), name: format!("{name}{rel}"), at });
+            }
+        }
+    }
+    out
+}
+
+/// A folder or a file of a set.
+pub struct Place {
+    /// Where it comes from: one path of the list may be many files.
+    pub key: String,
+    /// Its name in the store.
+    pub name: String,
+    /// Where the game looks for it.
+    pub at: PathBuf,
+}
+
 /// Where a Unity game keeps its data: <company>/<game>, which it writes in app.info.
 fn unity(g: &Game) -> Option<(String, PathBuf)> {
     let data = fs::read_dir(g.dir()).ok()?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with("_Data") && p.join("app.info").is_file())?;
@@ -79,7 +180,24 @@ fn unity(g: &Game) -> Option<(String, PathBuf)> {
 
 /// What makes the set: a name in the store and the place where the game looks for it. `kept`:
 /// a set in the store, whose files may be of mods that have none in use.
-pub fn places(g: &Game, w: What, kept: Option<&Path>) -> Vec<(String, PathBuf)> {
+pub fn places(g: &Game, w: What, kept: Option<&Path>) -> Vec<Place> {
+    let sure = sure_places(g, w, kept);
+    let known = w == What::Saves && g.def.is_some_and(|d| !d.saves.is_empty());
+    let mut out: Vec<Place> = sure.into_iter().map(|(name, at)| Place { key: name.clone(), name, at }).collect();
+    if w == What::Saves && !known {
+        for p in from_list(g, kept) {
+            // One inside another goes with it.
+            if !out.iter().any(|o| p.at.starts_with(&o.at)) {
+                out.retain(|o| !o.at.starts_with(&p.at));
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// The ones of the game's definition, of its engine and of its loader.
+fn sure_places(g: &Game, w: What, kept: Option<&Path>) -> Vec<(String, PathBuf)> {
     let mut out: Vec<(String, PathBuf)> = Vec::new();
     if let Some(d) = g.def {
         let list = if w == What::Saves { &d.saves } else { &d.settings };
@@ -109,7 +227,7 @@ pub fn places(g: &Game, w: What, kept: Option<&Path>) -> Vec<(String, PathBuf)> 
 
 /// Does the app know where this game keeps them, and is there something there?
 pub fn known(g: &Game, w: What) -> bool {
-    places(g, w, None).iter().any(|(_, p)| exists(p)) || records::load(g.steam.appid).own.of(w) != 0
+    places(g, w, None).iter().any(|p| exists(&p.at)) || records::load(g.steam.appid).own.of(w) != 0
 }
 
 /// Puts the set `from` away and brings the set `to`.
@@ -118,11 +236,11 @@ pub fn swap(g: &Game, tx: &mut Deploy, w: What, from: u64, to: u64) -> Result<()
         return Ok(());
     }
     let store = store(g, w);
-    for (name, at) in places(g, w, None).iter().filter(|(_, p)| exists(p)) {
+    for Place { name, at, .. } in places(g, w, None).iter().filter(|p| exists(&p.at)) {
         tx.move_to(at, &store.join(from.to_string()).join(name))?;
     }
     let new = store.join(to.to_string());
-    for (name, at) in places(g, w, Some(&new)).iter().filter(|(n, _)| exists(&new.join(n))) {
+    for Place { name, at, .. } in places(g, w, Some(&new)).iter().filter(|p| exists(&new.join(&p.name))) {
         tx.move_to(&new.join(name), at)?;
     }
     Ok(())
@@ -152,7 +270,7 @@ fn tidy(g: &Game, w: What) {
 /// Puts these settings files (by lower-case name) in place of the ones of the profile in use,
 /// which gets its own.
 pub fn replace(g: &Game, files: &std::collections::BTreeMap<String, String>) -> Result<()> {
-    let mine: Vec<(PathBuf, &String)> = places(g, What::Settings, None).into_iter().filter_map(|(_, at)| Some((at.clone(), files.get(&at.file_name()?.to_string_lossy().to_lowercase())?))).collect();
+    let mine: Vec<(PathBuf, &String)> = places(g, What::Settings, None).into_iter().filter_map(|Place { at, .. }| Some((at.clone(), files.get(&at.file_name()?.to_string_lossy().to_lowercase())?))).collect();
     if mine.is_empty() {
         return Ok(());
     }
@@ -195,11 +313,11 @@ pub fn set_own(g: &Game, w: What, on: bool) -> Result<()> {
     }
     let mut tx = Deploy::new(g.dir());
     if on {
-        let there: Vec<_> = places(g, w, None).into_iter().filter(|(_, p)| exists(p)).collect();
+        let there: Vec<_> = places(g, w, None).into_iter().filter(|p| exists(&p.at)).collect();
         if places(g, w, None).is_empty() && !(w == What::Settings && g.loader == Loader::Smapi) {
             bail!("{}", tr!("the app doesn't know where this game keeps them", "o app não sabe onde este jogo guarda isso"));
         }
-        for (name, at) in there {
+        for Place { name, at, .. } in there {
             copy_all(&mut tx, &at, &store(g, w).join("0").join(name))?;
         }
         recs.kept += 1;
@@ -244,4 +362,34 @@ pub fn restore(g: &Game, recs: &mut Records) -> Result<()> {
     }
     tidy(g, What::Saves);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_names_of_files() {
+        for (n, p) in [("a.sav", "*.sav"), ("A.SAV", "a.sav"), ("save_12.dat", "save_*.d?t"), ("x", "*"), ("autosave.sav.bak", "*save*bak")] {
+            assert!(matches(n, p), "{n} {p}");
+        }
+        for (n, p) in [("a.sav2", "*.sav"), ("save.dat", "save_*.dat"), ("ab", "?"), ("", "?")] {
+            assert!(!matches(n, p), "{n} {p}");
+        }
+    }
+
+    #[test]
+    fn the_list_of_places_is_whole() {
+        let mut t = String::new();
+        flate2::read::GzDecoder::new(&include_bytes!("../assets/saves.txt.gz")[..]).read_to_string(&mut t).unwrap();
+        assert!(t.lines().count() > 9000);
+        for l in t.lines() {
+            let mut parts = l.split('\t');
+            assert!(parts.next().unwrap().parse::<u32>().is_ok(), "{l}");
+            for p in parts {
+                let path = p.strip_prefix("w ").or(p.strip_prefix("l ")).unwrap();
+                assert!(records::is_safe(path) && !["Documents", "AppData", "Saved Games", "home", "game"].contains(&path) && !path.ends_with('/') && !path.starts_with(['/', '*']), "{l}");
+            }
+        }
+    }
 }

@@ -3,12 +3,13 @@
 
 use crate::deploy::{Deploy, exists};
 use crate::games::Game;
-use crate::sets::{self, What};
+use crate::sets::{self, Place, What};
 use crate::{mods, profiles, records};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// How many copies of each kind stay.
@@ -43,6 +44,9 @@ pub struct Copy {
     pub mods: usize,
     pub profile: String,
     pub print: Print,
+    /// The places that it has (`Place::key`). Copies from before the list of save places don't say.
+    #[serde(default)]
+    pub places: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -74,15 +78,16 @@ fn save(g: &Game, i: &Index) -> Result<()> {
     Ok(fs::rename(tmp, d.join("index.json"))?)
 }
 
-/// Name of each place in a copy, and where it is. A folder that is a link counts as what it points to.
-fn places(g: &Game) -> Vec<(String, PathBuf)> {
-    sets::places(g, What::Saves, None).into_iter().map(|(n, p)| (n, fs::canonicalize(&p).unwrap_or(p))).collect()
+/// The places of the saves; with `kept`, the ones that are in a copy. A folder that is a link counts as what it
+/// points to.
+fn places(g: &Game, kept: Option<&Path>) -> Vec<Place> {
+    sets::places(g, What::Saves, kept).into_iter().map(|p| Place { at: fs::canonicalize(&p.at).unwrap_or(p.at), ..p }).collect()
 }
 
 fn print(g: &Game) -> Print {
     let mut files = Vec::new();
-    for (_, p) in places(g).iter().filter(|(_, p)| exists(p)) {
-        crate::install::walk(p, &mut files);
+    for p in places(g, None).iter().filter(|p| exists(&p.at)) {
+        if p.at.is_file() { files.push(p.at.clone()) } else { crate::install::walk(&p.at, &mut files) }
     }
     let mut out = Print::default();
     for m in files.iter().filter_map(|f| f.metadata().ok()) {
@@ -153,8 +158,9 @@ fn copy(g: &Game, index: &mut Index, why: Why, before: Print, mods: usize) -> Re
         fs::remove_dir_all(&part)?;
     }
     let mut tx = Deploy::new(&part);
-    for (name, at) in places(g).iter().filter(|(_, p)| exists(p)) {
-        sets::copy_all(&mut tx, at, &part.join(name))?;
+    let all = places(g, None);
+    for p in all.iter().filter(|p| exists(&p.at)) {
+        sets::copy_all(&mut tx, &p.at, &part.join(&p.name))?;
     }
     // The game, Steam or a change of profile was writing them.
     if print(g) != before {
@@ -163,7 +169,7 @@ fn copy(g: &Game, index: &mut Index, why: Why, before: Print, mods: usize) -> Re
     tx.commit();
     fs::rename(&part, dir(g).join(n.to_string()))?;
     index.last = n;
-    index.copies.push(Copy { n, at: records::now(), why, mods, profile: profiles::names(g).swap_remove(0), print: before });
+    index.copies.push(Copy { n, at: records::now(), why, mods, profile: profiles::names(g).swap_remove(0), print: before, places: all.into_iter().map(|p| p.key).collect::<BTreeSet<_>>().into_iter().collect() });
     // The ones the user asked for don't make room for the others.
     let asked = why == Why::Asked;
     let same: Vec<u64> = index.copies.iter().filter(|c| (c.why == Why::Asked) == asked).map(|c| c.n).collect();
@@ -183,9 +189,15 @@ pub fn restore(g: &Game, n: u64) -> Result<()> {
         bail!("{}", tr!("close {} first", "feche {} antes", g.steam.name));
     }
     let from = dir(g).join(n.to_string());
-    if !list(g).iter().any(|c| c.n == n) {
+    let Some(copy) = list(g).into_iter().find(|c| c.n == n) else {
         bail!("{}", tr!("there is no copy {n} of the saves", "não existe a cópia {n} dos saves"));
+    };
+    // What the copy knew nothing about stays as it is.
+    let of_copy = |p: &Place| if copy.places.is_empty() { exists(&from.join(&p.name)) } else { copy.places.contains(&p.key) };
+    if !places(g, Some(&from)).iter().any(|p| exists(&from.join(&p.name))) {
+        bail!("{}", tr!("the app doesn't know any more where the saves of this copy go: they are in {}", "o app não sabe mais para onde vão os saves desta cópia: eles estão em {}", from.display()));
     }
+    let now: Vec<Place> = places(g, None).into_iter().filter(|p| exists(&p.at) && of_copy(p)).collect();
     // Out of the way: making room for the copy of now could take the one that is wanted.
     let hold = dir(g).join("restoring");
     if exists(&hold) {
@@ -194,17 +206,15 @@ pub fn restore(g: &Game, n: u64) -> Result<()> {
     fs::rename(&from, &hold)?;
     let result = (|| {
         if print(g).files > 0 {
-            now(g, Why::Restore)?;
+            self::now(g, Why::Restore)?;
         }
         let _lock = records::lock(g.steam.appid)?;
         let mut tx = Deploy::new(g.dir());
-        for (name, at) in places(g) {
-            if exists(&at) {
-                tx.set_aside(&at)?;
-            }
-            if exists(&hold.join(&name)) {
-                sets::copy_all(&mut tx, &hold.join(&name), &at)?;
-            }
+        for p in now {
+            tx.set_aside(&p.at)?;
+        }
+        for p in places(g, Some(&hold)).iter().filter(|p| exists(&hold.join(&p.name))) {
+            sets::copy_all(&mut tx, &hold.join(&p.name), &p.at)?;
         }
         tx.commit();
         Ok(())

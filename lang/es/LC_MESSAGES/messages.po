@@ -2252,3 +2252,6 @@ msgstr "Está desactivado en la lista de mods del propio juego. El juego lo hace
 
 msgid "Joined scripts"
 msgstr "Scripts juntados"
+
+msgid "the app doesn't know any more where the saves of this copy go: they are in {}"
+msgstr "la aplicación ya no sabe adónde van las partidas de esta copia: están en {}"

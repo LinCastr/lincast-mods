@@ -1817,6 +1817,48 @@ fn the_saves_are_copied_when_the_mods_change() {
     assert!(g.join("Mods").is_dir());
 }
 
+/// Games that the app has no definition of: the list of save places says where to look.
+#[test]
+fn saves_of_games_of_the_list() {
+    let h = Home::new("save-list");
+    // "w game/b1/Saved/SaveGames/*/*.sav" and "w game/b1/Saved/SaveGamesBackup".
+    let g = h.game(2358720, "BlackMythWukong", &["b1/Content/Paks/a.pak", "b1/Binaries/Win64/b1.exe"]);
+    prefix(&h, 2358720);
+    let user = g.join("B1/saved/SaveGames/765");
+    fs::rename(g.join("b1"), g.join("B1")).unwrap();
+    fs::create_dir_all(&user).unwrap();
+    fs::write(user.join("One.sav"), "one").unwrap();
+    fs::write(user.join("notes.txt"), "mine").unwrap();
+    h.ok(&["saves", "2358720", "copy"]);
+    let copy = h.0.join(".local/share/lin-mods/save-copies/2358720/1/game/B1/saved/SaveGames/765");
+    assert!(copy.join("One.sav").is_file() && !copy.join("notes.txt").exists());
+    fs::write(user.join("One.sav"), "changed").unwrap();
+    fs::write(user.join("Two.sav"), "two").unwrap();
+    h.ok(&["saves", "2358720", "use", "1"]);
+    assert_eq!((read(user.join("One.sav")).as_str(), user.join("Two.sav").exists(), read(user.join("notes.txt")).as_str()), ("one", false, "mine"));
+    // The one of before was copied, and has both.
+    h.ok(&["saves", "2358720", "use", "2"]);
+    assert_eq!((read(user.join("One.sav")).as_str(), read(user.join("Two.sav")).as_str()), ("changed", "two"));
+    // A copy from a version of the app that knew fewer places doesn't touch the others.
+    let index = h.0.join(".local/share/lin-mods/save-copies/2358720/index.json");
+    let text = read(index.clone()).replace("\"b1/", "\"x/").replace("game/b1/Saved/SaveGames/*/*.sav", "somewhere else");
+    fs::write(&index, text).unwrap();
+    fs::write(user.join("Two.sav"), "kept").unwrap();
+    h.ok(&["saves", "2358720", "use", "1"]);
+    assert_eq!(read(user.join("Two.sav")), "kept");
+    // A profile with its own.
+    h.ok(&["profiles", "2358720", "new", "Other"]);
+    h.ok(&["profiles", "2358720", "use", "Other"]);
+    h.ok(&["profiles", "2358720", "own", "saves", "on"]);
+    fs::write(user.join("One.sav"), "other").unwrap();
+    fs::remove_file(user.join("Two.sav")).unwrap();
+    h.ok(&["profiles", "2358720", "use", "Default"]);
+    assert_eq!(read(user.join("Two.sav")), "kept");
+    assert_ne!(read(user.join("One.sav")), "other");
+    h.ok(&["profiles", "2358720", "use", "Other"]);
+    assert_eq!((read(user.join("One.sav")).as_str(), user.join("Two.sav").exists()), ("other", false));
+}
+
 /// Steam writes the game's files over the ones of the mods, when it checks the game and when it updates it.
 #[test]
 fn files_that_steam_took_back_are_noticed() {

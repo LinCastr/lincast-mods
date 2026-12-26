@@ -20,6 +20,8 @@
 - And in Red Dead Redemption 2, for the mods of Lenny's Mod Loader (`lml/mods.xml`).
 - The saves are copied when the mods change, and the last 5 copies are kept: profile menu › "Copies of the saves…" goes
   back to one, or makes one now. `lin-mods saves <game>` does the same.
+- The app knows where almost 10,000 games of Steam keep their saves, from the list of Ludusavi: it copies them, and
+  profiles can have their own.
 - An update of the game, or "Verify integrity" in Steam, puts the game's files back over the ones of the mods and says
   nothing. The game's page now says which mods lost files, with a link to install them again.
 - "Keep this version", in the menu of a mod: no notice of a new one, and "Update all" skips it.

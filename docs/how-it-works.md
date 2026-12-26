@@ -94,7 +94,7 @@ keeps a record of every file it puts there, and this page says what that record 
 | Where | What |
 | --- | --- |
 | `~/.local/share/lin-mods/` | The records, one file per game; the downloads kept (you can choose another folder, or not keep them); collections; saves of profiles; `pages.json`, the mods you chose whose page is still to be clicked. |
-| `~/.local/share/lin-mods/save-copies/` | Copies of the saves, made when the mods changed and the saves are not the ones of the last copy. The last 5 stay, and the last 5 you asked for. The app only does it by itself up to 1 GB, and in games whose folder of saves it knows. |
+| `~/.local/share/lin-mods/save-copies/` | Copies of the saves, made when the mods changed and the saves are not the ones of the last copy. The last 5 stay, and the last 5 you asked for. The app only does it by itself up to 1 GB, and in games whose folder of saves it knows: the ones it has a definition of, Unity games, and the ones of the list of Ludusavi (`assets/saves.txt.gz`), which it reads without the internet. Going back to a copy only replaces what that copy has. |
 | `~/.config/lin-mods/` | Preferences, and the games you define. |
 | `~/.local/share/lin-mods/web/` | Cookies of the Nexus, when you use lin-mods' own window for its pages. Only your user can read them; **Sign out** in Settings deletes them. |
 | `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
