@@ -2292,9 +2292,6 @@ msgstr "No se pudo abrir {}: {e:#}"
 msgid "Nothing is joined."
 msgstr "Nada está unido."
 
-msgid "it is of a version of the game from before Shadow of the Erdtree"
-msgstr "es de una versión del juego anterior a Shadow of the Erdtree"
-
 msgid "it isn't a regulation.bin of ELDEN RING"
 msgstr "no es un regulation.bin de ELDEN RING"
 
@@ -2325,14 +2322,8 @@ msgstr "falta me3, y los mods lo necesitan: linmods loader {} me3"
 msgid "me3 would open the game with an old Windows folder, left in {}: move it to another place"
 msgstr "me3 abriría el juego con una carpeta antigua de Windows, que quedó en {}: muévela a otro lugar"
 
-msgid "only the scripts of The Witcher 3 and the tables of ELDEN RING (with me3) can be joined"
-msgstr "solo se pueden unir los scripts de The Witcher 3 y las tablas de ELDEN RING (con me3)"
-
 msgid "open Steam first: me3 starts the game, which needs Steam open"
 msgstr "abre Steam antes: quien inicia el juego es me3, y el juego necesita Steam abierto"
-
-msgid "the app doesn't know this kind of regulation.bin"
-msgstr "la app no conoce este tipo de regulation.bin"
 
 msgid "the file ends too early"
 msgstr "el archivo termina antes de tiempo"
@@ -2346,11 +2337,47 @@ msgstr "son de la versión {} del juego, y la tuya es la {}"
 msgid "too many rows"
 msgstr "demasiadas filas"
 
-msgid "{winner} changes the same values and wins, for being higher in the order: {some}{more}"
-msgstr "{winner} cambia los mismos valores y gana, por estar más arriba en el orden: {some}{more}"
-
 msgid "The mods need me3 (experimental)"
 msgstr "Los mods necesitan me3 (experimental)"
 
 msgid "Starts with me3 (experimental)"
 msgstr "Se abre con me3 (experimental)"
+
+msgid "only the scripts of The Witcher 3 and the files of ELDEN RING (with me3) can be joined"
+msgstr "solo se pueden unir los scripts de The Witcher 3 y los archivos de ELDEN RING (con me3)"
+
+msgid "{winner} changes the same values and wins, for being higher in the order: {some}"
+msgstr "{winner} cambia los mismos valores y gana, por estar más arriba en el orden: {some}"
+
+msgid "the game uses the {rel} of {winner}, because the app couldn't join the two: {e:#}"
+msgstr "el juego usa el {rel} de {winner}, porque la app no pudo unir los dos: {e:#}"
+
+msgid "the game has no file with this name"
+msgstr "el juego no tiene un archivo con ese nombre"
+
+msgid "its texts and events may be from version {version} of the game too, and undo what changed since"
+msgstr "sus textos y eventos también pueden ser de la versión {version} del juego, y deshacer lo que cambió desde entonces"
+
+msgid "its tables (regulation.bin) are from version {version} of the game, and the app brought them to {today}. If something is wrong in the game, look for a newer version of the mod"
+msgstr "sus tablas (regulation.bin) son de la versión {version} del juego, y la app las trajo a la {today}. Si algo va mal en el juego, busca una versión más nueva del mod"
+
+msgid "the game changed these values since, and the ones of the mod stay: {some}"
+msgstr "el juego cambió estos valores desde entonces, y quedan los del mod: {some}"
+
+msgid "the app doesn't know its fields"
+msgstr "la app no conoce sus campos"
+
+msgid "the app doesn't know this kind of file"
+msgstr "la app no conoce este tipo de archivo"
+
+msgid "the app doesn't know what changed in the game between the two"
+msgstr "la app no sabe qué cambió en el juego entre las dos"
+
+msgid "the game's archives (Data0.bhd) aren't there"
+msgstr "los archivos del juego (Data0.bhd) no están ahí"
+
+msgid "the game's own regulation.bin was changed"
+msgstr "el regulation.bin del propio juego fue modificado"
+
+msgid "they add names of their own to the same list"
+msgstr "añaden nombres propios a la misma lista"

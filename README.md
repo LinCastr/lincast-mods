@@ -99,6 +99,8 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
   MelonLoader.
 - **The Witcher 3**: the scripts that several mods change are joined, without Script Merger. Mods made for another version
   of the game are pointed out as soon as they are installed.
+- **ELDEN RING** (experimental): the game starts with me3, and the tables, texts and events that several mods change are
+  joined. Tables made for an older version of the game are brought up to date.
 - **Find a broken mod**: half of the mods go off at a time, you say whether the problem is still there,
   and the app narrows it down to one. Then everything goes back as it was.
 - **Restore to vanilla** sends every mod the app installed, and the loader if the app installed it, to
@@ -287,7 +289,10 @@ The app is young. Most games were tested with made-up mods, so a report from a r
 reference for how the Nexus links and loaders behave on Linux. Plugins are read and sorted by
 [libloot](https://github.com/loot/libloot) and libloadorder, with the lists of the
 [LOOT](https://loot.github.io) team. The tables of ELDEN RING are joined after the way of
-[Smithbox](https://github.com/vawser/Smithbox), with its definitions (GPL-3.0).
+[Smithbox](https://github.com/vawser/Smithbox), with its definitions, its list of what changed in each version of the
+game and its keys of the archives (GPL-3.0). The formats of the game's files were learned from
+[SoulsFormats](https://github.com/JKAnderson/SoulsFormats) and [fstools-rs](https://github.com/soulsmods/fstools-rs),
+and [oozextract](https://crates.io/crates/oozextract) opens the ones in Kraken.
 
 ## License
 

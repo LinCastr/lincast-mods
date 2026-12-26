@@ -90,8 +90,11 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/hades.rs` | Hades: reads `modfile.txt`, changes the game's files (Lua, SJSON, CSV) and keeps the clean ones (`Records::edited`). |
 | `src/darktide.rs` | Darktide: has the loader's own program (in Proton) make the game load the mods, after every update of it. |
 | `src/reloaded.rs` | Reloaded-II: its mods in `Reloaded-II/Mods/`, what they need (GitHub, GameBanana, its NuGet site), .NET in the prefix, `ReloadedII.json` and `AppConfig.json`. |
-| `src/me3.rs` | ELDEN RING and Nightreign: downloads me3, writes its profile (`me3/<appid>/`), joins the tables of the mods, and starts the game with it. |
+| `src/me3.rs` | ELDEN RING and Nightreign: downloads me3, writes its profile (`me3/<appid>/`), joins the tables, texts and events of the mods, and starts the game with it. |
 | `src/regulation.rs` | Reads, writes and merges `regulation.bin` by row and field, with `assets/eldenring.txt.gz` (made by `packaging/eldenring.py` from Smithbox's definitions). |
+| `src/regulation/upgrade.rs` | Brings the tables of a mod made for an older version to the game's, with `assets/eldenring-versions.zst` (same script). |
+| `src/texts.rs`, `events.rs` | ELDEN RING: join the texts (FMG) and the events (EMEVD) of several mods over the game's own. |
+| `src/archive.rs`, `bnd.rs`, `dcx.rs` | ELDEN RING's formats: the game's archives (BHD5, with `assets/eldenring-keys.txt`), containers and compression. |
 | `src/larian.rs` | Baldur's Gate 3: .pak headers and modsettings.lsx. |
 | `src/curated.rs`, `wabbajack.rs`, `bsa.rs` | What the author of a collection chose; Wabbajack lists; Bethesda archives. |
 | `src/gallery.rs` | The lists of Wabbajack's gallery (one JSON per author, read in parallel, cached). |
@@ -218,8 +221,9 @@ Next / open:
 - Releases: a tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which builds the AppImage and
   the binary and publishes them with that version's notes from `CHANGELOG.md`. Bump `Cargo.toml`,
   `Cargo.lock` and `packaging/aur/PKGBUILD` first. Only when the user asks.
-- ELDEN RING through me3 with `regulation.bin` merged is there as experimental, never tried in the game. Left: texts and
-  events, and mods of older versions (`docs/elden-ring-research.md`).
+- ELDEN RING through me3, with tables, texts and events joined and old tables brought up to date, is there as experimental,
+  never tried in the game. The archives' reader (`archive.rs`) was never tried on the real `Data*.bhd`. After an update of
+  the game, run `packaging/eldenring.py` with a new Smithbox (`docs/elden-ring-research.md`).
 - Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
   Elden Ring and Nightreign, Hades, Balatro, Project Zomboid, Darktide, Owlcat's games, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
   controller and Steam Deck, sharing a profile through Thunderstore, protontricks.

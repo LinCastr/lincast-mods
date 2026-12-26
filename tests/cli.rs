@@ -2703,7 +2703,7 @@ fn darktide_loads_the_mods() {
     // A Proton that does what the loader's program does, in the folder that it is given.
     let proton = h.0.join("Proton X");
     fs::create_dir_all(proton.join("files/share/fonts")).unwrap();
-    fs::write(proton.join("proton"), "#!/bin/sh\n[ \"$3\" = --patch ] || exit 1\nd=$(echo \"$4\" | sed 's/^Z://; s/\\\\/\\//g')\nprintf ' patch_999' >> \"$d/bundle_database.data\"\n").unwrap();
+    fs::write(proton.join("proton"), "#!/bin/sh\n[ \"$3\" = --patch ] || exit 1\nd=$(printf '%s' \"$4\" | sed 's/^Z://; s/\\\\/\\//g')\nprintf ' patch_999' >> \"$d/bundle_database.data\"\n").unwrap();
     fs::set_permissions(proton.join("proton"), fs::Permissions::from_mode(0o755)).unwrap();
     fs::write(p.parent().unwrap().join("config_info"), format!("X-1\n{}/files/share/fonts/\n", proton.display())).unwrap();
 
@@ -3057,11 +3057,16 @@ fn regulation(version: &str, rows: &[(i32, u32)]) -> Vec<u8> {
     }
     rows.iter().for_each(|(_, v)| t.extend(v.to_le_bytes()));
     t.extend(b"KIND\0\0\0");
+    container(version, "Prices.param", &t)
+}
+
+/// A BND4 with one file.
+fn container(version: &str, name: &str, t: &[u8]) -> Vec<u8> {
     let mut out = vec![0; 0x64];
     out[..4].copy_from_slice(b"BND4");
     (out[0xA], out[0xC], out[0x10], out[0x20], out[0x30], out[0x31]) = (1, 1, 0x40, 0x24, 1, 0x74);
     out[0x18..0x20].copy_from_slice(version.as_bytes());
-    out.extend("N:\\Prices.param\0".encode_utf16().flat_map(u16::to_le_bytes));
+    out.extend(format!("N:\\{name}\0").encode_utf16().flat_map(u16::to_le_bytes));
     let at = out.len() as u32;
     out[0x28..0x30].copy_from_slice(&u64::from(at).to_le_bytes());
     out[0x48..0x50].copy_from_slice(&(t.len() as u64).to_le_bytes());
@@ -3069,6 +3074,26 @@ fn regulation(version: &str, rows: &[(i32, u32)]) -> Vec<u8> {
     out[0x60] = 0x64;
     out.extend(t);
     out
+}
+
+/// A container with one list of texts (number, text), not compressed: the app takes it like this too.
+fn texts(all: &[(u32, &str)]) -> Vec<u8> {
+    let mut t = vec![0; 0x28];
+    (t[2], t[8]) = (2, 1);
+    let count = (all.len() as u32).to_le_bytes();
+    t[0xC..0x10].copy_from_slice(&count);
+    t[0x10..0x14].copy_from_slice(&count);
+    t[0x18..0x20].copy_from_slice(&(0x28 + all.len() as u64 * 16).to_le_bytes());
+    for (i, (id, _)) in all.iter().enumerate() {
+        [i as u32, *id, *id, 0].into_iter().for_each(|n| t.extend(n.to_le_bytes()));
+    }
+    let mut at = t.len() as u64 + all.len() as u64 * 8;
+    for (_, s) in all {
+        t.extend(at.to_le_bytes());
+        at += (s.len() as u64 + 1) * 2;
+    }
+    all.iter().for_each(|(_, s)| t.extend(format!("{s}\0").encode_utf16().flat_map(u16::to_le_bytes)));
+    container("07D7R6\0\0", "GoodsName.fmg", &t)
 }
 
 /// The rows of the one that the app wrote.
@@ -3151,6 +3176,32 @@ fn elden_ring_starts_with_me3() {
     assert_eq!(rows(), [(1, 11), (2, 20), (3, 30)]);
     h.ok(&["enable", "1245620", "Rich"]);
 
+    // Texts. The game's own come from its archives, which only the makers of the game can write: here they are already out.
+    fs::write(g.join("Game/Data0.bhd"), "list").unwrap();
+    let mark = format!("4 {}", fs::metadata(g.join("Game/Data0.bhd")).unwrap().modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs());
+    fs::create_dir_all(own.join("base/msg/engus")).unwrap();
+    fs::write(own.join("base/mark"), mark).unwrap();
+    fs::write(own.join("base/msg/engus/item.msgbnd.dcx"), texts(&[(1, "one"), (2, "two"), (3, "three")])).unwrap();
+    put("Names.zip", &[("msg/engus/item.msgbnd.dcx", &texts(&[(1, "ONE"), (2, "two"), (3, "THREE")]))]);
+    let both = own.join("joined/msg/engus/item.msgbnd.dcx");
+    assert!(!both.exists());
+    put("Words.zip", &[("msg/engus/item.msgbnd.dcx", &texts(&[(1, "one"), (2, "TWO"), (3, "tres")]))]);
+    let got = fs::read(&both).unwrap();
+    let start = got.windows(4).position(|w| w == b"DCA\0").unwrap() + 8;
+    let mut plain = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(&got[start..]), &mut plain).unwrap();
+    let has = |s: &str| plain.windows(s.len() * 2).any(|w| w == s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+    assert!(has("ONE") && has("TWO") && has("tres") && !has("THREE"));
+    let out = h.ok(&["problems", "1245620"]);
+    assert!(out.contains("Names: Words changes the same values and wins, for being higher in the order: msg/engus/item GoodsName 3"), "{out}");
+    assert!(!h.ok(&["conflicts", "1245620"]).contains("msgbnd"));
+    // What can't be joined is said, and the game gets the one that wins.
+    put("Broken.zip", &[("msg/engus/item.msgbnd.dcx", b"no")]);
+    assert!(!both.exists() && own.join("joined/regulation.bin").is_file());
+    assert!(h.ok(&["problems", "1245620"]).contains("Words: the game uses the msg/engus/item.msgbnd.dcx of Broken"));
+    h.ok(&["disable", "1245620", "Broken"]);
+    assert!(both.is_file());
+
     // Starting it.
     fs::copy("/bin/sleep", h.0.join("steam")).unwrap();
     let mut steam = Command::new(h.0.join("steam")).arg("60").spawn().unwrap();
@@ -3173,7 +3224,7 @@ fn elden_ring_starts_with_me3() {
     steam.wait().unwrap();
 
     // Without mods it doesn't need me3.
-    for m in ["Old", "Cheap", "Rich", "Fps"] {
+    for m in ["Old", "Cheap", "Rich", "Fps", "Names", "Words"] {
         h.ok(&["disable", "1245620", m]);
     }
     assert!(!own.exists());

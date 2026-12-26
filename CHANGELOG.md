@@ -54,10 +54,11 @@
 - Hades and Hades II: the app installs the mods and makes the changes that they ask for in the game's files, without Mod
   Importer. Every change is undone when no mod needs it.
 - ELDEN RING, experimental: "Play" starts the game with me3, which the app downloads when you ask, instead of ModEngine 2 and
-  Elden Mod Loader. When several mods bring a `regulation.bin`, the app makes one with the changes of all of them, says which
-  values two mods change, and leaves out the file of a mod made for another version of the game. The game with mods has a
-  save of its own.
-- ELDEN RING NIGHTREIGN, in the same way, without joining the tables.
+  Elden Mod Loader. When several mods change the tables (`regulation.bin`), the texts or the events, the app makes files
+  with the changes of all of them, and says which values two mods change. Tables made for an older version of the game are
+  brought to yours with only what the mod changed. The game with mods has a save of its own. Nobody has tried it in the game
+  yet: tell us if something is wrong.
+- ELDEN RING NIGHTREIGN, in the same way, without joining the files.
 - "Include dependencies", next to the button of each mod of the Nexus in Browse: downloads what its page says that it
   needs too, and what those need. It is off, and can't be marked when the page lists nothing that you don't have. The
   Nexus doesn't say which ones are optional: the app goes by the notes of the author, also when it asks after an install.

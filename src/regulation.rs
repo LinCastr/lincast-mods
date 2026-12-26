@@ -7,6 +7,12 @@
 //! The formats were learned from SoulsFormats, and the fields of the tables come from the definitions of Smithbox
 //! (GPL-3.0-or-later, Vawser and contributors, https://github.com/vawser/Smithbox): see `packaging/eldenring.py`.
 
+mod upgrade;
+
+pub use upgrade::upgrade;
+
+use crate::bnd::{Bnd, array, set, text_at, u64_at};
+use crate::dcx;
 use anyhow::{Context, Result, bail};
 use cbc::cipher::block_padding::{NoPadding, Pkcs7};
 use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit};
@@ -18,60 +24,16 @@ use std::sync::OnceLock;
 const KEY: [u8; 32] = [
     0x99, 0xBF, 0xFC, 0x36, 0x6A, 0x6B, 0xC8, 0xC6, 0xF5, 0x82, 0x7D, 0x09, 0x36, 0x02, 0xD6, 0x76, 0xC4, 0x28, 0x92, 0xA0, 0x1C, 0x20, 0x7F, 0xB0, 0x24, 0xD3, 0xAF, 0x4E, 0x49, 0x3F, 0xEF, 0x99,
 ];
-/// No regulation.bin comes near this size, unpacked.
-const MAX: u64 = 512 * 1024 * 1024;
 /// Its rows with the same number only make sense together.
 const GROUPED: &str = "randomappearparam";
-
-fn array<const N: usize>(b: &[u8], at: usize) -> Result<[u8; N]> {
-    let end = at.checked_add(N).context("bad offset")?;
-    Ok(b.get(at..end).with_context(|| tr!("the file ends too early", "o arquivo termina antes da hora"))?.try_into()?)
-}
-
-fn u32_at(b: &[u8], at: usize) -> Result<usize> {
-    Ok(u32::from_le_bytes(array(b, at)?) as usize)
-}
-
-fn u64_at(b: &[u8], at: usize) -> Result<usize> {
-    usize::try_from(u64::from_le_bytes(array(b, at)?)).context("bad offset")
-}
-
-fn set<const N: usize>(b: &mut [u8], at: usize, v: [u8; N]) {
-    b[at..at + N].copy_from_slice(&v);
-}
-
-/// Text up to its end, in bytes of one or two.
-fn text_at(b: &[u8], at: usize, wide: bool) -> Result<Vec<u8>> {
-    let b = b.get(at..).context("bad offset")?;
-    if wide {
-        return Ok(b.as_chunks::<2>().0.iter().take_while(|c| **c != [0, 0]).flatten().copied().collect());
-    }
-    Ok(b.iter().take_while(|c| **c != 0).copied().collect())
-}
-
-fn utf16(b: &[u8]) -> String {
-    String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())
-}
-
-/// A file of the container: where its header is, and its data.
-struct File {
-    header: usize,
-    name: String,
-    data: std::ops::Range<usize>,
-}
 
 pub struct Regulation {
     /// `None` when the file wasn't encrypted, which tools accept too.
     iv: Option<[u8; 16]>,
     packed: bool,
-    /// The container, unpacked.
-    raw: Vec<u8>,
     /// Of the game that the file was made for: 11601000 is 1.16.1.
     pub version: u64,
-    files: Vec<File>,
-    /// Where the size without compression and the offset are in the header of a file.
-    plain_size: Option<usize>,
-    offset: (usize, bool),
+    bnd: Bnd,
 }
 
 /// As the game shows it.
@@ -79,42 +41,9 @@ pub fn version_text(v: u64) -> String {
     format!("{}.{:02}.{}", v / 10_000_000, v / 100_000 % 100, v / 1000 % 100)
 }
 
-fn unpack(b: &[u8]) -> Result<Vec<u8>> {
-    if array::<4>(b, 0x28)? != *b"ZSTD" {
-        bail!("{}", tr!("it is of a version of the game from before Shadow of the Erdtree", "ele é de uma versão do jogo de antes do Shadow of the Erdtree"));
-    }
-    let size = u32::from_be_bytes(array(b, 0x20)?) as usize;
-    let data = b.get(0x4C..0x4C + size).context("bad size")?;
-    let mut out = Vec::new();
-    zstd::Decoder::new(data)?.take(MAX).read_to_end(&mut out)?;
-    Ok(out)
-}
-
-fn pack(raw: &[u8]) -> Result<Vec<u8>> {
-    const LEVEL: i32 = 15;
-    let data = zstd::bulk::compress(raw, LEVEL)?;
-    let mut out = Vec::with_capacity(data.len() + 0x60);
-    let be = |out: &mut Vec<u8>, all: &[u32]| all.iter().for_each(|v| out.extend(v.to_be_bytes()));
-    out.extend(b"DCX\0");
-    be(&mut out, &[0x11000, 0x18, 0x24, 0x44, 0x4C]);
-    out.extend(b"DCS\0");
-    be(&mut out, &[u32::try_from(raw.len())?, u32::try_from(data.len())?]);
-    out.extend(b"DCP\0ZSTD");
-    be(&mut out, &[0x20, (LEVEL as u32) << 24, 0, 0, 0, 0x10100]);
-    out.extend(b"DCA\0");
-    be(&mut out, &[8]);
-    out.extend(data);
-    pad(&mut out);
-    Ok(out)
-}
-
-fn pad(out: &mut Vec<u8>) {
-    out.resize(out.len().next_multiple_of(16), 0);
-}
-
 impl Regulation {
     pub fn read(bytes: &[u8]) -> Result<Regulation> {
-        let (iv, plain) = if bytes.starts_with(b"DCX\0") || bytes.starts_with(b"BND4") {
+        let (iv, plain) = if dcx::is(bytes) || bytes.starts_with(b"BND4") {
             (None, bytes.to_vec())
         } else {
             let iv = array::<16>(bytes, 0)?;
@@ -123,79 +52,41 @@ impl Regulation {
             cbc::Decryptor::<aes::Aes256>::new(&KEY.into(), &iv.into()).decrypt_padded_mut::<NoPadding>(&mut rest).map_err(|e| anyhow::anyhow!("{e}"))?;
             (Some(iv), rest)
         };
-        let packed = plain.starts_with(b"DCX\0");
-        let raw = if packed { unpack(&plain)? } else { plain };
+        let packed = dcx::is(&plain);
+        let raw = if packed { dcx::unpack(&plain)? } else { plain };
         if !raw.starts_with(b"BND4") {
             bail!("{}", tr!("it isn't a regulation.bin of ELDEN RING", "não é um regulation.bin do ELDEN RING"));
         }
-        array::<0x40>(&raw, 0)?;
-        // Big endian, or the bits the other way around: files of other games.
-        if raw.get(9..11) != Some(&[0, 1]) || array::<8>(&raw, 0x10)? != 0x40u64.to_le_bytes() || raw.get(0x30) != Some(&1) {
-            bail!("{}", tr!("the app doesn't know this kind of regulation.bin", "o app não conhece este tipo de regulation.bin"));
-        }
-        let version = String::from_utf8_lossy(&raw[0x18..0x20]).trim_end_matches('\0').parse().context("bad version")?;
-        let format = raw[0x31].reverse_bits();
-        let (ids, names, long, sizes) = (format & 2 != 0, format & 0b1100 != 0, format & 0x10 != 0, format & 0x20 != 0);
-        let at_offset = 0x10 + if sizes { 8 } else { 0 };
-        let at_name = at_offset + if long { 8 } else { 4 } + if ids { 4 } else { 0 };
-        let size = u64_at(&raw, 0x20)?;
-        if format & 1 != 0 || !names || size != at_name + 4 {
-            bail!("{}", tr!("the app doesn't know this kind of regulation.bin", "o app não conhece este tipo de regulation.bin"));
-        }
-        let mut files = Vec::new();
-        for i in 0..u32_at(&raw, 0xC)? {
-            let header = 0x40 + i * size;
-            let start = if long { u64_at(&raw, header + at_offset)? } else { u32_at(&raw, header + at_offset)? };
-            let data = start..start.checked_add(u64_at(&raw, header + 8)?).context("bad offset")?;
-            raw.get(data.clone()).context("bad offset")?;
-            // The bits of the flags are the other way around: this one is "compressed".
-            if raw.get(header).is_none_or(|f| f & 0x80 != 0) {
-                bail!("{}", tr!("the app doesn't know this kind of regulation.bin", "o app não conhece este tipo de regulation.bin"));
-            }
-            files.push(File { header, name: utf16(&text_at(&raw, u32_at(&raw, header + at_name)?, true)?), data });
-        }
-        Ok(Regulation { iv, packed, raw, version, files, plain_size: sizes.then_some(0x10), offset: (at_offset, long) })
+        let version = String::from_utf8_lossy(&array::<8>(&raw, 0x18)?).trim_end_matches('\0').parse().context("bad version")?;
+        Ok(Regulation { iv, packed, version, bnd: Bnd::read(raw)? })
     }
 
     /// The same file with other tables in the place of some.
     fn write(&self, new: &HashMap<usize, Vec<u8>>) -> Result<Vec<u8>> {
-        let mut out = self.raw.get(..u64_at(&self.raw, 0x28)?).context("bad offset")?.to_vec();
-        for (i, f) in self.files.iter().enumerate() {
-            let data = new.get(&i).map_or(&self.raw[f.data.clone()], |v| v);
-            if !data.is_empty() {
-                pad(&mut out);
-            }
-            let (at, size) = (out.len() as u64, data.len() as u64);
-            out.extend(data);
-            set(&mut out, f.header + 8, size.to_le_bytes());
-            if let Some(p) = self.plain_size {
-                set(&mut out, f.header + p, size.to_le_bytes());
-            }
-            match self.offset {
-                (o, true) => set(&mut out, f.header + o, at.to_le_bytes()),
-                (o, false) => set(&mut out, f.header + o, u32::try_from(at)?.to_le_bytes()),
-            }
-        }
-        let out = if self.packed { pack(&out)? } else { out };
+        let out = self.bnd.write(new)?;
+        let out = if self.packed { dcx::zstd(&out)? } else { out };
         let Some(iv) = self.iv else { return Ok(out) };
         let coded = cbc::Encryptor::<aes::Aes256>::new(&KEY.into(), &iv.into()).encrypt_padded_vec_mut::<Pkcs7>(&out);
         Ok([&iv[..], &coded].concat())
     }
 
+    /// The same, to go on working with it.
+    fn with(&self, new: &HashMap<usize, Vec<u8>>) -> Result<Regulation> {
+        Ok(Regulation { iv: self.iv, packed: self.packed, version: self.version, bnd: Bnd::read(self.bnd.write(new)?)? })
+    }
+
     /// Name of the table → its place.
     fn tables(&self) -> HashMap<String, usize> {
-        let name = |f: &File| f.name.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
-        self.files.iter().enumerate().filter_map(|(i, f)| Some((name(f).strip_suffix(".param")?.to_string(), i))).collect()
+        self.bnd.places(".param")
     }
 
     /// The name with its letter case.
     fn title(&self, i: usize) -> String {
-        let n = self.files[i].name.rsplit(['\\', '/']).next().unwrap_or_default();
-        n.get(..n.len().saturating_sub(".param".len())).unwrap_or(n).to_string()
+        self.bnd.title(i)
     }
 
     fn data(&self, i: usize) -> &[u8] {
-        &self.raw[self.files[i].data.clone()]
+        self.bnd.data(i)
     }
 }
 
@@ -207,6 +98,7 @@ struct Row {
 }
 
 /// A .param file, in the only format that ELDEN RING uses.
+#[derive(Clone)]
 struct Table {
     head: [u8; 0x40],
     kind: String,
@@ -282,6 +174,19 @@ impl Table {
         Ok(out)
     }
 
+    fn same_rows(&self, other: &Table) -> bool {
+        self.rows.len() == other.rows.len() && self.rows.iter().zip(&other.rows).all(|(a, b)| a.id == b.id && a.data == b.data)
+    }
+
+    /// The size of a row, for a table where it can't be measured: with one row there may be something after it.
+    fn of_size(mut self, size: usize) -> Table {
+        if self.rows.len() < 2 && (self.rows.is_empty() || self.size > size) {
+            self.rows.iter_mut().for_each(|r| r.data.truncate(size));
+            self.size = size;
+        }
+        self
+    }
+
     /// Rows of the size of the game's: old tools saved some shorter than the game reads them.
     fn fit(&mut self, base: &Table) -> Result<()> {
         if self.kind != base.kind || (self.size > base.size && !base.rows.is_empty()) {
@@ -339,6 +244,10 @@ impl Table {
 /// A field of a row: some bytes, or some bits of them.
 struct Field {
     name: &'static str,
+    /// As in the definitions: "s32".
+    kind: &'static str,
+    /// Several values, one after the other.
+    array: bool,
     at: usize,
     len: usize,
     /// Which bits, when it doesn't have the bytes for itself.
@@ -355,12 +264,32 @@ impl Field {
     }
 
     fn put(&self, to: &mut [u8], from: &[u8]) {
-        let m = self.mask.unwrap_or(u32::MAX).to_le_bytes();
-        for i in 0..self.len {
-            let m = if self.mask.is_some() { m[i] } else { 0xFF };
-            let at = self.at + i;
-            to[at] = (to[at] & !m) | (from[at] & m);
+        self.put_value(to, &from[self.at..self.at + self.len]);
+    }
+
+    /// Bytes of the field alone, with the bits in their place.
+    fn put_value(&self, to: &mut [u8], value: &[u8]) {
+        let masks = self.mask.unwrap_or(u32::MAX).to_le_bytes();
+        for (i, (to, from)) in to[self.at..self.at + self.len].iter_mut().zip(value).enumerate() {
+            let m = if self.mask.is_some() { masks[i] } else { 0xFF };
+            *to = (*to & !m) | (from & m);
         }
+    }
+
+    /// What `put_value` takes to put this field of a row in the place of `like`, which is the same in another version.
+    fn value(&self, row: &[u8], like: &Field) -> Vec<u8> {
+        let b = &row[self.at..self.at + self.len];
+        let (Some(from), Some(to)) = (self.mask, like.mask) else { return b.to_vec() };
+        let mut all = [0; 4];
+        all[..b.len()].copy_from_slice(b);
+        let bits = (u32::from_le_bytes(all) & from) >> from.trailing_zeros();
+        (bits << to.trailing_zeros()).to_le_bytes()[..like.len].to_vec()
+    }
+
+    /// Can a value go from one to the other as it is?
+    fn alike(&self, other: &Field) -> bool {
+        let bits = |f: &Field| f.mask.map(u32::count_ones);
+        (self.kind, self.len, self.array, bits(self)) == (other.kind, other.len, other.array, bits(other))
     }
 }
 
@@ -410,15 +339,15 @@ fn fields(kind: &str, version: u64, size: usize) -> Option<Vec<Field>> {
             };
             shared = Some((place, all, used + bits));
             let mask = (u64::MAX >> (64 - bits.clamp(1, 32)) << used) as u32;
-            out.push(Field { name: name.trim(), at: place, len, mask: Some(mask) });
+            out.push(Field { name: name.trim(), kind: ty, array: false, at: place, len, mask: Some(mask) });
             continue;
         }
         shared = None;
-        let (name, count) = match name.split_once('[') {
-            Some((n, c)) => (n, c.trim_end_matches(']').parse().ok()?),
-            None => (name, 1),
+        let (name, count, array) = match name.split_once('[') {
+            Some((n, c)) => (n, c.trim_end_matches(']').parse().ok()?, c != "1]"),
+            None => (name, 1, false),
         };
-        out.push(Field { name: name.trim(), at, len: len * count, mask: None });
+        out.push(Field { name: name.trim(), kind: ty, array, at, len: len * count, mask: None });
         at += len * count;
     }
     (at == size).then_some(out)
@@ -524,7 +453,7 @@ pub fn merge(base: &Regulation, mods: &[Regulation]) -> Result<Merged> {
         for (i, d) in &other {
             match Table::read(d).and_then(|mut t| t.fit(&table).map(|()| t)) {
                 // Saved again by a tool, but with the same in it.
-                Ok(t) if t.rows.len() == table.rows.len() && t.rows.iter().zip(&table.rows).all(|(a, b)| a.id == b.id && a.data == b.data) => {}
+                Ok(t) if t.same_rows(&table) => {}
                 Ok(t) => changed.push((*i, t)),
                 Err(e) => out.push((*i, name.clone(), format!("{e:#}"))),
             }
@@ -554,11 +483,11 @@ pub fn merge(base: &Regulation, mods: &[Regulation]) -> Result<Merged> {
 mod tests {
     use super::*;
 
-    const KIND: &str = "BEHAVIOR_PARAM_ST";
-    const VERSION: u64 = 11_601_000;
+    pub(super) const KIND: &str = "BEHAVIOR_PARAM_ST";
+    pub(super) const VERSION: u64 = 11_601_000;
 
     /// A row of BehaviorParam: which attack, and what it costs.
-    fn row(id: i32, attack: i32, stamina: i32) -> Row {
+    pub(super) fn row(id: i32, attack: i32, stamina: i32) -> Row {
         let mut data = vec![0; size(KIND)];
         for f in fields(KIND, VERSION, size(KIND)).unwrap() {
             match f.name {
@@ -570,36 +499,21 @@ mod tests {
         Row { id, name: Vec::new(), data }
     }
 
-    fn size(kind: &str) -> usize {
+    pub(super) fn size(kind: &str) -> usize {
         (1..4096).find(|n| fields(kind, VERSION, *n).is_some()).unwrap()
     }
 
-    fn table(kind: &str, rows: Vec<Row>) -> Vec<u8> {
+    pub(super) fn table(kind: &str, rows: Vec<Row>) -> Vec<u8> {
         let mut head = [0; 0x40];
         (head[0x2D], head[0x2E]) = (0x85, 1);
         Table { head, kind: kind.into(), wide: true, size: 0, rows }.write().unwrap()
     }
 
-    fn container(version: u64, files: &[(&str, Vec<u8>)]) -> Regulation {
-        let mut raw = vec![0; 0x40 + files.len() * 0x24];
-        raw[..4].copy_from_slice(b"BND4");
-        (raw[0xA], raw[0x30], raw[0x31]) = (1, 1, 0x74);
-        set(&mut raw, 0xC, (files.len() as u32).to_le_bytes());
-        set(&mut raw, 0x10, 0x40u64.to_le_bytes());
-        raw[0x18..0x20].copy_from_slice(version.to_string().as_bytes());
-        set(&mut raw, 0x20, 0x24u64.to_le_bytes());
-        for (i, (name, _)) in files.iter().enumerate() {
-            let at = raw.len() as u32;
-            set(&mut raw, 0x40 + i * 0x24, [0x40, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]);
-            set(&mut raw, 0x40 + i * 0x24 + 0x20, at.to_le_bytes());
-            raw.extend(format!("N:\\GR\\data\\{name}.param\0").encode_utf16().flat_map(u16::to_le_bytes));
-        }
-        let end = raw.len() as u64;
-        set(&mut raw, 0x28, end.to_le_bytes());
-        let empty = Regulation::read(&raw).unwrap();
-        let new = files.iter().enumerate().map(|(i, (_, d))| (i, d.clone())).collect();
-        let all = Regulation { iv: Some([7; 16]), packed: true, ..empty };
-        Regulation::read(&all.write(&new).unwrap()).unwrap()
+    pub(super) fn container(version: u64, files: &[(&str, Vec<u8>)]) -> Regulation {
+        let names: Vec<(String, Vec<u8>)> = files.iter().map(|(n, d)| (format!("{n}.param"), d.clone())).collect();
+        let files: Vec<(&str, Vec<u8>)> = names.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+        let all = Regulation { iv: Some([7; 16]), packed: true, version, bnd: crate::bnd::container(&version.to_string(), &files) };
+        Regulation::read(&all.write(&HashMap::new()).unwrap()).unwrap()
     }
 
     fn with(rows: Vec<Row>) -> Regulation {
@@ -617,7 +531,7 @@ mod tests {
         assert_eq!((r.version, r.iv, r.packed), (VERSION, Some([7; 16]), true));
         assert_eq!(version_text(r.version), "1.16.1");
         let again = Regulation::read(&r.write(&HashMap::new()).unwrap()).unwrap();
-        assert!(again.raw == r.raw);
+        assert!(again.bnd.raw() == r.bnd.raw());
         assert!(Regulation::read(b"not a regulation at all, but longer than its key").is_err());
         assert!(Regulation::read(b"x").is_err());
     }
@@ -625,8 +539,8 @@ mod tests {
     #[test]
     fn a_file_cut_anywhere_is_an_error() {
         let r = with(vec![row(1, 10, 5), row(2, 20, 5)]);
-        for n in 0..r.raw.len() {
-            let _ = Regulation::read(&r.raw[..n]).map(|cut| merge(&r, &[cut]));
+        for n in 0..r.bnd.raw().len() {
+            let _ = Regulation::read(&r.bnd.raw()[..n]).map(|cut| merge(&r, &[cut]));
         }
         let t = table(KIND, vec![row(1, 10, 5), row(2, 20, 5)]);
         for n in 0..t.len() {

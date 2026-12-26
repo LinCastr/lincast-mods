@@ -3202,9 +3202,9 @@ export component AppWindow inherits Window {
     in property <[OrderItem]> order;
     // The Witcher 3: the scripts that several mods change are joined.
     in property <bool> scripts;
-    // ELDEN RING: the same, with the tables of regulation.bin.
+    // ELDEN RING: the same, with the tables, the texts and the events.
     in property <bool> tables;
-    property <string> join-text: tables ? @tr("Join the tables that several mods change") : @tr("Join the scripts that several mods change");
+    property <string> join-text: tables ? @tr("Join the files that several mods change") : @tr("Join the scripts that several mods change");
     in-out property <bool> scripts-join;
     in property <[string]> scripts-joined;
     callback join-scripts(bool);
@@ -4326,7 +4326,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     if root.order.length > 1 && root.scripts: Text {
-                        text: root.tables ? @tr("Weapons, enemies and prices are in one file, regulation.bin. The app makes one with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental.") : @tr("The game uses one copy of each script. When two mods change different parts of it, the app makes one with both.");
+                        text: root.tables ? @tr("Mods change the same few files: the tables (weapons, enemies, prices), the texts and the events. The app makes one of each with the changes of all the mods; for the same value, the mod higher in the list wins. Experimental.") : @tr("The game uses one copy of each script. When two mods change different parts of it, the app makes one with both.");
                         color: Theme.faint;
                         font-size: 12px;
                         wrap: word-wrap;

@@ -65,12 +65,22 @@ that version the mod must be refused or marked, never merged in silence.
 
 ## What is done
 
-1 and 2 of the proposal below, as experimental: `src/me3.rs` and `src/regulation.rs`, with the definitions that
-`packaging/eldenring.py` takes from Smithbox. Nightreign starts with me3 too, without the merge. The mods stay in
-`Game/mod` and `Game/mods`, as before, and me3 reads them from there. Seamless Co-op alone keeps its own launcher.
+1 to 4 of the proposal below, as experimental, with what `packaging/eldenring.py` takes from Smithbox: `src/me3.rs`,
+`src/regulation.rs`, `src/regulation/upgrade.rs`, `src/texts.rs`, `src/events.rs` and `src/archive.rs`. Nightreign starts with
+me3 too, without joining. The mods stay in `Game/mod` and `Game/mods`, as before, and me3 reads them from there. Seamless Co-op
+alone keeps its own launcher.
 
-Tested with files made for it, and with the real me3 up to the point where it calls Proton. **Not tested in the game**, nor
-with a `regulation.bin` of the game: the four questions at the end are still open.
+- An event belongs to the mod that changed it, whole. Only events 0 and 50, where every mod adds a line to start its own, are
+  joined line by line.
+- 185 of the 194 tables of 1.16.1 (in the file of a real mod, which changes the other 9) were taken back to 1.00 step by step, and
+  every hash of Smithbox that was checked on the way matched.
+  A mod made for 1.10.1 and brought back to 1.16.1 differs from the game's file only in what it changed.
+- Texts and events have no version in them. Between tools, events also differ in numbers that the game doesn't use, which are
+  ignored.
+
+Tested with files made for it, with the files of real mods, and with the real me3 up to the point where it calls Proton. **Not
+tested in the game**: the four questions at the end are still open. Nor were the archives of the game (`Data*.bhd`) read yet: the
+reader was tested with one made for it.
 
 ## Proposal for linmods
 

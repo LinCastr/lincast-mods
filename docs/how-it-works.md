@@ -123,10 +123,17 @@ GitHub when you ask. The game folder keeps only the files of the mods, in `Game/
 `~/.local/share/linmods/me3/`: the program, and for each game
 
 - `linmods.me3`, the list of what to load, written again when the mods change;
-- `joined/regulation.bin`, in ELDEN RING, when two or more mods bring one, or when one can't be used as it is: today's file of the
-  game with what each mod changes in it. For the same value of the same row, the mod higher in the Order tab wins, and the app
-  says which values those are. The file of a mod made for another version of the game stays out, because it would undo the update.
-  The Order tab turns this off.
+- `joined/`, in ELDEN RING: the files that two or more mods bring, made again from the game's own with what each mod changes.
+  In `regulation.bin` (weapons, enemies, prices) that goes value by value, in `msg/` text by text, and in `event/` event by
+  event. For the same one, the mod higher in the Order tab wins, and the app says which ones those are. The Order tab turns
+  this off;
+- `base/`: the game's own texts and events, taken out of its archives (`Data0.bdt` and the others), which are only read.
+
+A `regulation.bin` made for an older version of the game would undo its updates. The app knows what changed in the tables in each
+version since 1.00, goes back to the one that the mod was made for, finds what the mod changed there, and brings only that to your
+version. It says so on the game's page, with the values that the game changed too. The file stays out when it is for a version
+that the app doesn't know, or when the game's own file was changed. Texts and events don't say their version: when they come with
+old tables, the app warns that they may be old too.
 
 Good to know:
 
