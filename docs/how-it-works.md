@@ -21,8 +21,12 @@ keeps a record of every file it puts there, and this page says what that record 
 
 - Reloaded-II and its mods go to `Reloaded-II/` in the game folder. A DLL with the name of one that the game loads
   (`winmm.dll`) starts it, from beside the game's program. Turning "Reloaded-II" off in the list gives the plain game.
-- What these mods need only has its last version, made for the last version of the mod. When something has to be
-  downloaded and the author has a newer version of the mod on GitHub, the app offers that one instead of your file.
+- What these mods need comes in its last version, which their authors only try with the last version of the mod. When
+  something has to be downloaded and the author has a newer version of the mod on GitHub, the app offers that one
+  instead of your file.
+- `Reloaded.Hooks`, which most of these mods need, has a problem that makes games crash in Proton. Until its author
+  releases the fix ([Reloaded.Hooks#32](https://github.com/Reloaded-Project/Reloaded.Hooks/pull/32)), the app makes the
+  same change in the copy it installs (`x64/Reloaded.Hooks.dll`). It only does so in the version that it knows.
 - A mod for Reloaded-II that needs something which isn't there doesn't load, nor do the ones that need it: Reloaded-II
   itself would load none.
 

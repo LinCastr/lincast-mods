@@ -111,12 +111,42 @@ pub fn inside(root: &Path) -> Vec<(PathBuf, Config)> {
     out
 }
 
-/// Where each file of a mod goes in the game folder.
+/// The library that other mods change the game's code with. For its jumps it takes any address below 4 GB, but from
+/// 2 GB up a jump is a byte longer than the room it was given, and breaks the instruction after it. In Wine it does get
+/// those addresses, and the game crashes. This is Reloaded-Project/Reloaded.Hooks#32, not released yet: the two calls
+/// that ask for an address, in .NET code and in the machine code beside it. Another version is left as it is.
+fn mend_hooks(dll: &[u8]) -> Option<Vec<u8>> {
+    // (1, uint.MaxValue, alignment 4), as `ldc.i4.1; conv.i; ldc.i4.m1; conv.u`, becomes (1, uint.MaxValue >> 1).
+    const IL: (&[u8], &[u8]) = (&[0x17, 0xd3, 0x15, 0xe0, 0x1a, 0x28], &[0x17, 0x15, 0x17, 0x64, 0x1a, 0x28]);
+    // mov ecx, 8; mov edx, 1; mov r8d, 0xffffffff; mov r9d, 4
+    const X64: (&[u8], &[u8]) = (
+        &[0xb9, 8, 0, 0, 0, 0xba, 1, 0, 0, 0, 0x41, 0xb8, 0xff, 0xff, 0xff, 0xff, 0x41, 0xb9, 4, 0, 0, 0],
+        &[0xb9, 8, 0, 0, 0, 0xba, 1, 0, 0, 0, 0x41, 0xb8, 0xff, 0xff, 0xff, 0x7f, 0x41, 0xb9, 4, 0, 0, 0],
+    );
+    let mut out = dll.to_vec();
+    for (old, new) in [IL, X64] {
+        let at: Vec<usize> = dll.windows(old.len()).enumerate().filter(|(_, w)| *w == old).map(|(i, _)| i).collect();
+        if at.len() != 2 {
+            return None;
+        }
+        at.iter().for_each(|&i| out[i..i + new.len()].copy_from_slice(new));
+    }
+    Some(out)
+}
+
+/// Where each file of a mod goes in the game folder. The mods are still in a temporary folder.
 pub fn files_of(found: &[(PathBuf, Config)]) -> Vec<(PathBuf, PathBuf)> {
     let mut out = Vec::new();
     for (dir, c) in found {
         let mut files = Vec::new();
         walk(dir, &mut files);
+        if c.id.eq_ignore_ascii_case("reloaded.sharedlib.hooks") {
+            let dll = dir.join("x64/Reloaded.Hooks.dll");
+            match fs::read(&dll).ok().and_then(|b| mend_hooks(&b)) {
+                Some(b) => fs::write(&dll, b).unwrap_or_else(|e| crate::log::line(&format!("{}: {e}", dll.display()))),
+                None => crate::log::line(&format!("{} {}: not the version with the known problem", c.id, c.version)),
+            }
+        }
         let to = Path::new(DIR).join("Mods").join(&c.id);
         out.extend(files.into_iter().filter_map(|f| Some((f.clone(), to.join(f.strip_prefix(dir).ok()?)))));
     }
@@ -440,8 +470,8 @@ pub struct Newer {
     asset: Asset,
 }
 
-/// The mods that others need only have their last version, made for the last version of this one too: with an old
-/// file, the game may crash. Reloaded-II's own program updates them all as it opens.
+/// The mods that others need come in their last version, which the authors only try with the last version of this one.
+/// Reloaded-II's own program updates them all as it opens.
 pub fn newer(new: &[Config]) -> Option<Newer> {
     let [c] = new else { return None };
     let mut all = github_assets(c.home.as_ref()?, None).inspect_err(|e| crate::log::line(&format!("{}: {e:#}", c.id))).ok()?;
@@ -738,6 +768,18 @@ mod tests {
         let (load, left) = order(&all);
         assert_eq!(load, ["hooks", "essentials", "femc", "b", "a"]);
         assert_eq!(left, ["alone", "on.alone"]);
+    }
+
+    #[test]
+    fn mends_only_the_version_it_knows() {
+        let il = [0x17u8, 0xd3, 0x15, 0xe0, 0x1a, 0x28];
+        let x64 = [0xb9u8, 8, 0, 0, 0, 0xba, 1, 0, 0, 0, 0x41, 0xb8, 0xff, 0xff, 0xff, 0xff, 0x41, 0xb9, 4, 0, 0, 0];
+        let dll = [&b"MZ"[..], &x64, b"a", &x64, b"b", &il, b"c", &il, b"d"].concat();
+        let new = mend_hooks(&dll).unwrap();
+        let changed: Vec<(usize, u8)> = dll.iter().zip(&new).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (_, b))| (i, *b)).collect();
+        assert_eq!(changed, [(17, 0x7f), (40, 0x7f), (49, 0x15), (50, 0x17), (51, 0x64), (56, 0x15), (57, 0x17), (58, 0x64)]);
+        assert!(new.len() == dll.len() && mend_hooks(&new).is_none());
+        assert!(mend_hooks(&[&il[..], &x64, &x64].concat()).is_none() && mend_hooks(b"").is_none());
     }
 
     #[test]

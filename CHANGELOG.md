@@ -36,7 +36,8 @@
   extracted says why.
 - Mods for Reloaded-II (Persona 3 Reload and others): lin-mods installs them, and offers to download the loader, .NET for
   the game's prefix, the mods that they need, and the last version of the mod itself when your file is an older one.
-  `lin-mods install --get` does the same. Only 64-bit games.
+  `lin-mods install --get` does the same. Only 64-bit games. A problem of Reloaded-II that made the games crash in
+  Proton is fixed as it is installed.
 - Fixed: games whose program isn't in the first folder of the game, like Persona 3 Reload, weren't seen as Proton games.
 - Fixed: long notices were cut, and went under the scrollbar.
 - Fixed: SMAPI downloaded from the Nexus said that it had no manifest.json. Now it installs SMAPI.
