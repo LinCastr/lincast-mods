@@ -224,7 +224,8 @@ Next / open:
   Elden Ring and Nightreign, Hades, Balatro, Project Zomboid, Darktide, Owlcat's games, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
   controller and Steam Deck, sharing a profile through Thunderstore, protontricks.
 - The GitHub repository is called linmods since 2026-12-26, and GitHub redirects the old address: don't create another
-  one called lincast-mods, or the redirect ends. The updater of 0.2.2 and older refuses downloads from the new address
-  (they update by hand), so the copies under the old names in the release can go.
+  one called lincast-mods or lin-mods, or the redirect ends. The updater of 0.2.4 and older refuses downloads from the
+  new address: those copies update by hand, unless the repository is called lin-mods again while they do. If it isn't, the
+  copies under the old names in the release can go.
 - Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md`) and Flatpak (`packaging/README.md`).
 - The AUR package has to be published by the user (`packaging/aur/PKGBUILD`).
