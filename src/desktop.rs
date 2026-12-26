@@ -67,6 +67,9 @@ pub fn refresh_desktop_file() {
     if fs::read(&icon).ok().as_deref() != Some(ICON_SVG.as_bytes()) {
         let _ = fs::create_dir_all(icon.parent().unwrap());
         let _ = fs::write(&icon, ICON_SVG);
+        // Desktops look for it in a cache, until the folder of the theme is newer than that.
+        let theme = icon.ancestors().nth(3).unwrap();
+        let _ = fs::File::open(theme).and_then(|d| d.set_modified(std::time::SystemTime::now()));
     }
     let file = apps_dir().join(DESKTOP_ID);
     let exists = file.is_file();
