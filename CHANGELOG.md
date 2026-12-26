@@ -65,6 +65,7 @@
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 - **The app is now called linmods** (it was lin-mods). Settings, mods, profiles and downloads move
   over the first time it opens.
+- A new icon.
 
 ## 0.2.4
 

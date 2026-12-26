@@ -63,7 +63,8 @@ fn icon_path() -> std::path::PathBuf {
 /// (e.g. the development one) take the links for itself.
 pub fn refresh_desktop_file() {
     let icon = icon_path();
-    if !icon.is_file() {
+    // Also when an update of the app brings another one.
+    if fs::read(&icon).ok().as_deref() != Some(ICON_SVG.as_bytes()) {
         let _ = fs::create_dir_all(icon.parent().unwrap());
         let _ = fs::write(&icon, ICON_SVG);
     }
