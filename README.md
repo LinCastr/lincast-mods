@@ -144,7 +144,7 @@ The [guide](docs/guide.md) goes on from there, with pictures: conflicts, profile
 - Icons, names, versions and authors, and a mark for where each mod came from.
 - **Update check** for the mods of the Nexus, Thunderstore and GameBanana. On the Nexus it goes by the file you have, so a
   change of number on the page alone is not an update.
-- **Missing dependencies**, with the pages to get them. Thunderstore's install by themselves.
+- **Missing dependencies**, with the pages to get them, or downloaded with the mod. Thunderstore's install by themselves.
 - **Turning off or removing** a mod that others need says which ones stop working, and which mods nobody needs any more.
 - Warns when a mod is installed twice, or was made for a different loader.
 - Warns when Proton will ignore the mod loader and **fixes it in one click**, in the game's own prefix.

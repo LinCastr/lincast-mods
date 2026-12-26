@@ -17,6 +17,8 @@ pub struct Want {
     pub mod_id: u64,
     pub name: String,
     pub have: Option<u64>,
+    /// Get what it needs too.
+    pub with_needs: bool,
 }
 
 /// Asks the site what the account can do: what the window offers depends on it.
@@ -129,6 +131,31 @@ pub fn one(ui: &AppWindow, game: Game, want: Want) {
     if !gamebanana::is(&want.domain) && !ready(ui) {
         return;
     }
+    if want.with_needs {
+        if !ui.get_nexus_premium() {
+            return many(ui, game, vec![want]);
+        }
+        // The others install by themselves; this one may have several files to choose from.
+        let weak = ui.as_weak();
+        set_progress(ui, tr!("Looking for the files…", "Procurando os arquivos…"));
+        std::thread::spawn(move || {
+            let mut all = with_needs(&game, vec![want.clone()]);
+            let failed = all.as_ref().err().map(|e| tr!("what the mods need: {e:#}", "o que os mods precisam: {e:#}"));
+            let others = all.as_mut().map(|a| a.drain(..a.len() - 1).collect::<Vec<_>>()).unwrap_or_default();
+            // First these, or the mod would arrive and ask for what is on its way.
+            if !others.is_empty() {
+                get(&weak, &game, others);
+            }
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if let Some(e) = failed {
+                    log::line(&e);
+                    set_msg(&ui, e, true);
+                }
+                one(&ui, game, Want { with_needs: false, ..want });
+            });
+        });
+        return;
+    }
     set_progress(ui, tr!("Looking for the files of {}…", "Procurando os arquivos de {}…", want.name));
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -159,6 +186,22 @@ pub fn one(ui: &AppWindow, game: Game, want: Want) {
     });
 }
 
+/// Puts before the mods what they need, when that was asked for.
+fn with_needs(game: &Game, mut wants: Vec<Want>) -> anyhow::Result<Vec<Want>> {
+    let ids: Vec<u64> = wants.iter().filter(|w| w.with_needs).map(|w| w.mod_id).collect();
+    if ids.is_empty() {
+        return Ok(wants);
+    }
+    let needed = crate::deps::all_needed(game, &ids)?;
+    // One that was chosen and is needed by another goes with its own.
+    wants.sort_by_key(|w| !needed.iter().any(|(id, _)| *id == w.mod_id));
+    let domain = game.nexus_domain();
+    let new = needed.into_iter().filter(|(id, _)| !wants.iter().any(|w| w.mod_id == *id && !gamebanana::is(&w.domain)));
+    let mut all: Vec<Want> = new.map(|(mod_id, name)| Want { domain: domain.clone(), mod_id, name, have: None, with_needs: false }).collect();
+    all.append(&mut wants);
+    Ok(all)
+}
+
 /// Several at once: updates, or what a mod needs. With Premium they are downloaded and installed;
 /// otherwise their pages open, the next one when the one before arrives.
 pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
@@ -168,35 +211,41 @@ pub fn many(ui: &AppWindow, game: Game, wants: Vec<Want>) {
     set_progress(ui, tr!("Looking for the files…", "Procurando os arquivos…"));
     ui.set_busy(true);
     let weak = ui.as_weak();
-    std::thread::spawn(move || {
-        let key = nexus::load_key();
-        let all_direct = is_premium();
-        let (mut now, mut pages, mut unclear) = (Vec::new(), Vec::new(), Vec::new());
-        for w in wants {
-            let direct = all_direct || gamebanana::is(&w.domain);
-            let file_id = match find(&w, key.as_deref()) {
-                Ok(list) => match list.as_slice() {
-                    [Version { from: From::Nexus { source, .. }, .. }] => source.file_id,
-                    _ if !direct => ANY_FILE,
-                    _ => {
-                        unclear.push(tr!("{}: its page has several files; get it by itself to choose", "{}: a página dele tem vários arquivos; baixe ele sozinho para escolher", w.name));
-                        continue;
-                    }
-                },
-                Err(e) => {
-                    unclear.push(format!("{}: {e:#}", w.name));
+    std::thread::spawn(move || get(&weak, &game, wants));
+}
+
+fn get(weak: &slint::Weak<AppWindow>, game: &Game, wants: Vec<Want>) {
+    let key = nexus::load_key();
+    let all_direct = is_premium();
+    let (mut now, mut pages, mut unclear) = (Vec::new(), Vec::new(), Vec::new());
+    let wants = with_needs(game, wants.clone()).unwrap_or_else(|e| {
+        unclear.push(tr!("what the mods need: {e:#}", "o que os mods precisam: {e:#}"));
+        wants
+    });
+    for w in wants {
+        let direct = all_direct || gamebanana::is(&w.domain);
+        let file_id = match find(&w, key.as_deref()) {
+            Ok(list) => match list.as_slice() {
+                [Version { from: From::Nexus { source, .. }, .. }] => source.file_id,
+                _ if !direct => ANY_FILE,
+                _ => {
+                    unclear.push(tr!("{}: its page has several files; get it by itself to choose", "{}: a página dele tem vários arquivos; baixe ele sozinho para escolher", w.name));
                     continue;
                 }
-            };
-            let to = if direct { &mut now } else { &mut pages };
-            to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
-        }
-        if !pages.is_empty() {
-            import_list::open_pages(&weak, game.steam.appid, pages, std::mem::take(&mut unclear));
-        }
-        if !now.is_empty() || !unclear.is_empty() {
-            let _lock = INSTALL_LOCK.lock();
-            import_list::get_items(weak, game, now, unclear);
-        }
-    });
+            },
+            Err(e) => {
+                unclear.push(format!("{}: {e:#}", w.name));
+                continue;
+            }
+        };
+        let to = if direct { &mut now } else { &mut pages };
+        to.push(Item { domain: w.domain, mod_id: w.mod_id, file_id, name: w.name, optional: false });
+    }
+    if !pages.is_empty() {
+        import_list::open_pages(weak, game.steam.appid, pages, std::mem::take(&mut unclear));
+    }
+    if !now.is_empty() || !unclear.is_empty() {
+        let _lock = INSTALL_LOCK.lock();
+        import_list::get_items(weak.clone(), game.clone(), now, unclear);
+    }
 }

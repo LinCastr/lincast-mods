@@ -16,6 +16,9 @@ pub struct Result {
     pub listing: Listing,
     pub state: u8,
     pub note: String,
+    /// What it needs from the Nexus and isn't installed.
+    #[serde(default)]
+    pub needs: Vec<String>,
 }
 
 /// What the confirmation dialog will do.
@@ -106,6 +109,7 @@ fn by_file(l: &Listing, installed: &[mods::Mod], info: &std::collections::HashMa
 /// Marks each result against the installed mods.
 fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn(&str) -> bool) -> Vec<Result> {
     let info = crate::meta::load_info();
+    let have = crate::deps::from_nexus(installed);
     list.into_iter()
         .map(|l| {
             // "Owner-Some_Lib" → "Some Lib".
@@ -127,7 +131,8 @@ fn classify(list: Vec<Listing>, installed: &[mods::Mod], installed_dirs: impl Fn
                 Match::Similar { name, from } => (3, similar_note(&name, from)),
                 Match::None => (0, deps_note),
             };
-            Result { listing: l, state, note }
+            let needs = l.needs.iter().filter(|(id, _)| !have.contains(id)).map(|(_, n)| n.clone()).collect();
+            Result { listing: l, state, note, needs }
         })
         .collect()
 }
@@ -167,6 +172,7 @@ pub fn on_select(ui: &AppWindow, state: &mut State) {
     // The same game again, after the Settings for example, keeps its marks.
     if state.picked_in != appid {
         state.picked.clear();
+        state.with_needs.clear();
         state.picked_in = appid;
         // Categories and tags are the game's own.
         state.filter = Filter::default();
@@ -397,6 +403,9 @@ pub fn refresh_items(ui: &AppWindow, state: &State) {
                 downloads: downloads(l.downloads).into(),
                 state: r.state as i32,
                 note: r.note.clone().into(),
+                can_need: l.source == Some(Source::Nexus),
+                needs: r.needs.join(", ").into(),
+                with_needs: state.with_needs.contains(&l.id),
                 hidden: hidden.contains(&l.page),
                 page: l.page.clone().into(),
             }
@@ -429,11 +438,13 @@ pub fn reclassify(ui: &AppWindow, state: &mut State) {
     refresh_items(ui, state);
 }
 
-fn want(game: &crate::games::Game, l: &Listing, site: Source, installed: &[mods::Mod]) -> Option<Want> {
+fn want(game: &crate::games::Game, r: &Result, site: Source, installed: &[mods::Mod], state: &State) -> Option<Want> {
+    let l = &r.listing;
     let mod_id = l.id.parse().ok()?;
     let domain = if site == Source::Nexus { game.nexus_domain() } else { gamebanana::DOMAIN.into() };
     let have = installed.iter().filter_map(|m| m.nexus.as_ref()).find(|n| n.mod_id == mod_id && n.domain.eq_ignore_ascii_case(&domain)).map(|n| n.file_id);
-    Some(Want { domain, mod_id, name: l.name.clone(), have })
+    let with_needs = site == Source::Nexus && !r.needs.is_empty() && state.with_needs.contains(&l.id);
+    Some(Want { domain, mod_id, name: l.name.clone(), have, with_needs })
 }
 
 fn same(a: &Listing, b: &Listing) -> bool {
@@ -455,7 +466,19 @@ pub fn pick(ui: &AppWindow, state: &mut State, id: &str) {
 /// The same, for the update of an installed mod.
 pub fn pick_update(ui: &AppWindow, state: &mut State, w: &Want) {
     let listing = Listing { source: Some(Source::Nexus), id: w.mod_id.to_string(), name: w.name.clone(), ..Default::default() };
-    toggle(ui, state, Result { listing, state: 2, note: String::new() });
+    toggle(ui, state, Result { listing, state: 2, note: String::new(), needs: Vec::new() });
+}
+
+/// "Include dependencies" in a result.
+pub fn toggle_needs(ui: &AppWindow, state: &mut State, id: &str) {
+    if !state.with_needs.remove(id) {
+        state.with_needs.insert(id.into());
+    }
+    let items = ui.get_browse_items();
+    if let Some((at, mut row)) = items.iter().enumerate().find(|(_, row)| row.id == id) {
+        row.with_needs = state.with_needs.contains(id);
+        items.set_row_data(at, row);
+    }
 }
 
 fn toggle(ui: &AppWindow, state: &mut State, r: Result) {
@@ -469,9 +492,11 @@ fn toggle(ui: &AppWindow, state: &mut State, r: Result) {
 /// Shows the marks in both tabs. Only the rows that change: a new list would take the keyboard away from it.
 fn show_picked(ui: &AppWindow, state: &State) {
     let items = ui.get_browse_items();
-    for (at, r) in state.browse.iter().enumerate() {
-        let picked = state.picked.iter().any(|p| same(&p.listing, &r.listing));
-        if let Some(mut row) = items.row_data(at).filter(|row| row.picked != picked) {
+    for at in 0..items.row_count() {
+        // Hidden results aren't among the rows.
+        let Some(mut row) = items.row_data(at) else { continue };
+        let picked = state.browse.iter().any(|r| r.listing.id == row.id.as_str() && state.picked.iter().any(|p| same(&p.listing, &r.listing)));
+        if row.picked != picked {
             row.picked = picked;
             items.set_row_data(at, row);
         }
@@ -515,7 +540,7 @@ fn get_picked(ui: &AppWindow, state: &mut State) {
     let (mut packages, mut wants) = (Vec::new(), Vec::new());
     for r in &picked {
         match r.listing.source {
-            Some(site @ (Source::Nexus | Source::GameBanana)) => wants.extend(want(&game, &r.listing, site, &installed)),
+            Some(site @ (Source::Nexus | Source::GameBanana)) => wants.extend(want(&game, r, site, &installed, state)),
             _ => packages.extend(crate::thunderstore::PackageRef::parse(&r.listing.id).ok()),
         }
     }
@@ -535,7 +560,7 @@ pub fn install(ui: &AppWindow, state: &mut State, id: &str) {
     let similar = (r.state == 3).then(|| r.note.clone());
     match l.source {
         Some(site @ (Source::Nexus | Source::GameBanana)) => {
-            let Some(want) = want(&game, l, site, &mods::list(&game)) else { return };
+            let Some(want) = want(&game, &r, site, &mods::list(&game), state) else { return };
             match similar {
                 Some(note) => confirm(ui, state, &l.name, &tr!("{note}. Download it anyway?", "{note}. Baixar mesmo assim?"), &tr!("Download", "Baixar"), Pending::Get(want)),
                 None => nexus_get::one(ui, game, want),

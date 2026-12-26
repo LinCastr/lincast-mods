@@ -2234,3 +2234,6 @@ msgstr "{} no carga ninguna de las DLL que pueden iniciar Reloaded-II, u otros m
 
 msgid "{} {}{mb}, from its GitHub page: this file is {}"
 msgstr "{} {}{mb}, de su página de GitHub: este archivo es el {}"
+
+msgid "what the mods need: {e:#}"
+msgstr "lo que necesitan los mods: {e:#}"

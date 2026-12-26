@@ -283,6 +283,11 @@ fn waiting(appid: u32) -> Vec<String> {
     pages(|all| all.iter().filter(|p| p.appid == appid).map(|p| collections::page(&p.item)).collect())
 }
 
+/// Is the mod among the ones that were chosen and didn't come yet?
+pub fn coming(appid: u32, mod_id: u64) -> bool {
+    pages(|all| all.iter().any(|p| p.appid == appid && p.item.mod_id == mod_id && !crate::gamebanana::is(&p.item.domain)))
+}
+
 /// How many mods of the game were chosen and didn't come yet.
 pub fn left(appid: u32) -> usize {
     pages(|all| all.iter().filter(|p| p.appid == appid).count())

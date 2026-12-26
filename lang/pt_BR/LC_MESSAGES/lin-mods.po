@@ -677,3 +677,9 @@ msgstr "Tirar os escondidos"
 
 msgid "Show hidden ({})"
 msgstr "Mostrar escondidos ({})"
+
+msgid "Include dependencies"
+msgstr "Incluir dependências"
+
+msgid "Needs: {}"
+msgstr "Precisa de: {}"

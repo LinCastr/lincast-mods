@@ -213,8 +213,7 @@ Next / open:
 - Releases: a tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which builds the AppImage and
   the binary and publishes them with that version's notes from `CHANGELOG.md`. Bump `Cargo.toml`,
   `Cargo.lock` and `packaging/aur/PKGBUILD` first. Only when the user asks.
-- Asked for, not started: a box next to "Install" in Browse, "with the mods it needs", off and dimmed when the page lists none
-  (the search can bring `modRequirements` along; the Nexus doesn't say which are optional, only a free note); ELDEN RING
+- Asked for, not started: ELDEN RING
   through me3 with `regulation.bin` merged (`docs/elden-ring-research.md`).
 - Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
   Elden Ring, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real

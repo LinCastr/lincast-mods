@@ -55,6 +55,7 @@ Any of these:
   Some files only have **Manual Download**: in lin-mods' own window it works the same way.
   To get several, mark them and use **Download selected**. The marks stay while you search
   for others. The pages come one after the other; if you stop halfway, **Continue** goes on with the rest.
+  **Include dependencies**, next to the button, also gets what the mod's page says that it needs.
 - The download button on the site.
 - A `.zip`, `.7z` or `.rar` you already have: drop it on the window, or use **Add mod**.
 

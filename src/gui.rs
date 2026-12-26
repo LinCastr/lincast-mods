@@ -53,6 +53,8 @@ struct State {
     picked: Vec<browse_tab::Result>,
     /// The game they are for.
     picked_in: u32,
+    /// Results to be downloaded with what they need, by ID.
+    with_needs: std::collections::BTreeSet<String>,
     /// What the search on the Nexus is limited to.
     filter: crate::browse::Filter,
     selection: selection::Selection,
@@ -329,7 +331,7 @@ fn updatable(state: &State, g: &Game, mods: Vec<mods::Mod>) -> Vec<mods::Mod> {
 
 fn nexus_want(m: &mods::Mod) -> Option<nexus_get::Want> {
     let (domain, mod_id) = m.nexus_key.clone()?;
-    Some(nexus_get::Want { domain, mod_id, name: m.name.clone(), have: m.nexus.as_ref().map(|n| n.file_id) })
+    Some(nexus_get::Want { domain, mod_id, name: m.name.clone(), have: m.nexus.as_ref().map(|n| n.file_id), with_needs: false })
 }
 
 /// Icons and versions of the game's mods, once per game per session, off the UI thread:
@@ -915,8 +917,11 @@ fn ask_nexus_deps(weak: &slint::Weak<AppWindow>, game: &Game, mod_name: &str, so
     if !gamebanana::is(&source.domain)
         && game.loader != games::Loader::Smapi
         && !known()
-        && let Ok(missing) = crate::deps::nexus_missing(game, source.mod_id)
-        && !missing.is_empty()
+        && let Ok(mut missing) = crate::deps::nexus_missing(game, source.mod_id)
+        && {
+            missing.retain(|d| !d.nexus_id.is_some_and(|id| import_list::coming(game.steam.appid, id)));
+            !missing.is_empty()
+        }
     {
         let (appid, name) = (game.steam.appid as i32, mod_name.to_string());
         let json = serde_json::to_string(&missing).unwrap_or_default();
@@ -1008,7 +1013,7 @@ fn check_deps(ui: &AppWindow, state: &State) {
 
 /// The missing dependencies of a mod that smapi.io or the Nexus know.
 fn deps_wanted(game: &Game, missing: &[crate::deps::Missing]) -> Vec<nexus_get::Want> {
-    missing.iter().filter_map(|d| Some(nexus_get::Want { domain: game.nexus_domain(), mod_id: d.nexus_id?, name: d.name.clone(), have: None })).collect()
+    missing.iter().filter_map(|d| Some(nexus_get::Want { domain: game.nexus_domain(), mod_id: d.nexus_id?, name: d.name.clone(), have: None, with_needs: false })).collect()
 }
 
 /// Asks to get the missing dependencies of a just-installed mod.
@@ -1451,6 +1456,7 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         files_of: String::new(),
         picked: Vec::new(),
         picked_in: 0,
+        with_needs: Default::default(),
         filter: Default::default(),
         selection: Default::default(),
         deps: Default::default(),
@@ -1921,6 +1927,14 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         ui.on_browse_pick(move |id| {
             if let Some(ui) = weak.upgrade() {
                 browse_tab::pick(&ui, &mut state.borrow_mut(), &id);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_browse_with_needs(move |id| {
+            if let Some(ui) = weak.upgrade() {
+                browse_tab::toggle_needs(&ui, &mut state.borrow_mut(), &id);
             }
         });
     }

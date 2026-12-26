@@ -122,6 +122,11 @@ export struct BrowseItem {
     hidden: bool,
     // Marked to be installed together with others.
     picked: bool,
+    // The site says what a mod needs before it is downloaded.
+    can-need: bool,
+    // The names of what it needs and isn't here; to be downloaded with it.
+    needs: string,
+    with-needs: bool,
 }
 
 export struct FilterItem {
@@ -2265,6 +2270,62 @@ component SourceButton inherits Rectangle {
     }
 }
 
+// A small square with a text, on or off.
+component CheckText inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <string> label: root.text;
+    in property <string> key;
+    callback clicked();
+    height: 24px;
+    opacity: root.enabled ? 1 : 0.35;
+    HorizontalLayout {
+        spacing: 7px;
+        Rectangle {
+            width: 14px;
+            Rectangle {
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 3px;
+                border-width: root.on && root.enabled ? 0px : 1px;
+                border-color: ta.has-hover && root.enabled ? Theme.dim : Theme.faint;
+                background: root.on && root.enabled ? Theme.accent : transparent;
+                if root.on && root.enabled: Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 1px;
+                    background: Theme.on-accent;
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            color: ta.has-hover && root.enabled ? Theme.text : Theme.dim;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    Focus {
+        x: -5px;
+        width: parent.width + 10px;
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: root.on;
+        accessible-enabled: root.enabled;
+        label: root.label;
+        key: root.key;
+        stop: root.enabled;
+        act => { root.clicked(); }
+    }
+}
+
 component BrowseRow inherits Rectangle {
     in property <BrowseItem> item;
     // From the Nexus, with an account that can't download without its page.
@@ -2272,6 +2333,7 @@ component BrowseRow inherits Rectangle {
     callback install();
     callback pick();
     callback hide();
+    callback with-needs();
     callback open-url(string);
     height: 64px;
     border-radius: Theme.radius;
@@ -2368,6 +2430,12 @@ component BrowseRow inherits Rectangle {
                 font-size: 12px;
                 overflow: elide;
             }
+            if item.note == "" && item.with-needs && item.needs != "": Text {
+                text: @tr("Needs: {}", item.needs);
+                color: Theme.faint;
+                font-size: 11px;
+                overflow: elide;
+            }
             if item.note != "": Text {
                 text: item.note;
                 color: item.state == 3 ? Theme.warn : Theme.faint;
@@ -2393,6 +2461,18 @@ component BrowseRow inherits Rectangle {
             font-size: 12px;
             horizontal-alignment: right;
             vertical-alignment: center;
+        }
+        if item.can-need: VerticalLayout {
+            width: 150px;
+            alignment: center;
+            if item.state != 1: CheckText {
+                text: @tr("Include dependencies");
+                on: item.with-needs;
+                enabled: item.needs != "";
+                label: self.text + ", " + item.name + ". " + item.needs;
+                key: "needs " + item.id;
+                clicked => { root.with-needs(); }
+            }
         }
         Rectangle {
             width: 120px;
@@ -3353,6 +3433,7 @@ export component AppWindow inherits Window {
     callback browse-search();
     callback browse-query-edited(string);
     callback browse-install(string);
+    callback browse-with-needs(string);
     callback browse-results(int, string, string);
     callback browse-icons(int);
     callback confirm-accept();
@@ -4380,6 +4461,7 @@ export component AppWindow inherits Window {
                             install => { root.browse-install(b.id); }
                             pick => { root.browse-pick(b.id); }
                             hide => { root.browse-hide(b.page); }
+                            with-needs => { root.browse-with-needs(b.id); }
                             open-url(u) => { root.open-url(u); }
                         }
                     }

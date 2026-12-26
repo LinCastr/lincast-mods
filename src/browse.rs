@@ -32,6 +32,9 @@ pub struct Listing {
     pub page: String,
     /// Thunderstore dependencies ("Namespace-Name"), loader packs left out.
     pub deps: Vec<String>,
+    /// What the page of the Nexus says that the mod needs: ID and name.
+    #[serde(default)]
+    pub needs: Vec<(u64, String)>,
 }
 
 const PAGE: usize = 60;
@@ -119,7 +122,7 @@ fn nexus_query(domain: &str, query: &str, f: &Filter, adult: bool, now: u64) -> 
 
 pub fn nexus_search(domain: &str, query: &str, f: &Filter, adult: bool) -> Result<(Vec<Listing>, Facets)> {
     let body = serde_json::json!({
-        "query": "query($filter: ModsFilter, $post: ModsFilter, $facets: ModsFacet, $sort: [ModsSort!], $count: Int) { mods(filter: $filter, postFilter: $post, facets: $facets, sort: $sort, count: $count) { facetsData nodes { modId name summary version author pictureUrl thumbnailUrl downloads } } }",
+        "query": format!("query($filter: ModsFilter, $post: ModsFilter, $facets: ModsFacet, $sort: [ModsSort!], $count: Int) {{ mods(filter: $filter, postFilter: $post, facets: $facets, sort: $sort, count: $count) {{ facetsData nodes {{ modId name summary version author pictureUrl thumbnailUrl downloads {} }} }} }}", crate::deps::REQUIREMENTS),
         "variables": nexus_query(domain, query, f, adult, crate::records::now()),
     });
     let v: serde_json::Value = agent()
@@ -155,6 +158,7 @@ pub fn nexus_search(domain: &str, query: &str, f: &Filter, adult: bool) -> Resul
                 downloads: n["downloads"].as_u64().unwrap_or(0),
                 icon_url: n["thumbnailUrl"].as_str().or(n["pictureUrl"].as_str()).map(String::from),
                 page: crate::nexus::mod_page(domain, id),
+                needs: crate::deps::requirements(n).into_iter().filter(|(need, _)| *need != id).collect(),
                 ..Default::default()
             })
         })
@@ -257,6 +261,7 @@ fn parse_ts(community: &str, text: &str) -> Result<Vec<TsPackage>> {
                     downloads,
                     icon_url: latest["icon"].as_str().map(String::from),
                     deps,
+                    needs: Vec::new(),
                 },
                 updated: s(p, "date_updated"),
                 rating: p["rating_score"].as_i64().unwrap_or(0),
