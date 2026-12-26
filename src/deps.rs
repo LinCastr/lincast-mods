@@ -288,8 +288,9 @@ pub fn requirements(node: &serde_json::Value) -> Needed {
     for n in node["modRequirements"]["nexusRequirements"]["nodes"].as_array().into_iter().flatten() {
         let Some(id) = number(&n["modId"]).filter(|id| *id > 0) else { continue };
         let name = n["modName"].as_str().unwrap_or("").trim().to_string();
-        // The loader itself is installed differently (SMAPI has its own installer).
-        let is_loader = name.starts_with("SMAPI") || name.eq_ignore_ascii_case("BepInEx") || name.eq_ignore_ascii_case("MelonLoader");
+        // The loader itself is installed differently (SMAPI has its own installer), and the app does the work of
+        // Hades' Mod Importer.
+        let is_loader = name.starts_with("SMAPI") || name.eq_ignore_ascii_case("BepInEx") || name.eq_ignore_ascii_case("MelonLoader") || name.starts_with("Mod Importer");
         let elsewhere = number(&n["gameId"]).zip(game).is_some_and(|(a, b)| a != b);
         let outside = n["externalRequirement"].as_bool().unwrap_or(false);
         if !(is_loader || elsewhere || outside || is_optional(n["notes"].as_str().unwrap_or("")) || out.iter().any(|(i, _)| *i == id)) {

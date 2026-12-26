@@ -902,3 +902,25 @@ needs = [
     { name = "Darktide Mod Loader", mods = "mods/", has = ["binaries/mod_loader"], page = "https://www.nexusmods.com/warhammer40kdarktide/mods/19" },
     { name = "Darktide Mod Framework", mods = "mods/", has = ["mods/dmf/dmf.mod"], page = "https://www.nexusmods.com/warhammer40kdarktide/mods/8" },
 ]
+
+[[game]]
+name = "Hades"
+steam = [1145360]
+loader = "files"
+nexus = "hades"
+mods = "Content/Mods"
+marker = "modfile.txt"
+roots = ["Content", "x64", "x64Vk", "x86"]
+beside = { "PlayerWeapons.sjson" = "Content/Game/Weapons", "EnemyWeapons.sjson" = "Content/Game/Weapons", "Weapons.sjson" = "Content/Game/Weapons", "Win/" = "Content", "Subtitles/" = "Content", "Scripts/" = "Content", "Movies/" = "Content", "Maps/" = "Content", "Game/" = "Content", "Audio/" = "Content" }
+loose = { lua = "Content/Scripts", bik = "Content/Movies" }
+
+[[game]]
+name = "Hades II"
+steam = [1145350]
+loader = "files"
+nexus = "hades2"
+mods = "Content/Mods"
+marker = "modfile.txt"
+roots = ["Content", "Ship", "Release"]
+beside = { "PlayerWeapons.sjson" = "Content/Game/Weapons", "EnemyWeapons.sjson" = "Content/Game/Weapons", "Shaders/" = "Content", "Scripts/" = "Content", "Packages/" = "Content", "Movies/" = "Content", "Maps/" = "Content", "GR2/" = "Content", "Game/" = "Content", "Fonts/" = "Content", "Audio/" = "Content" }
+loose = { lua = "Content/Scripts", bik = "Content/Movies" }

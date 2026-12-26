@@ -49,6 +49,8 @@
   40,000: Rogue Trader and Darktide, Jagged Alliance 3, Daggerfall Unity, Skyrim VR, Fallout 4 VR and Enderal (both
   editions). In Darktide the app writes the list of mods that the loader reads, and makes the game load them again after
   its updates.
+- Hades and Hades II: the app installs the mods and makes the changes that they ask for in the game's files, without Mod
+  Importer. Every change is undone when no mod needs it.
 - "Include dependencies", next to the button of each mod of the Nexus in Browse: downloads what its page says that it
   needs too, and what those need. It is off, and can't be marked when the page lists nothing that you don't have. The
   Nexus doesn't say which ones are optional: the app goes by the notes of the author, also when it asks after an install.

@@ -216,6 +216,7 @@ Games without a loader work too when the app knows where their mods go:
 - **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
 - **Pathfinder: Kingmaker** and **Wrath of the Righteous**, **Warhammer 40,000: Rogue Trader** and **Darktide**,
   **Jagged Alliance 3**, **Daggerfall Unity**
+- **Hades** and **Hades II** (mods with a `modfile.txt`, without Mod Importer; not the ones for Hell2Modding)
 - **Balatro**, **Project Zomboid**, **Slay the Spire 2**, **RimWorld**, **The Sims 4**
 
 Mods of Bannerlord also have to be ticked in the game's own launcher, and the ones of Project Zomboid, Jagged Alliance 3

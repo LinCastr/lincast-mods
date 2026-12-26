@@ -2755,6 +2755,70 @@ fn mods_in_the_users_folder() {
     assert_eq!(fs::read_dir(h.0.join("Zomboid/mods")).map_or(0, |d| d.count()), 0);
 }
 
+/// The game's files get what the mods of Hades ask for, and come back.
+#[test]
+fn hades_mods_change_the_games_files() {
+    let h = Home::new("hades");
+    let g = h.game(1145360, "Hades", &["x64/Hades.exe"]);
+    let (room, texts, traits) = (g.join("Content/Scripts/RoomManager.lua"), g.join("Content/Game/Text/en/HelpText.en.sjson"), g.join("Content/Scripts/TraitData.lua"));
+    fs::create_dir_all(texts.parent().unwrap()).unwrap();
+    fs::create_dir_all(room.parent().unwrap()).unwrap();
+    let vanilla = [(&room, "room()"), (&texts, "{\n  Texts = [\n    { Id = \"A\" }\n  ]\n}\n"), (&traits, "traits()")];
+    vanilla.iter().for_each(|(p, t)| fs::write(p, t).unwrap());
+    let install = |n: &str, files: &[(&str, &str)]| h.ok(&["install", "1145360", h.zip(&format!("{n}.zip"), files).to_str().unwrap()]);
+    let same = || vanilla.iter().for_each(|(p, t)| assert_eq!(read(p.to_path_buf()), *t));
+
+    install("Util", &[("ModUtil/modfile.txt", "Load Priority 0\r\nImport \"ModUtil.lua\"\r\n"), ("ModUtil/ModUtil.lua", "u")]);
+    install("Menu", &[("Menu/modfile.txt", ":: texts\nImport \"Scripts/Menu.lua\"\nTo \"game/text/en/HelpText.en.sjson\"\nSJSON \"help.sjson\"\n"), ("Menu/Scripts/Menu.lua", "m"), ("Menu/help.sjson", "{ Texts = [ \"_append\" { Id = \"Menu\" } ] }")]);
+    assert_eq!(read(room.clone()), "room()\nImport \"../Mods/ModUtil/ModUtil.lua\"\nImport \"../Mods/Menu/Scripts/Menu.lua\"\n-- MODIFIED by lin-mods\n");
+    assert!(read(texts.clone()).contains("Id = \"Menu\"") && read(texts.clone()).contains("Id = \"A\""));
+
+    // A mod with the whole file, in a game that is already changed: its imports stay, and it goes back to the game's.
+    install("Rooms", &[("RoomManager.lua", "hers()")]);
+    assert!(read(room.clone()).starts_with("hers()\nImport \"../Mods/ModUtil"), "{}", read(room.clone()));
+    h.ok(&["disable", "1145360", "Rooms"]);
+    assert!(read(room.clone()).starts_with("room()\nImport"), "{}", read(room.clone()));
+    h.ok(&["enable", "1145360", "Rooms"]);
+    assert!(read(room.clone()).starts_with("hers()\nImport"), "{}", read(room.clone()));
+    h.ok(&["remove", "1145360", "Rooms"]);
+
+    // An update of the game: the changes go in the new file.
+    fs::write(&room, "room2()").unwrap();
+    h.ok(&["disable", "1145360", "Util"]);
+    assert_eq!(read(room.clone()), "room2()\nImport \"../Mods/Menu/Scripts/Menu.lua\"\n-- MODIFIED by lin-mods\n");
+    fs::write(&room, "room()").unwrap();
+    h.ok(&["enable", "1145360", "Util"]);
+
+    // One that the app can't do whole says so, and doesn't stop the others.
+    let out = install("Odd", &[("Odd/modfile.txt", "XML \"a.xml\"\nTo Scripts/TraitData.lua\nImport odd.lua gone.lua\nReplace ../../../x64/Hades.exe\n"), ("Odd/odd.lua", "o"), ("Odd/a.xml", "<a/>")]);
+    assert!(out.contains("XML a.xml") && out.contains("(+2)"), "{out}");
+    assert_eq!(read(traits.clone()), "traits()\nImport \"../Mods/Odd/odd.lua\"\n-- MODIFIED by lin-mods\n");
+    let out = h.ok(&["problems", "1145360"]);
+    assert!(out.contains("Odd: its file gone.lua is missing") && out.matches("Odd: ").count() == 3 && !out.contains("all there"), "{out}");
+
+    // What Mod Importer had already done isn't done twice.
+    h.ok(&["restore", "1145360"]);
+    same();
+    assert!(!g.join(".lin-mods-replaced").exists());
+    fs::create_dir_all(g.join("Content/Backup/Scripts")).unwrap();
+    fs::write(g.join("Content/Backup/Scripts/RoomManager.lua"), "room()").unwrap();
+    fs::write(&room, "room()\nImport \"../Mods/ModUtil/ModUtil.lua\"\n-- MODIFIED by Mod Importer @ 2026\n").unwrap();
+    install("Util", &[("ModUtil/modfile.txt", "Import ModUtil.lua"), ("ModUtil/ModUtil.lua", "u")]);
+    assert_eq!(read(room.clone()).matches("Import").count(), 1);
+    h.ok(&["remove", "1145360", "Util"]);
+    same();
+    let z = h.zip("Importer.zip", &[("modimporter.exe", "x")]);
+    assert!(h.run(&["install", "1145360", z.to_str().unwrap()]).1.contains("isn't needed"));
+
+    // A package for the other loader of Hades II isn't taken for loose scripts; a mod with the same script is fine.
+    let two = h.game(1145350, "Hades II", &["Ship/Hades2.exe", "Content/Scripts/RoomLogic.lua"]);
+    let z = h.zip("Pack.zip", &[("manifest.json", "{}"), ("main.lua", "m"), ("config.lua", "c")]);
+    assert!(h.run(&["install", "1145350", z.to_str().unwrap()]).1.contains("Hell2Modding"));
+    let z = h.zip("Grasp.zip", &[("grasp/modfile.txt", "Import main.lua"), ("grasp/main.lua", "m")]);
+    h.ok(&["install", "1145350", z.to_str().unwrap()]);
+    assert!(read(two.join("Content/Scripts/RoomLogic.lua")).contains("Import \"../Mods/grasp/main.lua\""));
+}
+
 /// A .bsa of Skyrim SE with one file, not compressed.
 fn bsa(dir: &str, file: &str, data: &[u8]) -> Vec<u8> {
     let at = 36 + 24 + 1 + dir.len() + 1 + 16 + file.len() + 1;

@@ -82,6 +82,9 @@ pub fn report(game: Option<&Game>) -> String {
             let _ = writeln!(t, "  {}: {}", p.name, p.text());
         }
     }
+    for (name, what) in game.map(crate::hades::problems).unwrap_or_default() {
+        let _ = writeln!(t, "\n{name}: {what}");
+    }
     let _ = writeln!(t, "\nLog:");
     let text = fs::read_to_string(log::path()).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();

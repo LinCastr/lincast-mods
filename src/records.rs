@@ -80,6 +80,9 @@ pub struct Records {
     /// Scripts of The Witcher 3 that the app joined, and the folders whose changes are in them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub joined: crate::join::Joined,
+    /// Files of Hades that have the changes of the mods in them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub edited: BTreeMap<String, crate::hades::Edited>,
     /// The user doesn't want them joined.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub apart: bool,

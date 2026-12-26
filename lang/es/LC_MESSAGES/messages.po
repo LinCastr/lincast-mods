@@ -2261,3 +2261,27 @@ msgstr "El juego se abre sin los mods hasta que lo abras con \"Jugar\": sus actu
 
 msgid "Darktide Mod Loader couldn't change the game's list of bundles: it may need an update"
 msgstr "Darktide Mod Loader no pudo cambiar la lista de paquetes del juego: puede necesitar una actualización"
+
+msgid "the app doesn't know how to do \"{}\""
+msgstr "la aplicación no sabe hacer \"{}\""
+
+msgid "{t} is not a file of the game"
+msgstr "{t} no es un archivo del juego"
+
+msgid "its file {name} is missing"
+msgstr "falta su archivo {name}"
+
+msgid "the app couldn't make its changes in {target}: {e:#}"
+msgstr "la aplicación no pudo hacer sus cambios en {target}: {e:#}"
+
+msgid "there is no line {row}"
+msgstr "no existe la línea {row}"
+
+msgid "line {}: expected {what}"
+msgstr "línea {}: se esperaba {what}"
+
+msgid "Mod Importer isn't needed: the app does what it does"
+msgstr "Mod Importer no hace falta: la aplicación hace lo que él hace"
+
+msgid "this mod is for Hell2Modding, another mod loader, which the app doesn't install"
+msgstr "este mod es para Hell2Modding, otro cargador de mods, que la aplicación no instala"

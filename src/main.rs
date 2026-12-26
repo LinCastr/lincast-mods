@@ -25,6 +25,7 @@ mod gamebanana;
 mod games;
 mod generated;
 mod gui;
+mod hades;
 mod health;
 mod hunt;
 mod install;
@@ -539,8 +540,12 @@ fn run(args: &[String]) -> Result<()> {
                 }
                 return Ok(());
             }
+            let changes = hades::problems(&g);
+            for (name, what) in &changes {
+                println!("{name}: {what}");
+            }
             if g.loader == games::Loader::Files {
-                if damage.is_empty() {
+                if damage.is_empty() && changes.is_empty() {
                     println!("{}", tr!("The files of the mods are all there.", "Os arquivos dos mods estão todos lá."));
                 }
                 return Ok(());

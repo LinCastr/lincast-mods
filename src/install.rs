@@ -878,6 +878,9 @@ const SAVES: &[&str] = &["sl2", "ess", "fos"];
 /// Nothing in the archive could be placed: says why, when it is something known.
 fn nothing_here(def: &GameDef, files: &[PathBuf]) -> anyhow::Error {
     let ext = |f: &Path| f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if files.iter().any(|f| name_of(f).eq_ignore_ascii_case("modimporter.exe")) {
+        return anyhow::anyhow!("{}", tr!("Mod Importer isn't needed: the app does what it does", "o Mod Importer não é necessário: o app já faz o que ele faz"));
+    }
     if let Some(tool) = files.iter().find_map(|f| crate::tools::known(&f.file_name()?.to_string_lossy())) {
         return anyhow::anyhow!("{}", tr!("{tool} is a program, not a mod: extract it to a folder of yours and add it in the Tools tab", "{tool} é um programa, não um mod: extraia numa pasta sua e adicione na aba Ferramentas"));
     }
@@ -919,6 +922,9 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
             .min_by_key(|a| a.components().count())
     };
     let rels: Vec<PathBuf> = files.iter().map(|f| rel(f)).collect();
+    if crate::hades::is_for_hell2modding(def.nexus.as_deref(), &rels) {
+        bail!("{}", tr!("this mod is for Hell2Modding, another mod loader, which the app doesn't install", "este mod é para o Hell2Modding, outro carregador de mods, que o app não instala"));
+    }
     let whole = whole_mods(def, &rels);
     let first = |r: &Path| r.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
     // A script extender may come without a Data folder: its loader goes beside the game.
@@ -967,7 +973,7 @@ fn plan_files(def: &GameDef, root: &Path, stem: &str) -> Result<Plan> {
     };
     let beside = |exact: bool| {
         let keys = def.beside.iter().filter(move |(k, _)| k.starts_with("*.") != exact);
-        keys.filter_map(|(k, to)| Some((base(&|r| is_beside(k, r))?, to))).filter(|(b, _)| !of_a_program(b)).min_by_key(|(b, _)| b.components().count())
+        keys.filter_map(|(k, to)| Some((base(&|r| is_beside(k, r))?, to))).filter(|(b, _)| !of_a_program(b) && !whole.iter().any(|w| b.starts_with(w))).min_by_key(|(b, _)| b.components().count())
     };
     if let Some((b, to)) = beside(true).or_else(|| beside(false)) {
         for f in &files {
@@ -1249,7 +1255,7 @@ fn install_from(
     if let Err(e) = crate::bethesda::prepare(game) {
         crate::log::line(&format!("settings of {}: {e:#}", game.steam.name));
     }
-    rec.warning = rec.warning.or_else(|| crate::witcher::warning(game, &rec.name));
+    rec.warning = rec.warning.or_else(|| crate::witcher::warning(game, &rec.name)).or_else(|| crate::hades::warning(game, &rec.name));
     Ok(rec)
 }
 

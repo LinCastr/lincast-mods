@@ -87,7 +87,7 @@ pub fn sync(g: &Game) -> Result<()> {
     }
 }
 
-fn closed(g: &Game) -> Result<()> {
+pub fn closed(g: &Game) -> Result<()> {
     if crate::proton::running(&g.steam) {
         bail!("{}", tr!("close {} first", "feche {} antes", g.steam.name));
     }

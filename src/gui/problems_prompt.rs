@@ -42,7 +42,13 @@ pub fn check(weak: &slint::Weak<AppWindow>, g: Game, since: Option<SystemTime>) 
             Ok(false) => {}
             Err(e) => log::line(&format!("update of {}: {e:#}", g.steam.name)),
         }
-        let page = if witcher::applies(&g) { Some(scripts(&g)) } else { last_run(&weak, &g, since) };
+        let page = if witcher::applies(&g) {
+            Some(scripts(&g))
+        } else if crate::hades::applies(&g) {
+            Some(changes(&g))
+        } else {
+            last_run(&weak, &g, since)
+        };
         // After a run without a log of it there is nothing new, but for the files.
         let mut page = page.unwrap_or_else(|| Page { items: Vec::new(), link: String::new(), note: String::new(), log: false });
         let damage = health::check(&g);
@@ -99,6 +105,26 @@ fn scripts(g: &Game) -> Page {
     };
     let note = if found.is_empty() { String::new() } else { tr!("The game compiles the scripts of the mods when it opens. These don't fit the version that is installed, or each other.", "O jogo compila os scripts dos mods quando abre. Estes não combinam com a versão instalada, ou entre si.") };
     Page { items: items(g, &found), link, note, log: false }
+}
+
+/// Hades: the mods that ask for something that the app couldn't do.
+fn changes(g: &Game) -> Page {
+    let mut by_mod: Vec<(String, Vec<String>)> = Vec::new();
+    for (name, what) in crate::hades::problems(g) {
+        match by_mod.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, l)) => l.push(what),
+            None => by_mod.push((name, vec![what])),
+        }
+    }
+    let link = match by_mod.len() {
+        0 => String::new(),
+        1 => tr!("1 mod has a problem", "1 mod tem problema"),
+        n => tr!("{n} mods have problems", "{n} mods têm problemas"),
+    };
+    let mods = mods::list(g);
+    let id = |name: &str| mods.iter().find(|m| m.enabled && m.name == name).map(|m| m.id.clone()).unwrap_or_default();
+    let items = by_mod.into_iter().map(|(n, l)| ProblemItem { id: id(&n).into(), name: n.into(), text: (l.join("; ") + ".").into(), ..Default::default() }).collect();
+    Page { items, link, note: String::new(), log: false }
 }
 
 pub fn connect(ui: &AppWindow, state: &Rc<RefCell<State>>) {
