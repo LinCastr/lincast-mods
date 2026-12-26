@@ -5193,8 +5193,13 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
                 height: 48px;
             }
-            if root.notices.length > 0: ScrollView {
+            if root.notices.length > 0: notice-list := ScrollView {
+                // As wide as the panel, whatever the longest word is.
+                content-width: self.visible-width;
                 VerticalLayout {
+                    // Beside the scrollbar, not under it.
+                    padding-right: 12px;
+                    alignment: start;
                     spacing: 2px;
                     for n in root.notices: Rectangle {
                         border-radius: 6px;
@@ -5213,6 +5218,8 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 spacing: 2px;
                                 Text {
+                                    // A long file name breaks, instead of making the list wider.
+                                    min-width: 0;
                                     text: n.text;
                                     color: n.error ? Theme.error : Theme.text;
                                     font-size: 12px;
