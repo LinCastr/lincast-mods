@@ -73,7 +73,7 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const USAGE: &str = "usage:
-  lin-mods                        open the window
+  linmods                        open the window
   update                          update the app itself (the builds from the releases page)
   --version                       show the version
 
@@ -179,7 +179,7 @@ fn run(args: &[String]) -> Result<()> {
     match (cmd, rest.as_slice()) {
         ("help" | "-h" | "--help", _) => println!("{USAGE}"),
         ("update", []) => match update::run()? {
-            Some(v) => println!("{}", tr!("lin-mods {v} was installed.", "O lin-mods {v} foi instalado.")),
+            Some(v) => println!("{}", tr!("linmods {v} was installed.", "O linmods {v} foi instalado.")),
             None => println!("{}", tr!("This is the latest version.", "Esta é a versão mais recente.")),
         },
         ("games", ["update"]) => defs::update()?,
@@ -190,7 +190,7 @@ fn run(args: &[String]) -> Result<()> {
             }
             let list = games::moddable_games();
             if list.is_empty() {
-                println!("{}", tr!("No game with a mod loader. `lin-mods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `lin-mods unity` lista os jogos Unity que podem receber um."));
+                println!("{}", tr!("No game with a mod loader. `linmods unity` lists Unity games that can get one.", "Nenhum jogo com loader de mods. `linmods unity` lista os jogos Unity que podem receber um."));
             }
             for g in list {
                 let state = match g.installed_loader {
@@ -209,7 +209,7 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{}", tr!("No mods installed.", "Nenhum mod instalado."));
             }
             if me3::missing(&g) {
-                println!("{}", tr!("me3 is missing, and the mods need it: lin-mods loader {} me3", "Falta o me3, e os mods precisam dele: lin-mods loader {} me3", g.steam.appid));
+                println!("{}", tr!("me3 is missing, and the mods need it: linmods loader {} me3", "Falta o me3, e os mods precisam dele: linmods loader {} me3", g.steam.appid));
             }
             for n in g.missing() {
                 println!("{}", tr!("{} is missing, and some mods need it: {}", "Falta o {}, e alguns mods precisam dele: {}", n.name, n.page));
@@ -526,7 +526,7 @@ fn run(args: &[String]) -> Result<()> {
                 && loaders::linux_unity(g.dir()).is_none()
                 && let Err(e) = proton::fix(&g)
             {
-                println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `lin-mods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `lin-mods fix`."));
+                println!("{}", tr!("Proton still has to be told to load it: {e:#}. Then run `linmods fix`.", "Falta avisar o Proton para carregar ele: {e:#}. Depois rode `linmods fix`."));
             }
         }
         ("problems", [q]) => {
@@ -590,7 +590,7 @@ fn run(args: &[String]) -> Result<()> {
             match step {
                 hunt::Step::Try { off, left } => {
                     println!("{}", tr!("Off now: {}", "Desligados agora: {}", off.join(", ")));
-                    println!("{}", tr!("Suspects: {left}. Open the game. Is the problem still there? `lin-mods hunt <game> yes`, `no` or `stop`", "Suspeitos: {left}. Abra o jogo. O problema continua? `lin-mods hunt <jogo> yes` (sim), `no` (não) ou `stop` (parar)"));
+                    println!("{}", tr!("Suspects: {left}. Open the game. Is the problem still there? `linmods hunt <game> yes`, `no` or `stop`", "Suspeitos: {left}. Abra o jogo. O problema continua? `linmods hunt <jogo> yes` (sim), `no` (não) ou `stop` (parar)"));
                 }
                 hunt::Step::Found(_, name) => println!("{}", tr!("The problem goes away without {name}. The mods are as they were.", "O problema some sem {name}. Os mods estão como antes.")),
                 hunt::Step::NotOne => println!("{}", tr!("No mod alone causes it: it may be two together, or the game itself. The mods are as they were.", "Nenhum mod sozinho causa isso: podem ser dois juntos, ou o próprio jogo. Os mods estão como antes.")),

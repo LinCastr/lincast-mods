@@ -26,7 +26,7 @@ From reading the code: a failed install is not undone, and loader files are not 
    to the trash and puts back any game file that was replaced.
 
 Non-goals: profiles, load order, hardlink or overlay deployment, Heroic/Lutris installs, the
-rest of the linex → lin-mods rename.
+rest of the linex → linmods rename.
 
 ## Approaches
 
@@ -40,7 +40,7 @@ rest of the linex → lin-mods rename.
 
 - One module, `src/deploy.rs`, does every write to a game folder. It keeps an undo log and
   rolls back unless the install is committed. `install.rs`, `loaders.rs` and `r2modman.rs` use it.
-- Replaced files go to `<game>/.linex-replaced/<owner>/<path>`, on the same drive, so moving
+- Replaced files go to `<game>/.linmods-replaced/<owner>/<path>`, on the same drive, so moving
   them is instant. A game file (or one installed by hand) is kept under the owner `original`.
 - `Record` gains `replaced`: its files that another mod currently covers. `Records` gains
   `loader` (archive name and files) and `originals`. All default to empty, so old records load.
@@ -50,12 +50,12 @@ rest of the linex → lin-mods rename.
 - Asking: the window uses its existing confirmation dialog (Replace / Cancel). The command line
   stops and lists the files; `install --replace` goes ahead.
 - Restore to vanilla: a button in the game's page with a confirmation, and
-  `linex-mods restore <game>`. Mods installed by hand stay and are named in the result. A
+  `linmods restore <game>`. Mods installed by hand stay and are named in the result. A
   loader installed before this change has no record, so it stays too, and the result says so.
 
 ## Limits
 
-- Undo covers errors, not a power cut. After one, replaced files are still in `.linex-replaced`.
+- Undo covers errors, not a power cut. After one, replaced files are still in `.linmods-replaced`.
 - SMAPI has its own installer, so the app never removes it.
 
 ## My calls, open to change

@@ -24,7 +24,7 @@ impl TempDir {
     pub fn within(base: &Path) -> Result<Self> {
         let pid = std::process::id();
         for n in 0..1000u32 {
-            let p = base.join(format!("lin-mods-{pid}-{n}"));
+            let p = base.join(format!("linmods-{pid}-{n}"));
             if fs::create_dir(&p).is_ok() {
                 return Ok(TempDir(p));
             }
@@ -75,7 +75,7 @@ fn free_space(p: &Path) -> Option<u64> {
 fn sweep(base: &Path) {
     for e in fs::read_dir(base).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        let pid = name.strip_prefix("lin-mods-").and_then(|r| r.split_once('-')).filter(|(_, n)| n.parse::<u32>().is_ok()).and_then(|(p, _)| p.parse::<u32>().ok());
+        let pid = name.strip_prefix("linmods-").and_then(|r| r.split_once('-')).filter(|(_, n)| n.parse::<u32>().is_ok()).and_then(|(p, _)| p.parse::<u32>().ok());
         if e.file_type().is_ok_and(|t| t.is_dir()) && pid.is_some_and(|p| !Path::new(&format!("/proc/{p}")).exists()) {
             let _ = fs::remove_dir_all(e.path());
         }
@@ -405,7 +405,7 @@ fn place(game: &Game, mut plan: Plan, mut rec: Record, replace: bool, fresh: boo
             rec.name = format!("{} ({n})", rec.name);
         }
     }
-    // Where a path is now: with its mod's folder in `.lin-mods-disabled` when that is disabled.
+    // Where a path is now: with its mod's folder in `.linmods-disabled` when that is disabled.
     let at = |root: &Path, rel: &Path| if !exists(&dir.join(root)) && exists(&off.join(root)) { off.join(rel) } else { dir.join(rel) };
     let root_of = |recs: &records::Records, rel: &Path| match (&plan.group, recs.owner(&text(rel))) {
         (Some(g), _) if rel.starts_with(g) => g.clone(),
@@ -1055,7 +1055,7 @@ fn left_out(left: &[PathBuf]) -> Option<String> {
 fn plan_staged(def: &GameDef, root: &Path) -> Result<Plan> {
     let mut files = Vec::new();
     walk(root, &mut files);
-    let own = |r: &Path| r.to_string_lossy().starts_with(".lin-mods-");
+    let own = |r: &Path| r.to_string_lossy().starts_with(".linmods-");
     let from_root = files.iter().filter_map(|f| f.strip_prefix(root).ok()).any(|r| {
         let first = r.components().next().map(|c| c.as_os_str().to_os_string()).unwrap_or_default();
         own(r) || r.components().count() > 1 && def.roots.iter().any(|x| first.eq_ignore_ascii_case(x))
@@ -1380,19 +1380,19 @@ mod tests {
     #[test]
     fn leftovers_of_a_crash_are_swept() {
         let base = TempDir::new().unwrap();
-        let mine = format!("lin-mods-{}-0", std::process::id());
+        let mine = format!("linmods-{}-0", std::process::id());
         // No process has this number: Linux stops at 4194304.
-        for d in ["lin-mods-4999999-0", mine.as_str(), "150", "lin-mods-notes"] {
+        for d in ["linmods-4999999-0", mine.as_str(), "150", "linmods-notes"] {
             fs::create_dir(base.0.join(d)).unwrap();
         }
         sweep(&base.0);
-        assert!(!base.0.join("lin-mods-4999999-0").exists());
-        assert!([mine.as_str(), "150", "lin-mods-notes"].iter().all(|d| base.0.join(d).exists()));
+        assert!(!base.0.join("linmods-4999999-0").exists());
+        assert!([mine.as_str(), "150", "linmods-notes"].iter().all(|d| base.0.join(d).exists()));
     }
 
     #[test]
     fn symlinks_and_fifos_are_not_followed() {
-        let base = std::env::temp_dir().join(format!("lin-mods-links-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("linmods-links-{}", std::process::id()));
         let (src, outside, dst) = (base.join("src"), base.join("outside"), base.join("dst"));
         fs::create_dir_all(src.join("Mod")).unwrap();
         fs::create_dir_all(&outside).unwrap();

@@ -164,7 +164,7 @@ fn cache_dir() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".cache"))
-        .join("lin-mods/thunderstore")
+        .join("linmods/thunderstore")
 }
 
 /// Downloads the package zip (cached: a version never changes).

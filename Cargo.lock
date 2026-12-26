@@ -3160,7 +3160,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "lin-mods"
+name = "linebender_resource_handle"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+
+[[package]]
+name = "linmods"
 version = "0.2.4"
 dependencies = [
  "aes",
@@ -3175,7 +3181,7 @@ dependencies = [
  "libc",
  "libloadorder",
  "libloot",
- "lin-mods-tr",
+ "linmods-tr",
  "lz4_flex",
  "md-5",
  "notify-rust",
@@ -3199,14 +3205,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "lin-mods-tr"
+name = "linmods-tr"
 version = "0.1.0"
-
-[[package]]
-name = "linebender_resource_handle"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "linux-raw-sys"

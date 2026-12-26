@@ -1,5 +1,5 @@
 //! Game definitions: the ones in assets/games.toml and the user's, in
-//! ~/.config/lin-mods/games/*.toml. The format is documented in docs/games.md.
+//! ~/.config/linmods/games/*.toml. The format is documented in docs/games.md.
 
 use crate::games::Loader;
 use crate::records::is_safe;
@@ -92,7 +92,7 @@ pub struct GameDef {
     #[serde(default)]
     pub beside: BTreeMap<String, String>,
     /// A folder of the Windows user where the game reads mods, which the other paths call
-    /// ".lin-mods-user".
+    /// ".linmods-user".
     #[serde(default)]
     pub user: Option<String>,
     /// Baldur's Gate 3's list of mods, in the Windows user's folder.

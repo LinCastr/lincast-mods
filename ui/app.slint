@@ -1340,7 +1340,7 @@ component Setup inherits VerticalLayout {
         font-size: 12px;
     }
     Text {
-        text: root.step == 0 ? @tr("Welcome to lin-mods") : root.step == 1 ? @tr("Your key of the Nexus") : @tr("Ready");
+        text: root.step == 0 ? @tr("Welcome to linmods") : root.step == 1 ? @tr("Your key of the Nexus") : @tr("Ready");
         color: Theme.text;
         font-size: 19px;
         font-weight: 700;
@@ -1451,7 +1451,7 @@ component Setup inherits VerticalLayout {
         wrap: word-wrap;
     }
     if root.step == 2: Text {
-        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods");
+        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in linmods");
         color: Theme.text;
         font-size: 13px;
         wrap: word-wrap;
@@ -1630,7 +1630,7 @@ component SettingsPage inherits VerticalLayout {
     Rectangle { height: 22px; }
     GroupLabel { text: @tr("WEBSITE LINKS"); }
     Text {
-        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in lin-mods");
+        text: @tr("Open the download buttons of the Nexus (\"Mod Manager Download\") and Thunderstore (\"Install with Mod Manager\") in linmods");
         color: Theme.text;
         wrap: word-wrap;
     }
@@ -1647,7 +1647,7 @@ component SettingsPage inherits VerticalLayout {
         }
     }
     Text {
-        text: @tr("The first time, your browser asks which program opens the link: pick lin-mods.");
+        text: @tr("The first time, your browser asks which program opens the link: pick linmods.");
         color: Theme.faint;
         font-size: 12px;
         wrap: word-wrap;
@@ -1664,7 +1664,7 @@ component SettingsPage inherits VerticalLayout {
             alignment: start;
             Segmented {
                 label: @tr("Open the pages of mods in");
-                options: [@tr("A window of lin-mods"), @tr("My browser")];
+                options: [@tr("A window of linmods"), @tr("My browser")];
                 current <=> root.window-mode;
                 changed(i) => { root.window-changed(i); }
             }
@@ -1737,7 +1737,7 @@ component SettingsPage inherits VerticalLayout {
         alignment: start;
         spacing: 12px;
         Text {
-            text: root.can-update ? @tr("Update lin-mods automatically") : @tr("Update the list of games automatically");
+            text: root.can-update ? @tr("Update linmods automatically") : @tr("Update the list of games automatically");
             color: Theme.text;
             vertical-alignment: center;
         }
@@ -1745,7 +1745,7 @@ component SettingsPage inherits VerticalLayout {
             width: 32px;
             Toggle {
                 y: (parent.height - self.height) / 2;
-                label: root.can-update ? @tr("Update lin-mods automatically") : @tr("Update the list of games automatically");
+                label: root.can-update ? @tr("Update linmods automatically") : @tr("Update the list of games automatically");
                 on <=> root.auto-update;
                 toggled(v) => { root.auto-update-changed(v); }
             }
@@ -3085,7 +3085,7 @@ component ConflictRow inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "lin-mods";
+    title: "linmods";
     preferred-width: 1180px;
     preferred-height: 740px;
     min-width: 860px;
@@ -3527,7 +3527,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 10px;
                     Text {
-                        text: "lin-mods";
+                        text: "linmods";
                         color: Theme.text;
                         font-size: 15px;
                         font-weight: 700;
@@ -3632,7 +3632,7 @@ export component AppWindow inherits Window {
                     check-update => { root.check-update(); }
                     restart-app => { root.restart-app(); }
                     copy-diagnostics => { root.copy-diagnostics(); }
-                    open-issues => { root.open-url("https://github.com/LinCastr/lin-mods/issues"); }
+                    open-issues => { root.open-url("https://github.com/LinCastr/linmods/issues"); }
                 }
             }
         }

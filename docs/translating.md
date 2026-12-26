@@ -1,8 +1,8 @@
-# Translating lin-mods
+# Translating linmods
 
 A language is two files in `lang/<code>/LC_MESSAGES/`:
 
-- `lin-mods.po`: the texts of the window.
+- `linmods.po`: the texts of the window.
 - `messages.po`: the messages the program builds (errors, notifications, the command line).
 
 Portuguese has only the first one: its messages are in the code, next to the English ones.

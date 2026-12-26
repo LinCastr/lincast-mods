@@ -42,7 +42,7 @@ pub struct Extra {
     pub others: Vec<String>,
 }
 
-const EXTRA: &str = "lin-mods.json";
+const EXTRA: &str = "linmods.json";
 /// Settings files that are bigger than this aren't settings.
 const BIG: u64 = 1 << 20;
 
@@ -109,7 +109,7 @@ fn unzip(data: Vec<u8>) -> Result<Profile> {
         if path == Path::new("export.r2x") {
             read_list(&String::from_utf8_lossy(&bytes), &mut p)?;
             found = true;
-        } else if path == Path::new(EXTRA) {
+        } else if path == Path::new(EXTRA) || path == Path::new("lin-mods.json") {
             p.extra = serde_json::from_slice(&bytes)?;
             // It becomes part of an address.
             p.extra.nexus.retain(|i| !i.domain.is_empty() && i.domain.chars().all(|c| c.is_ascii_alphanumeric()));

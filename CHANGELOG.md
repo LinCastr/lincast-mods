@@ -6,20 +6,20 @@
   another mod, as soon as it is installed and on the game's page. The game only said so when it opened.
 - The Witcher 3: when two mods change different parts of the same script, the app makes one with the changes of both,
   so there is no need for Script Merger. In the same place, the mod higher in the Order tab wins, and the app says so.
-  The Order tab shows what was joined and turns it off; `lin-mods scripts` does the same. A mod that the game itself
+  The Order tab shows what was joined and turns it off; `linmods scripts` does the same. A mod that the game itself
   turned off is pointed out, and a new version of it starts turned on.
 - "Show adult mods" and "Show deprecated" are two buttons in the Browse tab.
 - The button that starts the downloads of the mods you marked is "Download selected" for everyone. It was "Finish"
   without Premium.
-- "Manual Download" works in lin-mods' window for the pages of the Nexus: the file downloads, installs, and the next page
+- "Manual Download" works in linmods' window for the pages of the Nexus: the file downloads, installs, and the next page
   opens. Nothing happened before, and some files have no other button. Files that don't come from the Nexus are refused.
-- In the Order tab, and in `lin-mods order`, the mod at the top of the list wins. It was the one at the bottom.
+- In the Order tab, and in `linmods order`, the mod at the top of the list wins. It was the one at the bottom.
   Nothing changes in the game: the lists you already have are shown the other way around.
 - The Order tab now also decides in The Witcher 3 and Kingdom Come: Deliverance, whose mods have a folder each: the app
   writes the order to the list that the game reads.
 - And in Red Dead Redemption 2, for the mods of Lenny's Mod Loader (`lml/mods.xml`).
 - The saves are copied when the mods change, and the last 5 copies are kept: profile menu › "Copies of the saves…" goes
-  back to one, or makes one now. `lin-mods saves <game>` does the same.
+  back to one, or makes one now. `linmods saves <game>` does the same.
 - The app knows where almost 10,000 games of Steam keep their saves, from the list of Ludusavi: it copies them, and
   profiles can have their own.
 - An update of the game, or "Verify integrity" in Steam, puts the game's files back over the ones of the mods and says
@@ -30,10 +30,10 @@
 - Turning off or removing a mod that others need says which ones stop working, and can turn them off too. Removing one
   also says which mods no other needs any more, and can remove them.
 - "In the applications menu", in the profile menu: an entry that opens the game with that profile, going to it first.
-  `lin-mods play <game> [profile]` does the same.
+  `linmods play <game> [profile]` does the same.
 - "Copy the list of mods", in the profile menu: names, versions and pages, to paste somewhere.
 - Mods that their authors marked as deprecated on Thunderstore show it in the list.
-- Clicking the name of a mod in the list opens its page in lin-mods' window, also for Thunderstore and GameBanana.
+- Clicking the name of a mod in the list opens its page in linmods' window, also for Thunderstore and GameBanana.
 - "Hide", in the results of Browse, for mods you don't want to see again; "Show hidden" brings them back.
 - "Undo the sorting", in the Plugins tab: the order from before LOOT.
 - A download whose connection drops, or whose server is busy, tries again by itself, from where it was.
@@ -41,9 +41,9 @@
   comes back when the mod is removed.
 - Big mods are extracted on a disk with room for them, not in `/tmp`, which is in memory. An archive that can't be
   extracted says why.
-- Mods for Reloaded-II (Persona 3 Reload and others): lin-mods installs them, and offers to download the loader, .NET for
+- Mods for Reloaded-II (Persona 3 Reload and others): linmods installs them, and offers to download the loader, .NET for
   the game's prefix, the mods that they need, and the last version of the mod itself when your file is an older one.
-  `lin-mods install --get` does the same. Only 64-bit games. A problem of Reloaded-II that made the games crash in
+  `linmods install --get` does the same. Only 64-bit games. A problem of Reloaded-II that made the games crash in
   Proton is fixed as it is installed.
 - More games: Balatro, Project Zomboid, Slay the Spire 2, Pathfinder: Kingmaker and Wrath of the Righteous, Warhammer
   40,000: Rogue Trader and Darktide, Jagged Alliance 3, Daggerfall Unity, Skyrim VR, Fallout 4 VR and Enderal (both
@@ -63,10 +63,12 @@
 - Fixed: long notices were cut, and went under the scrollbar.
 - Fixed: SMAPI downloaded from the Nexus said that it had no manifest.json. Now it installs SMAPI.
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
+- **The app is now called linmods** (it was lin-mods). Settings, mods, profiles and downloads move
+  over the first time it opens.
 
 ## 0.2.4
 
-- The download pages of the Nexus open in a window of lin-mods. You click the site's button; the window goes on
+- The download pages of the Nexus open in a window of linmods. You click the site's button; the window goes on
   to the next mod and closes after the last one. It needs WebKitGTK (`webkit2gtk-4.1`). Without it, or if you
   choose so in Settings ("Website links"), they open in the browser as before.
 - Without Premium, "Download" and "Update" on mods of the Nexus gather them instead of opening each page at once.
@@ -74,13 +76,13 @@
 - The first time it opens, the app helps to get the API key of the Nexus and to save it, in three steps. A download
   without the key opens the same help.
 - Mods whose page wasn't clicked yet stay in a list, also after closing the window or the app: "Continue", at the
-  bottom of the Mods and Browse tabs, goes on with them. In lin-mods' window, the next two pages load ahead.
+  bottom of the Mods and Browse tabs, goes on with them. In linmods' window, the next two pages load ahead.
 - Updates of the Nexus go by the file you have, not by the number on the page: no more notices when only the page
   changed, and each file of a page with several is looked at by itself.
 - The Browse tab filters the Nexus as the site does: when a mod was added, category, language and tags, and nine ways
   to sort.
 - Updates of mods from the Nexus are found without an API key, and "Update all" is in the Browse tab too.
-- The page where the key is made opens in lin-mods' window too.
+- The page where the key is made opens in linmods' window too.
 - Fixed: in Hyprland and other tiling window managers the window opened floating, in a corner of the screen,
   instead of taking its place.
 - Fixed: pages of the Nexus didn't open when the browser is a Flatpak and Flatpak's documents folder had
@@ -88,9 +90,9 @@
 
 ## 0.2.3
 
-- **The app is now called lin-mods** (it was lincast-mods). Settings, mods, profiles, downloads, the
+- **The app is now called linmods** (it was lincast-mods). Settings, mods, profiles, downloads, the
   Nexus key and the menu entry move over by themselves the first time it opens. The command is
-  `lin-mods`.
+  `linmods`.
 - Fixed: the app closed when a mod came back from the site while the Browse tab was open.
 - Red Dead Redemption 2. Each part of an archive goes to its place: scripts (.asi) beside the game,
   Lenny's Mod Loader folders in `lml`, loose textures in `lml/stream`. When the same file comes in several
@@ -216,4 +218,4 @@ Both update themselves; there is a switch in Settings.
 
 Known limits: the Bethesda games, FOMOD, collections with a Premium account and profile codes were
 tested with made-up files, not yet with the real thing. If something goes wrong,
-[open an issue](https://github.com/LinCastr/lin-mods/issues).
+[open an issue](https://github.com/LinCastr/linmods/issues).

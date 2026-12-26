@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Disabled mods, out of the loader's sight.
-pub const DISABLED: &str = ".lin-mods-disabled";
+pub const DISABLED: &str = ".linmods-disabled";
 /// Copies of files that a newer mod replaced: `<n>/<path in the game>`.
-pub const KEPT: &str = ".lin-mods-replaced";
+pub const KEPT: &str = ".linmods-replaced";
 /// Link to a folder of the Windows user, for games that read mods from there.
-pub const USER: &str = ".lin-mods-user";
+pub const USER: &str = ".linmods-user";
 
 /// Is there anything at this path (a broken symlink counts)?
 pub fn exists(p: &Path) -> bool {
@@ -220,7 +220,7 @@ mod tests {
     use super::*;
 
     fn base(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("lin-mods-deploy-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("linmods-deploy-{name}-{}", std::process::id()));
         fs::create_dir_all(&p).unwrap();
         p
     }

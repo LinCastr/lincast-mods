@@ -14,7 +14,7 @@ body:
     attributes:
       label: Report
       description: >-
-        Open the game in lin-mods, then Settings › Copy report (or `lin-mods diagnose <game>` in a
+        Open the game in linmods, then Settings › Copy report (or `linmods diagnose <game>` in a
         terminal), and paste it here. It has no name or keys of yours, but look it over.
       render: text
     validations:

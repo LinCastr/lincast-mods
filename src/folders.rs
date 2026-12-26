@@ -109,7 +109,7 @@ fn save(at: &std::path::Path, text: &str) -> Result<()> {
     if text.is_empty() {
         return Ok(fs::remove_file(at)?);
     }
-    let tmp = at.with_extension("settings.lin-mods");
+    let tmp = at.with_extension("settings.linmods");
     fs::write(&tmp, text)?;
     Ok(fs::rename(&tmp, at)?)
 }
@@ -349,7 +349,7 @@ fn owlcat(g: &Game) -> Result<()> {
     let new = owlcat_list(old.as_deref(), &recs.listed, &mine).with_context(|| at.display().to_string())?;
     if old.as_ref() != Some(&new) {
         closed(g)?;
-        let tmp = at.with_extension("json.lin-mods");
+        let tmp = at.with_extension("json.linmods");
         fs::write(&tmp, new)?;
         fs::rename(&tmp, &at)?;
     }

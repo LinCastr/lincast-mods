@@ -1,4 +1,4 @@
-# lin-mods — notes for AI agents
+# linmods — notes for AI agents
 
 Native Linux mod manager for Steam games (Vortex-like), Rust + Slint. Read this and
 `README.md` before the first edit.
@@ -38,7 +38,7 @@ Absolute rules:
   containers run as root: a test that trashed `/etc` there killed the session.
 - **Privacy:** never commit personal data, tokens, API keys, logs, or paths with a real
   home directory (`/home/<user>`). The repo is public.
-- **Never overwrite user state** (`~/.config/lin-mods/`, `~/.local/share/lin-mods/`,
+- **Never overwrite user state** (`~/.config/linmods/`, `~/.local/share/linmods/`,
   the user's game folders and mods) while testing: use a fake `HOME`.
 - Commands for the user to run: one per ```bash block, no leading `$`. The user's shell
   is fish, so bash-only syntax needs `bash -c '...'`.
@@ -59,7 +59,7 @@ Screens have been rejected before for looking "made by AI".
 ## Build and run
 
 ```sh
-cargo build --release          # the installed desktop entry points to target/release/lin-mods
+cargo build --release          # the installed desktop entry points to target/release/linmods
 cargo run -- games             # CLI: games, mods, install, enable, disable, remove, unity, loader
 ```
 
@@ -107,14 +107,14 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/mods.rs` | Listing mods (SMAPI/Thunderstore manifests, DLLs), enable/disable, uninstall. |
 | `src/install.rs` | Archive extraction (zip native; 7z/bsdtar for others) and file placement per loader. |
 | `src/deploy.rs` | Every write to a game folder: undo log, letter case of existing folders. |
-| `src/records.rs` | `~/.local/share/lin-mods/<appid>.json`: which files each mod and the loader installed, and the copies kept in `.lin-mods-replaced/`. |
+| `src/records.rs` | `~/.local/share/linmods/<appid>.json`: which files each mod and the loader installed, and the copies kept in `.linmods-replaced/`. |
 | `src/nexus.rs` | Nexus API v1, `nxm://` links, API key in the keyring (file fallback, 0600). |
 | `src/thunderstore.rs` | Thunderstore API: package refs, dependency resolution, download, install (CLI `ts install`). |
 | `src/launchers.rs` | Heroic, Lutris, Bottles and Faugus games as `SteamGame`s: an AppID of the app's own (0x4000_0000 up), how to start them, their prefix. |
 | `src/proton.rs` | DLL overrides in the prefix's `user.reg`, Visual C++ through protontricks. |
 | `src/browse.rs` | Search: Nexus GraphQL (`api.nexusmods.com/v2/graphql`, no key) and Thunderstore lists; "already installed / similar" matching. |
 | `src/gamebanana.rs` | GameBanana's API (no key). Its mods are a `NexusSource` with the domain "gamebanana": check `gamebanana::is` where the Nexus' own rules apply. |
-| `src/web.rs` | The app's own window for download pages of the Nexus: another process (`lin-mods web`), WebKitGTK loaded with dlopen. It never clicks or reads the page. Files of "Manual Download" go to `downloads/manual-*/`, and `nexus_get::by_hand` finds out which file of the mod it is. |
+| `src/web.rs` | The app's own window for download pages of the Nexus: another process (`linmods web`), WebKitGTK loaded with dlopen. It never clicks or reads the page. Files of "Manual Download" go to `downloads/manual-*/`, and `nexus_get::by_hand` finds out which file of the mod it is. |
 | `src/deps.rs` | Missing dependencies (SMAPI manifests → smapi.io, Nexus requirements). |
 | `src/collections.rs` | Nexus collections: link, list (GraphQL, no key), what is missing. |
 | `src/profiles.rs` | Profiles: the one in use is what is on disk, the others are lists in the record. `enter` changes everything in one `Deploy`. |
@@ -136,8 +136,8 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 | `src/desktop.rs` | `.desktop` entry, icon, `x-scheme-handler/nxm` registration. |
 | `src/update.rs` | Self-update from GitHub releases: only builds compiled with `LINMODS_RELEASE`. Debug builds read `LINMODS_UPDATE_SERVER` (tests). |
 | `src/ipc.rs` | Single instance: a second launch with an `nxm://` URL hands it over a Unix socket. |
-| `src/migrate.rs` | Moves data left by the old names (linex-mods, and lincast-mods until 0.2.2), hidden folders in the games included. |
-| `src/i18n.rs`, `tr/` | `tr!("English", "Português")` for Rust strings, a proc macro that reads the other languages from `lang/<l>/LC_MESSAGES/messages.po` at compile time; Slint uses `@tr()` + `lin-mods.po`. See `docs/translating.md`. |
+| `src/migrate.rs` | Moves data left by the old names (linex-mods, lincastr-mods, lincast-mods, lin-mods), hidden folders in the games included. |
+| `src/i18n.rs`, `tr/` | `tr!("English", "Português")` for Rust strings, a proc macro that reads the other languages from `lang/<l>/LC_MESSAGES/messages.po` at compile time; Slint uses `@tr()` + `linmods.po`. See `docs/translating.md`. |
 | `src/theme.rs` | Default dark palette or colors from wallust/pywal `colors.json`. |
 | `tests/cli.rs` | End-to-end CLI tests against a fake Steam library in a temporary HOME. |
 | `docs/how-it-works.md` | For users: what the app writes, keeps and undoes. Keep it true. |
@@ -148,15 +148,15 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 
 ## Rules learned the hard way
 
-- Every new visible string: `@tr("...")` in Slint **and** an entry in every `lin-mods.po`;
+- Every new visible string: `@tr("...")` in Slint **and** an entry in every `linmods.po`;
   `tr!(en, pt)` in Rust **and** an entry in every `messages.po` (a test checks both). msgids must be unique in the `.po` (a duplicate breaks the build).
 - `.desktop` `Exec=` must be unquoted (xdg-mime rejects quoted Exec). `current_exe()` can
   end in " (deleted)" after a rebuild; `desktop::exe_path` strips it. Only rewrite the
   entry when its Exec is stale, or test builds hijack the user's nxm handler.
 - The GUI prefers XWayland (`gui::prefer_x11`) because winit has no drag & drop on Wayland;
   `WINIT_X11_SCALE_FACTOR=1` when there is no `Xft.dpi`, or the UI is scaled 1.33x.
-- The app was lincast-mods until 0.2.2, and its updater only accepts a program that calls itself that: the
-  release carries copies under the old names, and `update::name_and_version` answers for them.
+- The app was lincast-mods until 0.2.2 and lin-mods until 0.2.4, and those updaters only accept a program that calls itself
+  that: the release carries copies under the old names, and `update::name_and_version` answers for them.
 - Never log the Nexus one-time download key (`NxmLink::redacted`).
 - `records::put` ignores overlaps in shared dirs (`UserLibs/`) and replaced files, otherwise
   installing one mod drops another mod's record.
@@ -165,7 +165,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 - Proton games need `WINEDLLOVERRIDES` (`winhttp=n,b` BepInEx, `version=n,b` MelonLoader).
 - `Loader::Files` games (Skyrim, Witcher 3) have no mods folder of their own to scan: the record is
   the list, every file is recorded, the game's own files go to `Records::originals`, and a disabled
-  mod's files wait in `.lin-mods-disabled/<n>/` (`Record::off`).
+  mod's files wait in `.linmods-disabled/<n>/` (`Record::off`).
 - Anything that can be clicked is a `Focus`/`Press` in `app.slint`, with a `label`: the keyboard, the
   controller and screen readers depend on it. What is inside a dialog also needs `over: true`.
 - `records::lock` twice for the same game in one process deadlocks.
@@ -175,7 +175,7 @@ translations from `lang/`). The release profile uses LTO, so it takes ~2.5 min.
 
 Never send clicks or keys to the user's display: they may be playing. Start a separate `Xwayland :97`
 in a hidden workspace, open the app there with a fake HOME (`DISPLAY=:97`,
-`LINMODS_APP_ID=lin-mods-test`, `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`), and use XTest and
+`LINMODS_APP_ID=linmods-test`, `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`), and use XTest and
 `import -window root` on that display. Tests of accessibility need a private D-Bus and
 `GSETTINGS_BACKEND=memory`: turning it on writes to the user's dconf.
 
@@ -223,7 +223,7 @@ Next / open:
 - Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
   Elden Ring and Nightreign, Hades, Balatro, Project Zomboid, Darktide, Owlcat's games, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
   controller and Steam Deck, sharing a profile through Thunderstore, protontricks.
-- The GitHub repository is called lin-mods since 2026-12-26, and GitHub redirects the old address: don't create another
+- The GitHub repository is called linmods since 2026-12-26, and GitHub redirects the old address: don't create another
   one called lincast-mods, or the redirect ends. The updater of 0.2.2 and older refuses downloads from the new address
   (they update by hand), so the copies under the old names in the release can go.
 - Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md`) and Flatpak (`packaging/README.md`).

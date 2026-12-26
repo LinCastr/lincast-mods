@@ -9,7 +9,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-pub const PAKS: &str = ".lin-mods-paks";
+pub const PAKS: &str = ".linmods-paks";
 
 pub fn applies(g: &Game) -> bool {
     g.def.is_some_and(|d| d.patches) && g.loader == crate::games::Loader::Files

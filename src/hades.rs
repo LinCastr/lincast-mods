@@ -17,7 +17,7 @@ const MODS: &str = "Content/Mods";
 /// Where Mod Importer keeps the game's files that it changed, and how it marks them.
 const BACKUP: &str = "Content/Backup";
 const IMPORTER: &str = "MODIFIED by Mod Importer";
-const OURS: &str = "MODIFIED by lin-mods";
+const OURS: &str = "MODIFIED by linmods";
 
 /// A file of the game with the changes of the mods in it.
 #[derive(Debug, Clone, Serialize, Deserialize)]

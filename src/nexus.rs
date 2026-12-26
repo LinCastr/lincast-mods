@@ -12,7 +12,7 @@ const API: &str = "https://api.nexusmods.com/v1";
 fn api() -> String {
     std::env::var("LINMODS_NEXUS_API").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| API.into())
 }
-const KEYRING_SERVICE: &str = "lin-mods";
+const KEYRING_SERVICE: &str = "linmods";
 const KEYRING_USER: &str = "nexus-api-key";
 pub const API_KEYS_PAGE: &str = "https://www.nexusmods.com/settings/api-keys";
 
@@ -82,7 +82,7 @@ fn key_file() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| crate::steam::home().join(".config"))
-        .join("lin-mods/nexus-key")
+        .join("linmods/nexus-key")
 }
 
 fn entry() -> Option<keyring::Entry> {
@@ -149,7 +149,7 @@ fn get(url: &str, key: &str) -> Result<serde_json::Value> {
     match crate::fetch::agent()
         .get(url)
         .set("apikey", key)
-        .set("Application-Name", "lin-mods")
+        .set("Application-Name", "linmods")
         .set("Application-Version", env!("CARGO_PKG_VERSION"))
         .call()
     {

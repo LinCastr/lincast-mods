@@ -23,7 +23,7 @@
 
 - `Record.replaced: BTreeMap<String, String>` (file → kept copy); `Records.originals` (same
   shape); `Records.loader: Option<LoaderRecord { name, files, dirs }>`; `Records.kept: u64`,
-  the counter behind `.linex-replaced/<n>/<path>`. The highest n is the copy to bring back.
+  the counter behind `.linmods-replaced/<n>/<path>`. The highest n is the copy to bring back.
 - `Records::same_mod(&Record)`: same Nexus mod, else same Thunderstore package, else same name,
   or the same set of files. Same mod → files are merged, so an optional file from the same
   Nexus page never drops the main one.

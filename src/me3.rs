@@ -37,7 +37,7 @@ fn own(g: &Game) -> PathBuf {
 }
 
 fn profile(g: &Game) -> PathBuf {
-    own(g).join("lin-mods.me3")
+    own(g).join("linmods.me3")
 }
 
 fn joined(g: &Game) -> PathBuf {
@@ -167,10 +167,10 @@ pub fn sync(g: &Game) -> Result<()> {
 
 fn profile_text(g: &Game, id: &str, w: &Wanted, tables: bool) -> String {
     let path = |p: &Path| toml::Value::String(p.to_string_lossy().into()).to_string();
-    let mut t = String::from("# Written by lin-mods, again at each change of the mods.\nprofileVersion = \"v1\"\n");
+    let mut t = String::from("# Written by linmods, again at each change of the mods.\nprofileVersion = \"v1\"\n");
     // Seamless Co-op has saves of its own. For the others, me3 makes this one from the save of the game without mods.
     if !w.dlls.iter().any(|d| SEAMLESS.iter().any(|s| d.file_name() == Path::new(s).file_name())) {
-        t += "savefile = \"lin-mods.sl2\"\n";
+        t += "savefile = \"linmods.sl2\"\n";
     }
     t += &format!("\n[[supports]]\ngame = \"{id}\"\n");
     for d in &w.dlls {
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn finds_the_reason_in_what_it_prints() {
-        let said = "\u{1b}[32m INFO\u{1b}[0m \u{1b}[1mlaunch\u{1b}[0m resolved game\n\u{1b}[31mERROR\u{1b}[0m \u{1b}[1mlaunch\u{1b}[0m: \u{1b}[3merror\u{1b}[0m\u{1b}[2m=\u{1b}[0mFailed parsing VDF file.\n\u{1b}]0;me3 - lin-mods\u{7}";
+        let said = "\u{1b}[32m INFO\u{1b}[0m \u{1b}[1mlaunch\u{1b}[0m resolved game\n\u{1b}[31mERROR\u{1b}[0m \u{1b}[1mlaunch\u{1b}[0m: \u{1b}[3merror\u{1b}[0m\u{1b}[2m=\u{1b}[0mFailed parsing VDF file.\n\u{1b}]0;me3 - linmods\u{7}";
         assert_eq!(reason(said), "Failed parsing VDF file.");
         assert_eq!(reason("only this\n"), "only this");
         assert_eq!(reason(""), "?");

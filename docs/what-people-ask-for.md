@@ -6,14 +6,14 @@ for the search.
 
 ## Built because of it, by priority
 
-| # | What people say | Where | In lin-mods |
+| # | What people say | Where | In linmods |
 | --- | --- | --- | --- |
 | 1 | An update of a mod broke my save and I can't go back | [Factorio](https://forums.factorio.com/viewtopic.php?p=692817), [r2modman guide](https://dev.to/andrewmarlow/game-update-broke-mods-rollback-profile-pin-versions-31hb) | Copies of the saves when the mods change |
 | 2 | The game updated and the mods stopped, with no word why | [Vortex #5028](https://github.com/Nexus-Mods/Vortex/issues/5028) (9), [Valheim](https://www.lagzapper.com/blog/valheim-mods-not-working-after-1-0/) | Which mods lost files, and "Install again" |
 | 3 | Let me keep one mod in an old version | [Vortex #23219](https://github.com/Nexus-Mods/Vortex/issues/23219) (5) | "Keep this version" |
 | 4 | Show the changelog before updating | [Gale](https://github.com/Kesomannen/gale/issues) (2) | "What changed…" |
 | 5 | Tell me what depends on a mod, and clean up what is left | [Gale #73](https://github.com/Kesomannen/gale/issues/73) (5) | Asked when turning off and removing |
-| 6 | Open the game with a profile, from a shortcut | [r2modman #448](https://github.com/ebkr/r2modmanPlus/issues/448) (18) | "In the applications menu", `lin-mods play` |
+| 6 | Open the game with a profile, from a shortcut | [r2modman #448](https://github.com/ebkr/r2modmanPlus/issues/448) (18) | "In the applications menu", `linmods play` |
 | 7 | Mark the deprecated mods I have | [Gale #347](https://github.com/Kesomannen/gale/issues/347) (3) | In the list of mods |
 | 8 | Copy my list of mods to show somebody | Vortex, Gale | In the profile menu |
 | 9 | Hide mods I'll never want from the search | [Gale #509](https://github.com/Kesomannen/gale/issues/509) (5) | "Hide" in Browse |

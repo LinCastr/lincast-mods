@@ -1,10 +1,10 @@
 # Maintainer: LinCastr
-pkgname=lin-mods
+pkgname=linmods
 pkgver=0.2.4
 pkgrel=1
 pkgdesc="Native mod manager for Steam, Heroic, Lutris and Bottles games"
 arch=(x86_64)
-url="https://github.com/LinCastr/lin-mods"
+url="https://github.com/LinCastr/linmods"
 license=(GPL-3.0-or-later)
 depends=(dbus fontconfig gcc-libs glibc xdg-utils)
 makedepends=(cargo git)
@@ -33,7 +33,7 @@ check() {
 
 package() {
     cd $pkgname
-    install -Dm755 target/release/lin-mods -t "$pkgdir/usr/bin"
-    install -Dm644 packaging/lin-mods.desktop -t "$pkgdir/usr/share/applications"
-    install -Dm644 assets/lin-mods.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+    install -Dm755 target/release/linmods -t "$pkgdir/usr/bin"
+    install -Dm644 packaging/linmods.desktop -t "$pkgdir/usr/share/applications"
+    install -Dm644 assets/linmods.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
 }

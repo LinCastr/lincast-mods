@@ -1,5 +1,5 @@
 //! Copies of the saves, made when the mods change: a mod can leave a save that doesn't open without it, or that
-//! doesn't open at all. Kept in ~/.local/share/lin-mods/save-copies/<appid>/, out of the reach of "Restore to vanilla".
+//! doesn't open at all. Kept in ~/.local/share/linmods/save-copies/<appid>/, out of the reach of "Restore to vanilla".
 
 use crate::deploy::{Deploy, exists};
 use crate::games::Game;

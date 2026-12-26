@@ -1,4 +1,4 @@
-# Games lin-mods knows. Your own go in ~/.config/lin-mods/games/*.toml, in the same
+# Games linmods knows. Your own go in ~/.config/linmods/games/*.toml, in the same
 # format, and win over the ones here. See docs/games.md.
 
 [[game]]
@@ -213,11 +213,11 @@ steam = [1086940]
 loader = "files"
 nexus = "baldursgate3"
 user = "AppData/Local/Larian Studios/Baldur's Gate 3"
-mods = ".lin-mods-user/Mods"
+mods = ".linmods-user/Mods"
 modsettings = "AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/modsettings.lsx"
 roots = ["Data", "bin"]
 beside = { "DWrite.dll" = "bin", "bink2w64.dll" = "bin", "NativeMods/" = "bin", "Public/" = "Data", "Generated/" = "Data" }
-loose = { pak = ".lin-mods-user/Mods" }
+loose = { pak = ".linmods-user/Mods" }
 dlls = ["bin/DWrite.dll"]
 saves = ["AppData/Local/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames"]
 needs = [
@@ -446,7 +446,7 @@ roots = ["natives", "reframework"]
 beside = { "dinput8.dll" = "", "reshade-shaders/" = "" }
 dlls = ["dinput8.dll"]
 needs = [
-    { name = "REFramework", mods = ".lin-mods-paks/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
+    { name = "REFramework", mods = ".linmods-paks/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
     { name = "REFramework", mods = "natives/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
     { name = "REFramework", mods = "reframework/", has = ["dinput8.dll"], page = "https://github.com/praydog/REFramework/releases" },
 ]
@@ -521,11 +521,11 @@ steam = [1222670]
 loader = "files"
 nexus = "thesims4"
 user = "Documents/Electronic Arts/The Sims 4"
-mods = ".lin-mods-user/Mods"
-roots = [".lin-mods-user"]
+mods = ".linmods-user/Mods"
+roots = [".linmods-user"]
 # Scripts load from "Mods" itself or one folder below it.
-beside = { "Mods/" = ".lin-mods-user", "Tray/" = ".lin-mods-user" }
-loose = { package = ".lin-mods-user/Mods", ts4script = ".lin-mods-user/Mods", trayitem = ".lin-mods-user/Tray", blueprint = ".lin-mods-user/Tray", bpi = ".lin-mods-user/Tray", householdbinary = ".lin-mods-user/Tray", hhi = ".lin-mods-user/Tray", sgi = ".lin-mods-user/Tray", room = ".lin-mods-user/Tray", rmi = ".lin-mods-user/Tray" }
+beside = { "Mods/" = ".linmods-user", "Tray/" = ".linmods-user" }
+loose = { package = ".linmods-user/Mods", ts4script = ".linmods-user/Mods", trayitem = ".linmods-user/Tray", blueprint = ".linmods-user/Tray", bpi = ".linmods-user/Tray", householdbinary = ".linmods-user/Tray", hhi = ".linmods-user/Tray", sgi = ".linmods-user/Tray", room = ".linmods-user/Tray", rmi = ".linmods-user/Tray" }
 saves = ["Documents/Electronic Arts/The Sims 4/saves"]
 
 [[game]]
@@ -574,7 +574,7 @@ steam = [47810, 17450]
 loader = "files"
 nexus = "dragonage"
 user = "Documents/BioWare/Dragon Age"
-mods = ".lin-mods-user/packages/core/override"
+mods = ".linmods-user/packages/core/override"
 addins = "Documents/BioWare/Dragon Age/Settings/AddIns.xml"
 settings = ["Documents/BioWare/Dragon Age/Settings/DragonAge.ini", "Documents/BioWare/Dragon Age/Settings/KeyBindings.ini"]
 saves = ["Documents/BioWare/Dragon Age/Characters"]
@@ -829,7 +829,7 @@ steam = [2379780]
 loader = "files"
 nexus = "balatro"
 user = "AppData/Roaming/Balatro"
-mods = ".lin-mods-user/Mods"
+mods = ".linmods-user/Mods"
 wrap = true
 inside = ["*.lua", "lovely.toml", "*.json", "lovely", "assets"]
 # Lovely, which loads the mods. It had the other name until version 0.5.
@@ -838,7 +838,7 @@ dlls = ["version.dll", "winmm.dll"]
 saves = ["AppData/Roaming/Balatro/1", "AppData/Roaming/Balatro/2", "AppData/Roaming/Balatro/3"]
 settings = ["AppData/Roaming/Balatro/settings.jkr"]
 needs = [
-    { name = "Lovely", mods = ".lin-mods-user/Mods/", has = ["version.dll", "winmm.dll"], page = "https://github.com/ethangreen-dev/lovely-injector/releases" },
+    { name = "Lovely", mods = ".linmods-user/Mods/", has = ["version.dll", "winmm.dll"], page = "https://github.com/ethangreen-dev/lovely-injector/releases" },
 ]
 
 [[game]]
@@ -847,8 +847,8 @@ steam = [108600]
 loader = "files"
 nexus = "projectzomboid"
 user = "Zomboid"
-mods = ".lin-mods-user/mods"
-markers = [{ has = "mod.info", to = ".lin-mods-user/mods", versions = true }]
+mods = ".linmods-user/mods"
+markers = [{ has = "mod.info", to = ".linmods-user/mods", versions = true }]
 
 [[game]]
 name = "Slay the Spire 2"
@@ -865,13 +865,13 @@ steam = [1084160]
 loader = "files"
 nexus = "jaggedalliance3"
 user = "AppData/Roaming/Jagged Alliance 3"
-mods = ".lin-mods-user/Mods"
+mods = ".linmods-user/Mods"
 markers = [
-    { has = "metadata.lua", to = ".lin-mods-user/Mods" },
-    { has = "ModContent.hpk", to = ".lin-mods-user/Mods" },
-    { has = "items.lua", to = ".lin-mods-user/Mods" },
+    { has = "metadata.lua", to = ".linmods-user/Mods" },
+    { has = "ModContent.hpk", to = ".linmods-user/Mods" },
+    { has = "items.lua", to = ".linmods-user/Mods" },
 ]
-loose = { hpk = ".lin-mods-user/Mods" }
+loose = { hpk = ".linmods-user/Mods" }
 
 [[game]]
 name = "Daggerfall Unity"
@@ -892,7 +892,7 @@ user = "AppData/LocalLow/Owlcat Games/Pathfinder Kingmaker"
 mods = "Mods"
 markers = [
     { has = "Info.json", to = "Mods" },
-    { has = "Fulllength.png", to = ".lin-mods-user/Portraits", all = true },
+    { has = "Fulllength.png", to = ".linmods-user/Portraits", all = true },
 ]
 needs = [
     { name = "Unity Mod Manager", mods = "Mods/", has = ["Kingmaker_Data/Managed/UnityModManager/UnityModManager.dll"], page = "https://www.nexusmods.com/site/mods/21" },
@@ -907,8 +907,8 @@ user = "AppData/LocalLow/Owlcat Games/Pathfinder Wrath Of The Righteous"
 mods = "Mods"
 markers = [
     { has = "Info.json", to = "Mods" },
-    { has = "OwlcatModificationManifest.json", to = ".lin-mods-user/Modifications" },
-    { has = "Fulllength.png", to = ".lin-mods-user/Portraits", all = true },
+    { has = "OwlcatModificationManifest.json", to = ".linmods-user/Modifications" },
+    { has = "Fulllength.png", to = ".linmods-user/Portraits", all = true },
 ]
 needs = [
     { name = "Unity Mod Manager", mods = "Mods/", has = ["Wrath_Data/Managed/UnityModManager/UnityModManager.dll"], page = "https://www.nexusmods.com/site/mods/21" },
@@ -921,11 +921,11 @@ steam = [2186680]
 loader = "files"
 nexus = "warhammer40kroguetrader"
 user = "AppData/LocalLow/Owlcat Games/Warhammer 40000 Rogue Trader"
-mods = ".lin-mods-user/UnityModManager"
+mods = ".linmods-user/UnityModManager"
 markers = [
-    { has = "Info.json", to = ".lin-mods-user/UnityModManager" },
-    { has = "OwlcatModificationManifest.json", to = ".lin-mods-user/Modifications" },
-    { has = "Fulllength.png", to = ".lin-mods-user/Portraits", all = true },
+    { has = "Info.json", to = ".linmods-user/UnityModManager" },
+    { has = "OwlcatModificationManifest.json", to = ".linmods-user/Modifications" },
+    { has = "Fulllength.png", to = ".linmods-user/Portraits", all = true },
 ]
 
 [[game]]

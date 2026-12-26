@@ -4,7 +4,7 @@
 //! It never clicks, fills in or reads anything on the page. Files that the site gives itself ("Manual
 //! Download") are saved with the other downloads, and the app hears where.
 //!
-//! It is another process (`lin-mods web <page>`): a page that breaks doesn't take the app with it. WebKitGTK
+//! It is another process (`linmods web <page>`): a page that breaks doesn't take the app with it. WebKitGTK
 //! is loaded while running, so the app starts without it, and then pages open in the user's browser.
 
 use anyhow::{Result, bail};
@@ -248,7 +248,7 @@ unsafe extern "C" fn on_destination(download: P, suggested: *const c_char, _: P)
         crate::log::line(&format!("a file of {host} was refused in the app's window"));
         let page = text(c!(webkit_web_view_get_uri(VIEW.load(Relaxed) => P) -> *const c_char));
         say(match OTHERS.iter().any(|s| page.starts_with(s)) {
-            true => tr!("Not downloaded: install this one from lin-mods' Browse tab", "Não baixado: instale este pela aba Navegar do lin-mods"),
+            true => tr!("Not downloaded: install this one from linmods' Browse tab", "Não baixado: instale este pela aba Navegar do linmods"),
             false => tr!("Not downloaded: the file is from {host}, not from the Nexus", "Não baixado: o arquivo é de {host}, não do Nexus"),
         });
         c!(webkit_download_cancel(download => P));
@@ -310,7 +310,7 @@ unsafe extern "C" fn on_finished(download: P, _: P) {
     let j = jobs.remove(at);
     let sent = crate::ipc::send(&format!("{FILE}{}\t{}", j.path.display(), j.page));
     say(match sent {
-        true => tr!("Downloaded: lin-mods is installing it", "Baixado: o lin-mods está instalando"),
+        true => tr!("Downloaded: linmods is installing it", "Baixado: o linmods está instalando"),
         false => tr!("Downloaded to {}", "Baixado em {}", j.path.display()),
     });
     close_soon();
@@ -379,8 +379,8 @@ fn visit(page: &CStr) {
     let hint = match key {
         // The site's name is above it.
         _ if read => String::new(),
-        true => tr!("At the bottom of the page, create your personal key and copy it to lin-mods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do lin-mods"),
-        false => tr!("Click the download button: the mod goes to lin-mods", "Clique no botão de download: o mod vai para o lin-mods"),
+        true => tr!("At the bottom of the page, create your personal key and copy it to linmods' Settings", "No fim da página, crie sua chave pessoal e copie para as Configurações do linmods"),
+        false => tr!("Click the download button: the mod goes to linmods", "Clique no botão de download: o mod vai para o linmods"),
     };
     say(hint);
     c!(webkit_web_view_load_uri(VIEW.load(Relaxed) => P, page.as_ptr() => *const c_char));
@@ -465,7 +465,7 @@ unsafe extern "C" fn on_uri(view: P, _: P, _: P) {
     }
     let uri = text(c!(webkit_web_view_get_uri(view => P) -> *const c_char));
     let host = uri.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or_default();
-    if let (Ok(title), Ok(host)) = (CString::new(format!("{host} - lin-mods")), CString::new(host)) {
+    if let (Ok(title), Ok(host)) = (CString::new(format!("{host} - linmods")), CString::new(host)) {
         c!(gtk_header_bar_set_title(BAR.load(Relaxed) => P, host.as_ptr() => *const c_char));
         c!(gtk_window_set_title(WINDOW.load(Relaxed) => P, title.as_ptr() => *const c_char));
     }
@@ -501,7 +501,7 @@ fn takes(page: &str) -> bool {
     }
 }
 
-/// `lin-mods web <page>`: the window. More pages come through stdin, one per line; it closes with the app.
+/// `linmods web <page>`: the window. More pages come through stdin, one per line; it closes with the app.
 pub fn run(page: &str) -> Result<()> {
     if !takes(page) {
         bail!("{}", tr!("not a page of a site with mods", "não é uma página de um site de mods"));
@@ -511,7 +511,7 @@ pub fn run(page: &str) -> Result<()> {
     }
     clean();
     let null: P = std::ptr::null_mut();
-    c!(g_set_prgname(c"lin-mods".as_ptr() => *const c_char));
+    c!(g_set_prgname(c"linmods".as_ptr() => *const c_char));
     if c!(gtk_init_check(null => P, null => P) -> c_int) == 0 {
         bail!("{}", tr!("no display to open a window on", "não há tela para abrir uma janela"));
     }
@@ -535,7 +535,7 @@ pub fn run(page: &str) -> Result<()> {
 
     let window = c!(gtk_window_new(0 => c_int) -> P);
     let bar = c!(gtk_header_bar_new() -> P);
-    let title = CString::new("Nexus Mods - lin-mods")?;
+    let title = CString::new("Nexus Mods - linmods")?;
     let stack = c!(gtk_stack_new() -> P);
     BAR.store(bar, Relaxed);
     STACK.store(stack, Relaxed);

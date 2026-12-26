@@ -25,8 +25,8 @@ const RUNTIME: &str = "Loader/X64/Reloaded.Mod.Loader.runtimeconfig.json";
 /// Where it looks for its settings, from the folder of the Windows user.
 const SETTINGS: &str = "AppData/Roaming/Reloaded-Mod-Loader-II";
 /// Says that the settings are the app's, and which DLL it set in the prefix.
-const MARK: &str = "lin-mods.json";
-const BACKUP: &str = "ReloadedII.json.lin-mods-backup";
+const MARK: &str = "linmods.json";
+const BACKUP: &str = "ReloadedII.json.linmods-backup";
 /// The DLLs whose place the ASI loader can take. Not the ones of Direct3D, which Proton has its own of.
 const PROXIES: [&str; 9] = ["winmm.dll", "version.dll", "dinput8.dll", "dsound.dll", "wininet.dll", "winhttp.dll", "xinput1_3.dll", "xinput1_4.dll", "xinput9_1_0.dll"];
 const ASI: &str = "[GlobalSets]\nLoadPlugins=1\nLoadFromScriptsOnly=1\nLoadRecursively=1\nDontLoadFromDllMain=1\nLoadFromAPI=GetStartupInfoW\nDisableCrashDumps=0\n\n[FileLoader]\nOverloadFromFolder=update\n";
@@ -725,7 +725,7 @@ pub fn sync(g: &Game) -> Result<()> {
             fs::rename(&file, at.join(BACKUP))?;
         }
         fs::write(&mark, json!({"dll": proxy}).to_string())?;
-        let tmp = at.join("ReloadedII.json.lin-mods-tmp");
+        let tmp = at.join("ReloadedII.json.linmods-tmp");
         fs::write(&tmp, text)?;
         fs::rename(&tmp, &file)?;
     }

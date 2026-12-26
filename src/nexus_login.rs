@@ -87,7 +87,7 @@ mod tests {
     fn the_key_comes_after_the_page_opens() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         // SAFETY: no other test reads this variable.
-        unsafe { std::env::set_var("LINMODS_NEXUS_SSO", format!("ws://{} lin-mods", l.local_addr().unwrap())) };
+        unsafe { std::env::set_var("LINMODS_NEXUS_SSO", format!("ws://{} linmods", l.local_addr().unwrap())) };
         let t = std::thread::spawn(move || {
             let mut ws = tungstenite::accept(l.accept().unwrap().0).unwrap();
             let hello: serde_json::Value = serde_json::from_str(ws.read().unwrap().to_text().unwrap()).unwrap();
@@ -98,6 +98,6 @@ mod tests {
         let mut page = String::new();
         assert_eq!(run(|u| page = u.to_string()).unwrap(), "the-key");
         let id = t.join().unwrap()["id"].as_str().unwrap().to_string();
-        assert_eq!((id.len(), page), (36, format!("https://www.nexusmods.com/sso?id={id}&application=lin-mods")));
+        assert_eq!((id.len(), page), (36, format!("https://www.nexusmods.com/sso?id={id}&application=linmods")));
     }
 }

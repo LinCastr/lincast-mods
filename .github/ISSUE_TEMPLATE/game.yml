@@ -1,5 +1,5 @@
 name: Support a game
-description: A game that lin-mods doesn't know, or puts mods in the wrong place for
+description: A game that linmods doesn't know, or puts mods in the wrong place for
 labels: [enhancement]
 body:
   - type: input
@@ -15,6 +15,6 @@ body:
       label: Where do its mods go?
       description: >-
         The folder, whether they need a mod loader, and links to one or two mods. Many games take only
-        a few lines: https://github.com/LinCastr/lin-mods/blob/main/docs/games.md
+        a few lines: https://github.com/LinCastr/linmods/blob/main/docs/games.md
     validations:
       required: true

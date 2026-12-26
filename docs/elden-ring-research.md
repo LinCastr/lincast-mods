@@ -72,7 +72,7 @@ that version the mod must be refused or marked, never merged in silence.
 Tested with files made for it, and with the real me3 up to the point where it calls Proton. **Not tested in the game**, nor
 with a `regulation.bin` of the game: the four questions at the end are still open.
 
-## Proposal for lin-mods
+## Proposal for linmods
 
 1. **me3 instead of the two loaders.** The app downloads it, keeps each mod in its own folder and writes the profile. Files, `.dll`
    and Seamless Co-op in the same list; Mod Engine 2 and Elden Mod Loader stop being needed. A setup made by hand is found and
