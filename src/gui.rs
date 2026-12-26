@@ -669,6 +669,15 @@ fn open_ahead(pages: &[String]) {
 /// The window, for what has no other way to reach it.
 static WINDOW: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
 
+/// Shows how something slow is going: in the window, or in the terminal without one.
+pub fn progress(msg: &str) {
+    let msg = msg.to_string();
+    match WINDOW.get() {
+        Some(w) => drop(w.upgrade_in_event_loop(move |ui| set_progress(&ui, msg))),
+        None => eprint!("\r\x1b[K{msg}"),
+    }
+}
+
 /// The default browser, when it is a Flatpak that wouldn't start: Flatpak's documents folder can lose its
 /// mount while its service goes on running. Nothing opens then, and xdg-open says that all went well.
 fn stuck_browser() -> Option<String> {
@@ -882,9 +891,10 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
                     let what = match &stop {
                         replace_prompt::Stop::Conflict(_) => tr!("It replaces files of other mods: choose in the window.", "Ele substitui arquivos de outros mods: escolha na janela."),
                         replace_prompt::Stop::Choose(_) => tr!("It asks what to install: choose in the window.", "Ele pergunta o que instalar: escolha na janela."),
+                        replace_prompt::Stop::Needs(_) => tr!("It needs other downloads: choose in the window.", "Ele precisa de outros downloads: escolha na janela."),
                     };
                     notify(&dl.mod_name, &what, false);
-                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh };
+                    let job = replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh, get: false };
                     replace_prompt::ask(&weak, &game, vec![(job, stop)]);
                 }
                 Err(e) => finish(
@@ -900,8 +910,11 @@ fn download_and_install(weak: slint::Weak<AppWindow>, game: Game, id: u64, of_co
 /// Offers the download pages of what the mod's Nexus page says it needs. SMAPI mods are
 /// checked from their manifests instead.
 fn ask_nexus_deps(weak: &slint::Weak<AppWindow>, game: &Game, mod_name: &str, source: &crate::records::NexusSource) {
+    // Mods for Reloaded-II say themselves what they need, and it is there by now.
+    let known = || crate::records::load(game.steam.appid).mods.iter().any(|r| r.name == mod_name && crate::reloaded::is_mod(r));
     if !gamebanana::is(&source.domain)
         && game.loader != games::Loader::Smapi
+        && !known()
         && let Ok(missing) = crate::deps::nexus_missing(game, source.mod_id)
         && !missing.is_empty()
     {
@@ -1964,6 +1977,14 @@ pub fn run(initial_nxm: Option<String>) -> anyhow::Result<()> {
         ui.on_replace_prompt(move |appid, files, jobs| {
             if let Some(ui) = weak.upgrade() {
                 replace_prompt::on_prompt(&ui, &mut state.borrow_mut(), appid, &files, &jobs);
+            }
+        });
+    }
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_needs_prompt(move |appid, name, list, jobs| {
+            if let Some(ui) = weak.upgrade() {
+                replace_prompt::on_needs(&ui, &mut state.borrow_mut(), appid, &name, &list, &jobs);
             }
         });
     }

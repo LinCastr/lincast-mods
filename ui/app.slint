@@ -3418,6 +3418,7 @@ export component AppWindow inherits Window {
     callback collection-ready();
     // Files of other mods an install would replace, and the waiting installs (JSON).
     callback replace-prompt(int, string, string);
+    callback needs-prompt(int, string, string, string);
     callback fomod-click(int, int);
     callback fomod-back();
     callback fomod-next();

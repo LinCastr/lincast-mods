@@ -30,6 +30,8 @@ pub enum Pending {
     Install(crate::thunderstore::PackageRef),
     /// Installs (in this game) that replace files of other mods.
     Replace(u32, Vec<super::replace_prompt::Job>),
+    /// The same for installs that need other downloads.
+    GetNeeds(u32, Vec<super::replace_prompt::Job>),
     /// Restore this game to vanilla.
     Restore(u32),
     /// A list of mods: what was typed in the dialog.
@@ -601,6 +603,7 @@ pub fn confirm_accept(ui: &AppWindow, state: &mut State) {
             }
         }
         Some(Pending::Replace(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, true),
+        Some(Pending::GetNeeds(appid, jobs)) => super::replace_prompt::run(ui, state, appid, jobs, false),
         Some(Pending::Restore(appid)) => super::replace_prompt::restore(ui, state, appid),
         Some(Pending::Collection(plan)) => super::import_list::run_collection(ui, *plan),
         Some(Pending::Profile(p)) => super::import_list::install_profile(ui, p.0, p.1),

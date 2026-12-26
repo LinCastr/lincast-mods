@@ -127,6 +127,9 @@ pub fn not_started(g: &Game) -> Option<&'static str> {
 /// Brings the launcher and the .ini in line with the mods that are on. The caller holds the
 /// game's lock.
 pub fn sync(g: &Game) -> Result<()> {
+    if crate::reloaded::applies(g) {
+        crate::reloaded::sync(g)?;
+    }
     if crate::larian::applies(g) {
         return crate::larian::sync(g);
     }
@@ -179,7 +182,7 @@ pub fn tidy(g: &Game) {
 
 /// `sync` for who doesn't hold the lock.
 pub fn prepare(g: &Game) -> Result<()> {
-    if kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) && !crate::patches::applies(g) && !crate::folders::applies(g) {
+    if !crate::reloaded::applies(g) && kind(g).is_none() && !crate::larian::applies(g) && !crate::dragonage::applies(g) && !crate::patches::applies(g) && !crate::folders::applies(g) {
         return Ok(());
     }
     let _lock = records::lock(g.steam.appid)?;

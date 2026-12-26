@@ -33,6 +33,7 @@ impl std::error::Error for Stopped {}
 pub struct Expected {
     pub size: Option<u64>,
     pub sha256: Option<String>,
+    pub sha512: Option<String>,
     /// For sites that say nothing better.
     pub md5: Option<String>,
 }
@@ -142,6 +143,11 @@ fn check(part: &Path, name: &Path, want: &Expected) -> Result<()> {
         && sha256(part)? != sum.to_lowercase()
     {
         bail!("{} (SHA-256)", damaged());
+    }
+    if let Some(sum) = &want.sha512
+        && digest::<sha2::Sha512>(part)? != sum.to_lowercase()
+    {
+        bail!("{} (SHA-512)", damaged());
     }
     if let Some(sum) = &want.md5
         && digest::<md5::Md5>(part)? != sum.to_lowercase()

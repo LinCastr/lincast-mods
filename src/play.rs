@@ -8,7 +8,7 @@ use std::process::Command;
 
 /// Starts the game and waits until it closes.
 pub fn run(g: &Game) -> Result<()> {
-    if let Err(e) = bethesda::prepare(g) {
+    if let Err(e) = crate::reloaded::before_play(g).and_then(|()| bethesda::prepare(g)) {
         log::line(&format!("settings of {}: {e:#}", g.steam.name));
     }
     copy_saves(g);

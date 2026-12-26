@@ -139,10 +139,10 @@ fn read_one(archive: &Path, path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).to_string())
 }
 
-/// Is this for Reloaded-II? It has a loader and folders of its own, which the app doesn't install.
-fn for_reloaded(archive: &Path, inside: &[Entry]) -> bool {
-    let configs = inside.iter().filter(|e| e.path.matches('/').count() <= 1 && e.path.rsplit('/').next() == Some("ModConfig.json"));
-    configs.take(3).any(|e| read_one(archive, &e.path).and_then(|s| crate::mods::lenient_json(&s)).is_some_and(|j| j.get("ModId").is_some() && j.get("SupportedAppId").is_some()))
+/// The mods for Reloaded-II in an archive.
+fn for_reloaded(archive: &Path, inside: &[Entry]) -> Vec<crate::reloaded::Config> {
+    let configs = inside.iter().filter(|e| e.path.matches('/').count() <= 2 && e.path.rsplit('/').next() == Some("ModConfig.json"));
+    configs.take(20).filter_map(|e| crate::reloaded::config(&read_one(archive, &e.path)?)).collect()
 }
 
 fn is_zip(archive: &Path) -> bool {
@@ -297,6 +297,8 @@ pub struct How {
     pub choices: Option<Choices>,
     /// Another version of the same mod: what only the installed one has goes away.
     pub fresh: bool,
+    /// Download what the mod needs to load (Reloaded-II).
+    pub get: bool,
 }
 
 /// Is this file (relative to the mods folder) in the game? For the conditions of installers.
@@ -1104,8 +1106,22 @@ fn install_from(
     how: &How,
 ) -> Result<Record> {
     let inside = listing(archive);
-    if game.loader == Loader::Files && inside.as_ref().is_some_and(|l| for_reloaded(archive, l)) {
-        bail!("{}", tr!("this mod is for Reloaded-II, a mod loader that lin-mods doesn't install: install the mod with Reloaded-II's own program", "este mod é para o Reloaded-II, um carregador de mods que o lin-mods não instala: instale o mod com o programa do próprio Reloaded-II"));
+    let reloaded = inside.as_ref().filter(|_| game.loader == Loader::Files).map(|l| for_reloaded(archive, l)).unwrap_or_default();
+    if !reloaded.is_empty() {
+        let needs = crate::reloaded::needs(game, &reloaded, !how.get)?;
+        if !how.get && !needs.is_empty() {
+            return Err(crate::reloaded::Needs(needs).into());
+        }
+        if !needs.is_empty()
+            && !archive.starts_with(crate::reloaded::newer_dir())
+            && let Some(n) = crate::reloaded::newer(&reloaded)
+        {
+            let file = crate::reloaded::get_newer(&n)?;
+            let nexus = nexus.map(|s| NexusSource { version: Some(n.version.clone()), ..s });
+            let rec = install_from(game, &file, Some(name.unwrap_or_else(|| clean_stem(archive))), nexus, None, how)?;
+            let _ = fs::remove_file(file);
+            return Ok(rec);
+        }
     }
     let tmp = TempDir::for_archive(archive, inside.as_deref())?;
     extract(archive, &tmp.0)?;
@@ -1147,6 +1163,9 @@ fn install_from(
         };
         drop(tmp);
         return install_thunderstore(game, archive, &folder, &name.unwrap_or_else(|| pkg_name.replace('_', " ")), source, how.replace);
+    }
+    if !reloaded.is_empty() {
+        return install_reloaded(game, archive, &tmp.0, name.unwrap_or(stem), nexus, how);
     }
     let mut tmp = tmp;
     let mut staged = false;
@@ -1211,6 +1230,18 @@ fn install_from(
     Ok(rec)
 }
 
+/// A mod for Reloaded-II, after what it needs.
+fn install_reloaded(game: &Game, archive: &Path, root: &Path, name: String, nexus: Option<NexusSource>, how: &How) -> Result<Record> {
+    let found = crate::reloaded::inside(root);
+    let failed = crate::reloaded::get_ready(game, &found.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>())?;
+    let archive = archive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let rec = Record { name, archive, nexus, installed_at: records::now(), ..Default::default() };
+    let mut rec = place(game, Plan { files: crate::reloaded::files_of(&found), ..Default::default() }, rec, how.replace, how.fresh)?;
+    let ready = crate::bethesda::prepare(game).err().map(|e| tr!("Reloaded-II isn't ready: {e:#}", "o Reloaded-II não está pronto: {e:#}"));
+    rec.warning = ready.or_else(|| crate::reloaded::warning(game, &rec, &failed));
+    Ok(rec)
+}
+
 /// Thunderstore package into a BepInEx game, in r2modman's layout: the package goes to
 /// `BepInEx/plugins/<folder>/` (with its manifest.json and icon.png, which the mod list
 /// reads); `patchers/`, `core/` and `monomod/` go to `BepInEx/<that>/<folder>/` (r2modman's
@@ -1219,7 +1250,7 @@ pub fn install_thunderstore(game: &Game, archive: &Path, folder: &str, name: &st
     if game.loader != Loader::BepInEx {
         // MelonLoader packages use the game's own folders (Mods/, UserLibs/): the
         // normal install already places them.
-        return install_from(game, archive, Some(name.to_string()), None, source, &How { replace, fresh: true, choices: None });
+        return install_from(game, archive, Some(name.to_string()), None, source, &How { replace, fresh: true, ..Default::default() });
     }
     if !is_plain_name(folder) {
         bail!("{}", tr!("invalid package name: {folder}", "nome de pacote inválido: {folder}"));

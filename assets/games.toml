@@ -697,6 +697,13 @@ nexus = "finalfantasy7rebirth"
 unreal = true
 
 [[game]]
+name = "Persona 3 Reload"
+steam = [2161700]
+loader = "files"
+nexus = "persona3reload"
+unreal = true
+
+[[game]]
 name = "Ready or Not"
 steam = [1144200]
 loader = "files"

@@ -106,7 +106,7 @@ impl Game {
         match self.def {
             Some(d) if self.loader == Loader::Files => {
                 let there = d.dlls.iter().map(Path::new).filter(|p| self.dir().join(p).is_file());
-                there.filter_map(|p| p.file_stem()).map(|s| s.to_string_lossy().to_lowercase()).collect()
+                there.filter_map(|p| p.file_stem()).map(|s| s.to_string_lossy().to_lowercase()).chain(crate::reloaded::proxy(self)).collect()
             }
             _ => self.loader.proxy_dll().map(String::from).into_iter().collect(),
         }

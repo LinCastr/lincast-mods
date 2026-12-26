@@ -51,6 +51,7 @@ mod proton;
 mod r2modman;
 mod rdr2;
 mod records;
+mod reloaded;
 mod sets;
 mod steam;
 mod theme;
@@ -73,11 +74,12 @@ const USAGE: &str = "usage:
 
 Mods
   mods <game>                     list a game's mods
-  install [--replace] [--clean] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
+  install [--replace] [--clean] [--get] [--option <group>=<option>]... <game> <file.zip|.7z|.rar>...
                                   --replace: go ahead when it replaces another mod's files
                                   (they come back when this mod is removed)
                                   --clean: another version of a mod that is installed; the
                                   files that only the installed one has go away
+                                  --get: also download what the mod needs (Reloaded-II)
                                   --option: answer a mod's installer (FOMOD); the options
                                   you don't name are the ones it suggests
   enable|disable <game> <mod>
@@ -225,6 +227,7 @@ fn run(args: &[String]) -> Result<()> {
                 match args {
                     ["--replace", more @ ..] => (how.replace, args) = (true, more),
                     ["--clean", more @ ..] => (how.fresh, args) = (true, more),
+                    ["--get", more @ ..] => (how.get, args) = (true, more),
                     ["--option", o, more @ ..] => {
                         let (g, o) = o.split_once('=').context("--option <group>=<option>")?;
                         options.push((g.trim().to_string(), o.trim().to_string()));
@@ -250,6 +253,9 @@ fn run(args: &[String]) -> Result<()> {
                     Err(e) if e.is::<install::Conflict>() => bail!("{f}: {e:#}\n{}", tr!("Nothing was installed. To replace them, use `install --replace`; they come back when this mod is removed.", "Nada foi instalado. Para substituir, use `install --replace`; eles voltam quando este mod for removido.")),
                     r => r.with_context(|| format!("installing {f}"))?,
                 };
+                if how.get {
+                    eprintln!();
+                }
                 println!("{}:", rec.name);
                 for n in rec.files {
                     println!("  → {n}");

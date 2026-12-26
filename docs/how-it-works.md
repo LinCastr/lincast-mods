@@ -19,6 +19,13 @@ keeps a record of every file it puts there, and this page says what that record 
   game's launcher. The launcher is kept, and comes back when the extender is turned off or removed. To
   change the graphics settings in it, turn the extender off for a moment.
 
+- Reloaded-II and its mods go to `Reloaded-II/` in the game folder. A DLL with the name of one that the game loads
+  (`winmm.dll`) starts it, from beside the game's program. Turning "Reloaded-II" off in the list gives the plain game.
+- What these mods need only has its last version, made for the last version of the mod. When something has to be
+  downloaded and the author has a newer version of the mod on GitHub, the app offers that one instead of your file.
+- A mod for Reloaded-II that needs something which isn't there doesn't load, nor do the ones that need it: Reloaded-II
+  itself would load none.
+
 - SMAPI takes the place of the script that starts Stardew Valley on Linux, as its own installer does. The
   game's script is kept, and "Restore to vanilla" brings it back.
 
@@ -89,6 +96,8 @@ keeps a record of every file it puts there, and this page says what that record 
 | `~/.cache/lin-mods/` | Icons, lists and downloads. Can be deleted. |
 | System keyring | The Nexus API key. |
 | The game's Wine prefix | The loader's DLL override (**Fix**) and, in Skyrim, Fallout, Oblivion and Starfield, the plugin list. `user.reg` is backed up first. |
+| The prefix's `Reloaded-Mod-Loader-II/ReloadedII.json`, in AppData | Where Reloaded-II and its mods are. One that you had is kept, and comes back when the loader is turned off or removed. |
+| The prefix's `Program Files/dotnet` | Microsoft's .NET, for Reloaded-II. It stays when the loader is removed. |
 | Dragon Age: Origins' `AddIns.xml` | The add-ins (.dazip) that are on. The other entries stay. |
 | `Morrowind.ini` | The plugins that are on, in `[Game Files]`. |
 | `re_chunk_000.pak.patch_NNN.pak` in RE Engine games | Links to the `.pak` files of the mods that are on, which are in `.lin-mods-paks/`. The numbers follow the game's own patches, and are done again when a mod or the game changes. |
@@ -107,8 +116,9 @@ the game would only be modded when started by the app, and not from Steam.
 
 The Nexus, Thunderstore and GameBanana, for what you search, install and check (GameBanana is asked once per
 game, by its name, if it has mods for it); smapi.io, for SMAPI mods; GitHub, for the app, the mod loaders, the
-tools and Wabbajack lists you choose to download, LOOT's lists and the list of games (once a day, with the
-same switch as updates). There is no telemetry.
+tools and Wabbajack lists you choose to download, the mods that the ones for Reloaded-II need (or Reloaded-II's own site,
+when they aren't there), LOOT's lists and the list of games (once a day, with the
+same switch as updates); Microsoft, for the .NET of Reloaded-II. There is no telemetry.
 
 ## Updates of the app
 

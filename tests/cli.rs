@@ -67,6 +67,7 @@ impl Home {
             .env("LANG", "C")
             // Nothing here talks to the real site.
             .env("LINMODS_THUNDERSTORE", "http://127.0.0.1:9")
+            .env("LINMODS_GITHUB", "http://127.0.0.1:9")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -2192,15 +2193,152 @@ fn unreal_settings_go_to_the_prefix() {
     assert_eq!(read(ini.clone()), "high");
 }
 
-/// Mods for another loader, and archives that can't be read, say so.
+/// A 64-bit Windows program that loads these DLLs, with only what the app reads of it.
+fn program(dlls: &[&str]) -> Vec<u8> {
+    let mut b = vec![0; 0x200];
+    let mut put = |at: usize, v: &[u8]| b[at..at + v.len()].copy_from_slice(v);
+    put(60, &64u32.to_le_bytes());
+    put(64, b"PE\0\0");
+    put(68, &0x8664u16.to_le_bytes());
+    put(70, &1u16.to_le_bytes());
+    put(84, &240u16.to_le_bytes());
+    put(88, &0x20bu16.to_le_bytes());
+    put(88 + 120, &0x1000u32.to_le_bytes());
+    // The section at 0x1000 is at 0x200 in the file.
+    for (i, v) in [0x1000u32, 0x1000, 0x1000, 0x200].iter().enumerate() {
+        put(88 + 240 + 8 + i * 4, &v.to_le_bytes());
+    }
+    let names = 20 * (dlls.len() + 1);
+    let mut text = Vec::new();
+    for d in dlls {
+        let mut row = [0; 20];
+        row[12..16].copy_from_slice(&((0x1000 + names + text.len()) as u32).to_le_bytes());
+        b.extend(row);
+        text.extend([d.as_bytes(), b"\0"].concat());
+    }
+    b.extend([0; 20]);
+    b.extend(text);
+    b
+}
+
+fn sha512(b: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha512::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The mod asks first, brings the loader and what it needs, and all of it goes away again.
+#[test]
+fn reloaded_mods_bring_what_they_need() {
+    let h = Home::new("reloaded");
+    let g = h.game(999, "P3R", &["P3R/Content/Paks/a.pak"]);
+    let bin = g.join("P3R/Binaries/Win64");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(bin.join("P3R.exe"), program(&["KERNEL32.dll", "WINMM.dll"])).unwrap();
+    h.ok(&["add", "p3r"]);
+    let config = |id: &str, needs: &str, more: &str| format!("\u{feff}{{\"ModId\": \"{id}\", \"ModName\": \"The {id}\", \"SupportedAppId\": [\"p3r.exe\"], \"ModDependencies\": [{needs}]{more}}}");
+    let from = r#", "ModVersion": "2.3.0", "PluginData": {"GitHubRelease": {"UserName": "u", "RepositoryName": "femc"}, "GitHubDependencies": {"IdToConfigMap": {"My.Lib": {"Config": {"UserName": "u", "RepositoryName": "libs"}}}},
+        "GameBananaDependencies": {"IdToConfigMap": {"fix": {"Config": {"ItemType": "Mod", "ItemId": 5}}}}}"#;
+    let femc = h.zip("Femc.zip", &[("ModConfig.json", &config("femc", "\"My.Lib\", \"fix\"", from)), ("femc.dll", "x"), ("UnrealEssentials/a.pak", "x")]);
+    let femc = femc.to_str().unwrap();
+    let (ok, out) = h.run(&["install", "p3r", femc]);
+    assert!(!ok && out.contains("open P3R once"), "{out}");
+    let user = prefix(&h, 999).join("drive_c/users/steamuser");
+    fs::create_dir_all(&user).unwrap();
+    let settings = user.join("AppData/Roaming/Reloaded-Mod-Loader-II");
+    fs::create_dir_all(&settings).unwrap();
+    fs::write(settings.join("ReloadedII.json"), "mine").unwrap();
+    let (ok, out) = h.run(&["install", "p3r", femc]);
+    assert!(!ok && ["Reloaded-II", ".NET 9", "My.Lib", "fix", "--get"].iter().all(|w| out.contains(w)), "{out}");
+    assert!(!g.join("Reloaded-II").exists());
+
+    let bytes = |name: &str, e: &[(&str, &str)]| fs::read(h.zip(name, e)).unwrap();
+    let asi = bytes("asi.zip", &[("ASILoader64.dll", "asi")]);
+    let runtime = r#"{"runtimeOptions": {"frameworks": [{"name": "Microsoft.NETCore.App", "version": "9.0.8"}]}}"#;
+    let boot = "Loader/X64/Bootstrapper/Reloaded.Mod.Loader.Bootstrapper.dll";
+    let mut z = zip::ZipWriter::new(fs::File::create(h.0.join("r.zip")).unwrap());
+    // 7z and bsdtar go by what is in the file, not by its name.
+    for (n, b) in [("Loader/X64/Reloaded.Mod.Loader.dll", b"l".as_slice()), ("Loader/X64/Reloaded.Mod.Loader.runtimeconfig.json", runtime.as_bytes()), (boot, b"boot"), ("Loader/Asi/UltimateAsiLoader.7z", &asi), ("Reloaded-II.exe", b"x")] {
+        z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b).unwrap();
+    }
+    z.finish().unwrap();
+    let net = bytes("n.zip", &[("shared/Microsoft.NETCore.App/9.0.23/a.dll", "a"), ("host/fxr/9.0.23/hostfxr.dll", "h")]);
+    let desk = bytes("d.zip", &[("shared/Microsoft.WindowsDesktop.App/9.0.23/b.dll", "b")]);
+    let releases = format!(
+        r#"{{"releases": [{{"runtime": {{"files": [{{"name": "dotnet-runtime-win-x64.zip", "url": "BASE/n.zip", "hash": "{}"}}]}}, "windowsdesktop": {{"files": [{{"name": "windowsdesktop-runtime-win-x64.zip", "url": "BASE/d.zip", "hash": "{}"}}]}}}}]}}"#,
+        sha512(&net),
+        sha512(&desk)
+    );
+    let release = |files: &[&str]| format!(r#"{{"assets": [{}]}}"#, files.iter().map(|f| format!(r#"{{"name": "{f}", "browser_download_url": "BASE/dl/1.32.0/{f}"}}"#)).collect::<Vec<_>>().join(","));
+    let lib = bytes("lib.zip", &[("ModConfig.json", &config("my.lib", "\"deep\"", "")), ("lib.dll", "lib")]);
+    let deep = bytes("deep.zip", &[("contentFiles/any/Sewer56.Update/ModConfig.json", &config("deep", "", "")), ("contentFiles/any/Sewer56.Update/deep.dll", "deep"), ("deep.nuspec", "x")]);
+    let site: Vec<(String, Vec<u8>)> = vec![
+        ("/repos/Reloaded-Project/Reloaded-II/releases/latest".into(), release(&["Setup.exe", "Release.zip"]).into()),
+        ("/dl/1.32.0/Release.zip".into(), fs::read(h.0.join("r.zip")).unwrap()),
+        ("/9.0/releases.json".into(), releases.into()),
+        ("/repos/u/femc/releases/latest".into(), release(&["Femc_Project2.10.0.zip"]).into()),
+        ("/dl/1.32.0/Femc_Project2.10.0.zip".into(), bytes("new.zip", &[("ModConfig.json", &config("femc", "\"My.Lib\", \"fix\"", &from.replace("2.3.0", "2.10.0"))), ("femc.dll", "new")])),
+        ("/n.zip".into(), net),
+        ("/d.zip".into(), desk),
+        ("/repos/u/libs/releases/latest".into(), release(&["Other1.0.zip", "My.Lib1.1_to_1.2.zip", "My.Lib1.2.zip"]).into()),
+        ("/dl/1.32.0/My.Lib1.2.zip".into(), lib),
+        ("/deep/index.json".into(), br#"{"versions": ["1.9.0", "1.10.0", "2.0.0-beta"]}"#.to_vec()),
+        ("/deep/1.10.0/deep.1.10.0.nupkg".into(), deep),
+    ];
+    let (ok, out) = online(&h, site, &["install", "--get", "p3r", femc]);
+    assert!(ok && out.contains("won't load without fix ("), "{out}");
+    assert_eq!(read(bin.join("winmm.dll")), "asi");
+    assert_eq!(read(g.join("Reloaded-II/Mods/femc/femc.dll")), "new", "what it needs is made for the last version");
+    assert!(!g.join("Reloaded-II/Mods/femc/UnrealEssentials").exists() && h.ok(&["mods", "p3r"]).contains("Femc"));
+    assert_eq!(read(bin.join("scripts/Reloaded.Mod.Loader.Bootstrapper.asi")), "boot");
+    assert!(g.join("Reloaded-II/Mods/deep/deep.dll").is_file() && !g.join("Reloaded-II/Reloaded-II.exe").exists());
+    assert!(prefix_file(&h, "drive_c/Program Files/dotnet/shared/Microsoft.WindowsDesktop.App/9.0.23/b.dll").is_file());
+    let app = g.join("Reloaded-II/Apps/p3r.exe/AppConfig.json");
+    let json = |p: &Path| -> serde_json::Value { serde_json::from_str(&read(p.to_path_buf())).unwrap() };
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "my.lib"]), "one that lacks something would stop them all");
+    assert_eq!(json(&app)["AppLocation"].as_str().unwrap(), format!("Z:{}", bin.join("P3R.exe").display()).replace('/', "\\"));
+    let own = json(&settings.join("ReloadedII.json"));
+    assert_eq!(own["ModConfigDirectory"].as_str().unwrap(), format!("Z:{}", g.join("Reloaded-II/Mods").display()).replace('/', "\\"));
+    assert!(read(prefix_file(&h, "user.reg")).contains("\"winmm\"=\"native,builtin\""));
+
+    // What was missing arrives by hand, and nothing has to be downloaded.
+    let fix = h.zip("Fix.zip", &[("Fix/ModConfig.json", &config("fix", "", "")), ("Fix/fix.dll", "x"), ("readme.txt", "x")]);
+    h.ok(&["install", "p3r", fix.to_str().unwrap()]);
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "my.lib", "fix", "femc"]));
+    // Turning off the library takes out the ones that need it, and says so.
+    let out = h.ok(&["disable", "p3r", "The my.lib"]);
+    assert!(out.contains("Femc"), "{out}");
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "fix"]));
+    h.ok(&["enable", "p3r", "The my.lib"]);
+    // Without the loader the game and the prefix are as before.
+    h.ok(&["disable", "p3r", "Reloaded-II"]);
+    assert!(!bin.join("winmm.dll").exists() && read(settings.join("ReloadedII.json")) == "mine");
+    assert!(!read(prefix_file(&h, "user.reg")).contains("winmm"));
+    h.ok(&["enable", "p3r", "Reloaded-II"]);
+    assert_eq!(json(&app)["EnabledMods"], serde_json::json!(["deep", "my.lib", "fix", "femc"]));
+    assert!(read(prefix_file(&h, "user.reg")).contains("winmm"));
+    // Another game's mod is refused.
+    let other = h.zip("Other.zip", &[("ModConfig.json", r#"{"ModId": "o", "SupportedAppId": ["p5r.exe"]}"#)]);
+    let (ok, out) = h.run(&["install", "p3r", other.to_str().unwrap()]);
+    assert!(!ok && out.contains("another game (p5r.exe)"), "{out}");
+    let out = h.ok(&["restore", "p3r"]);
+    assert_eq!(read(settings.join("ReloadedII.json")), "mine", "{out}");
+    let mut left = Vec::new();
+    fs::read_dir(&bin).unwrap().chain(fs::read_dir(&g).unwrap()).for_each(|e| left.push(e.unwrap().file_name().to_string_lossy().to_string()));
+    left.sort();
+    assert_eq!(left, ["P3R", "P3R.exe"], "{out}");
+}
+
+fn prefix_file(h: &Home, rel: &str) -> PathBuf {
+    h.steamapps().join("compatdata/999/pfx").join(rel)
+}
+
+/// Archives that can't be read say so.
 #[test]
 fn says_why_an_archive_is_refused() {
     let h = Home::new("refused");
     let g = h.game(999, "Some Game", &["Some/Content/Paks/Some.pak", "Some/Binaries/Win64/Some.exe"]);
     h.ok(&["add", "some game"]);
-    let z = h.zip("Femc.zip", &[("ModConfig.json", "\u{feff}{\"ModId\": \"a.b\", \"SupportedAppId\": [\"some.exe\"]}"), ("a.b.dll", "x"), ("UnrealEssentials/a.pak", "x")]);
-    let (ok, out) = h.run(&["install", "999", z.to_str().unwrap()]);
-    assert!(!ok && out.contains("Reloaded-II"), "{out}");
     let bad = h.0.join("Bad.7z");
     fs::write(&bad, "not an archive").unwrap();
     let (ok, out) = h.run(&["install", "999", bad.to_str().unwrap()]);
@@ -2297,7 +2435,7 @@ fn online(h: &Home, at: Vec<(String, Vec<u8>)>, args: &[&str]) -> (bool, String)
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("LANG", "C")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
-        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB", "LINMODS_THUNDERSTORE"].map(|k| (k, at_all.clone())))
+        .envs(["LINMODS_NEXUS_API", "LINMODS_GAMEBANANA", "LINMODS_WABBAJACK", "LINMODS_GITHUB", "LINMODS_THUNDERSTORE", "LINMODS_DOTNET", "LINMODS_RELOADED_PACKAGES"].map(|k| (k, at_all.clone())))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);

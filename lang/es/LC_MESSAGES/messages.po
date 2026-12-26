@@ -2166,5 +2166,71 @@ msgstr "tiene contraseña"
 msgid "the file is damaged or incomplete: download it again"
 msgstr "el archivo está dañado o incompleto: descárgalo de nuevo"
 
-msgid "this mod is for Reloaded-II, a mod loader that lin-mods doesn't install: install the mod with Reloaded-II's own program"
-msgstr "este mod es para Reloaded-II, un cargador de mods que lin-mods no instala: instala el mod con el programa del propio Reloaded-II"
+msgid ".NET {}, from Microsoft (75 MB)"
+msgstr ".NET {}, de Microsoft (75 MB)"
+
+msgid "Download what {name} needs?"
+msgstr "¿Descargar lo que necesita {name}?"
+
+msgid "Downloading {what}… {part}%"
+msgstr "Descargando {what}… {part}%"
+
+msgid "It is a mod for Reloaded-II, which loads it when the game opens. Missing here:\n\n{list}\n\nThey come from the pages of their authors (GitHub and GameBanana). What these need is downloaded too."
+msgstr "Es un mod para Reloaded-II, que lo carga cuando se abre el juego. Falta aquí:\n\n{list}\n\nVienen de las páginas de sus autores (GitHub y GameBanana). Lo que estos necesiten también se descarga."
+
+msgid "It needs other downloads: choose in the window."
+msgstr "Necesita otras descargas: elige en la ventana."
+
+msgid "Needed by other mods"
+msgstr "Necesarios para otros mods"
+
+msgid "Not installed: {name} needs other downloads. Install it again to choose.\n{list}"
+msgstr "No instalado: {name} necesita otras descargas. Instálalo de nuevo para elegir.\n{list}"
+
+msgid "Reloaded-II here only works with 64-bit games"
+msgstr "aquí Reloaded-II solo funciona con juegos de 64 bits"
+
+msgid "Reloaded-II isn't ready: {e:#}"
+msgstr "Reloaded-II no está listo: {e:#}"
+
+msgid "couldn't download {what}"
+msgstr "no se pudo descargar {what}"
+
+msgid "couldn't find .NET on Microsoft's site"
+msgstr "no se encontró .NET en el sitio de Microsoft"
+
+msgid "couldn't find the right file in the latest release of {}"
+msgstr "no se encontró el archivo correcto en la última versión de {}"
+
+msgid "couldn't reach Microsoft's site for .NET"
+msgstr "no se pudo consultar el sitio de Microsoft para .NET"
+
+msgid "it also needs {}. `install --get` downloads that too."
+msgstr "también necesita {}. `install --get` también lo descarga."
+
+msgid "it won't load while these are off: {}"
+msgstr "no se cargará mientras estos estén desactivados: {}"
+
+msgid "it won't load without {}"
+msgstr "no se cargará sin {}"
+
+msgid "the .NET from Microsoft's site is too old for Reloaded-II"
+msgstr "el .NET del sitio de Microsoft es demasiado antiguo para Reloaded-II"
+
+msgid "the file has another mod in it"
+msgstr "el archivo contiene otro mod"
+
+msgid "the mods don't say where to get it"
+msgstr "los mods no dicen de dónde descargarlo"
+
+msgid "the program of {} wasn't found in its folder"
+msgstr "no se encontró el programa de {} en su carpeta"
+
+msgid "{} is a mod for another game ({})"
+msgstr "{} es un mod para otro juego ({})"
+
+msgid "{} loads none of the DLLs that can start Reloaded-II, or other mods took them"
+msgstr "{} no carga ninguna de las DLL que pueden iniciar Reloaded-II, u otros mods ya las usan"
+
+msgid "{} {}{mb}, from its GitHub page: this file is {}"
+msgstr "{} {}{mb}, de su página de GitHub: este archivo es el {}"

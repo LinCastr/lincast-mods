@@ -5,6 +5,7 @@ use crate::games::{self, Game};
 use crate::fomod::{Choices, Choose};
 use crate::install::{self, Conflict, How};
 use crate::records::NexusSource;
+use crate::reloaded::Needs;
 use crate::{log, mods};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::path::{Path, PathBuf};
@@ -20,6 +21,9 @@ pub enum Job {
         /// See `How::fresh`.
         #[serde(default)]
         fresh: bool,
+        /// See `How::get`.
+        #[serde(default)]
+        get: bool,
     },
     /// Thunderstore package, as "Owner-Name-1.2.3".
     Package(String),
@@ -27,7 +31,7 @@ pub enum Job {
 
 impl Job {
     pub fn archive(path: &Path) -> Job {
-        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None, fresh: false }
+        Job::Archive { path: path.to_path_buf(), name: None, nexus: None, choices: None, fresh: false, get: false }
     }
 
     pub fn label(&self) -> String {
@@ -46,16 +50,39 @@ impl Job {
     }
 }
 
+/// Asks to download what mods need before they can load.
+pub fn on_needs(ui: &AppWindow, state: &mut State, appid: i32, name: &str, list: &str, jobs: &str) {
+    ui.set_progress(Default::default());
+    let mut jobs: Vec<Job> = serde_json::from_str(jobs).unwrap_or_default();
+    for j in &mut jobs {
+        if let Job::Archive { get, .. } = j {
+            *get = true;
+        }
+    }
+    if ui.get_confirm_open() {
+        return set_msg(ui, tr!("Not installed: {name} needs other downloads. Install it again to choose.\n{list}", "Não instalado: {name} precisa de outros downloads. Instale de novo para escolher.\n{list}"), true);
+    }
+    let text = tr!(
+        "It is a mod for Reloaded-II, which loads it when the game opens. Missing here:\n\n{list}\n\nThey come from the pages of their authors (GitHub and GameBanana). What these need is downloaded too.",
+        "É um mod para o Reloaded-II, que carrega ele quando o jogo abre. Falta aqui:\n\n{list}\n\nVêm das páginas dos autores (GitHub e GameBanana). O que estes precisarem também é baixado."
+    );
+    browse_tab::confirm(ui, state, &tr!("Download what {name} needs?", "Baixar o que {name} precisa?"), &text, &tr!("Download", "Baixar"), browse_tab::Pending::GetNeeds(appid as u32, jobs));
+}
+
 /// An install that stopped to ask something. `Err`: it failed for real.
 pub enum Stop {
     Conflict(Conflict),
     Choose(Box<Choose>),
+    Needs(Needs),
 }
 
 pub fn stop(e: anyhow::Error) -> anyhow::Result<Stop> {
     match e.downcast::<Conflict>() {
         Ok(c) => Ok(Stop::Conflict(c)),
-        Err(e) => e.downcast::<Choose>().map(|c| Stop::Choose(Box::new(c))),
+        Err(e) => match e.downcast::<Choose>() {
+            Ok(c) => Ok(Stop::Choose(Box::new(c))),
+            Err(e) => e.downcast::<Needs>().map(Stop::Needs),
+        },
     }
 }
 
@@ -65,6 +92,11 @@ pub fn ask(weak: &slint::Weak<AppWindow>, game: &Game, found: Vec<(Job, Stop)>) 
     for (job, stop) in found {
         match stop {
             Stop::Choose(c) => super::fomod_prompt::ask(weak, game, job, *c),
+            Stop::Needs(n) => {
+                let (appid, name, list) = (game.steam.appid as i32, job.label(), short(&n.0));
+                let jobs = serde_json::to_string(&[job]).unwrap_or_default();
+                let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_needs_prompt(appid, name.into(), list.into(), jobs.into()));
+            }
             Stop::Conflict(c) => {
                 jobs.push(job);
                 conflicts.push(c);
@@ -82,10 +114,14 @@ pub fn ask(weak: &slint::Weak<AppWindow>, game: &Game, found: Vec<(Job, Stop)>) 
 
 /// One line per file, with the mod it belongs to; a long list is cut.
 fn describe(files: &[(String, String)]) -> String {
+    short(&files.iter().map(|(f, owner)| format!("{f}  ({owner})")).collect::<Vec<_>>())
+}
+
+fn short(all: &[String]) -> String {
     const MAX: usize = 8;
-    let mut lines: Vec<String> = files.iter().take(MAX).map(|(f, owner)| format!("{f}  ({owner})")).collect();
-    if files.len() > MAX {
-        lines.push(tr!("and {} more", "e mais {}", files.len() - MAX));
+    let mut lines: Vec<String> = all.iter().take(MAX).cloned().collect();
+    if all.len() > MAX {
+        lines.push(tr!("and {} more", "e mais {}", all.len() - MAX));
     }
     lines.join("\n")
 }
@@ -110,7 +146,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
     let mut archives = Vec::new();
     for j in jobs {
         match j {
-            Job::Archive { path, name, nexus, choices, fresh } => archives.push((path, name, nexus, How { replace, choices, fresh })),
+            Job::Archive { path, name, nexus, choices, fresh, get } => archives.push((path, name, nexus, How { replace, choices, fresh, get })),
             Job::Package(p) => {
                 if let Ok(r) = crate::thunderstore::PackageRef::parse(&p) {
                     install_package(ui, r, Some(game.clone()), Vec::new(), replace);
@@ -145,7 +181,7 @@ pub fn run(ui: &AppWindow, state: &State, appid: u32, jobs: Vec<Job>, replace: b
                 }
                 Err(e) => match stop(e) {
                     Ok(s) => {
-                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices, fresh: how.fresh }, s)]);
+                        ask(&weak, &game, vec![(Job::Archive { path, name, nexus, choices: how.choices, fresh: how.fresh, get: how.get }, s)]);
                         continue;
                     }
                     Err(e) => (format!("{label}: {e:#}"), true),

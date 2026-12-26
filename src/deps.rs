@@ -94,7 +94,7 @@ pub fn smapi_links(game: &Game) -> Vec<(String, String)> {
 pub fn links(g: &Game) -> Vec<(String, String)> {
     let mut out = match g.loader {
         Loader::Smapi => smapi_links(g),
-        Loader::Files => crate::plugins::links(g),
+        Loader::Files => crate::plugins::links(g).into_iter().chain(crate::reloaded::links(g)).collect(),
         _ => packages(g),
     };
     out.retain(|(a, b)| a != b);

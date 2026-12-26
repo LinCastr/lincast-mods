@@ -763,7 +763,7 @@ pub fn prune(dir: &Path, p: &Path) {
     let mut cur = p.parent();
     while let Some(d) = cur {
         let Ok(rel) = d.strip_prefix(dir) else { return };
-        let ours = rel.starts_with(DISABLED) || rel.starts_with(KEPT);
+        let ours = rel.starts_with(DISABLED) || rel.starts_with(KEPT) || rel.starts_with(crate::reloaded::DIR);
         let depth = rel.components().count();
         if depth == 0 || (!ours && (depth == 1 || (depth == 2 && rel.starts_with("BepInEx")))) || fs::remove_dir(d).is_err() {
             return;

@@ -565,7 +565,7 @@ fn download_rest(weak: slint::Weak<AppWindow>, plan: Plan, left_out: Vec<String>
     let mut stopped = Vec::new();
     for (dl, e) in r.stopped {
         match replace_prompt::stop(e) {
-            Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false }, s)),
+            Ok(s) => stopped.push((replace_prompt::Job::Archive { path: dl.path, name: Some(dl.mod_name), nexus: Some(dl.source), choices: None, fresh: false, get: false }, s)),
             Err(e) => failed.push(format!("{}: {e:#}", dl.mod_name)),
         }
     }

@@ -115,7 +115,7 @@ fn install(ui: &AppWindow, state: &State, appid: u32, v: Version) {
     };
     if let Some(path) = v.kept {
         let name = mods::list(&game).into_iter().find(|m| m.nexus_key.as_ref().is_some_and(|k| k.1 == source.mod_id && k.0 == source.domain)).map(|m| m.name);
-        let job = replace_prompt::Job::Archive { path, name, nexus: Some(source), choices: None, fresh: whole };
+        let job = replace_prompt::Job::Archive { path, name, nexus: Some(source), choices: None, fresh: whole, get: false };
         return replace_prompt::run(ui, state, appid, vec![job], false);
     }
     if whole {

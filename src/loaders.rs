@@ -118,10 +118,17 @@ pub struct Asset {
     pub name: String,
     pub url: String,
     pub sha256: Option<String>,
+    pub size: Option<u64>,
 }
 
 /// Asset of a GitHub repository's latest release whose name satisfies `pick`.
 pub fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) -> Result<Asset> {
+    let found = github_assets(repo, tag)?.into_iter().find(|a| pick(&a.name));
+    found.ok_or_else(|| anyhow!("{}", tr!("couldn't find the right file in the latest release of {repo}", "não achei o arquivo certo na versão mais nova de {repo}")))
+}
+
+/// All the assets of a release.
+pub fn github_assets(repo: &str, tag: Option<&str>) -> Result<Vec<Asset>> {
     // Tests answer in the site's place.
     let test = if cfg!(debug_assertions) { std::env::var("LINMODS_GITHUB").ok() } else { None };
     let api = test.unwrap_or_else(|| "https://api.github.com".into());
@@ -130,17 +137,18 @@ pub fn github_asset(repo: &str, tag: Option<&str>, pick: impl Fn(&str) -> bool) 
         None => format!("{api}/repos/{repo}/releases/latest"),
     };
     let v: serde_json::Value = agent().get(&url).call().context(tr!("couldn't reach GitHub", "falha ao consultar o GitHub"))?.into_json()?;
-    v["assets"]
+    let all = v["assets"]
         .as_array()
         .into_iter()
         .flatten()
-        .find_map(|a| {
+        .filter_map(|a| {
             let name = a["name"].as_str()?;
             let url = a["browser_download_url"].as_str()?;
             let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(String::from);
-            pick(name).then(|| Asset { name: name.to_string(), url: url.to_string(), sha256 })
+            Some(Asset { name: name.to_string(), url: url.to_string(), sha256, size: a["size"].as_u64() })
         })
-        .ok_or_else(|| anyhow!("{}", tr!("couldn't find the right file in the latest release of {repo}", "não achei o arquivo certo na versão mais nova de {repo}")))
+        .collect();
+    Ok(all)
 }
 
 /// Newest BepInEx 6 "bleeding edge" build (the page lists newest first). Recent
@@ -161,7 +169,7 @@ fn bepinex_be(il2cpp: bool, native: bool) -> Result<Asset> {
         .find(|h| h.contains(&needle) && h.ends_with(".zip"))
         .ok_or_else(|| anyhow!("{}", tr!("couldn't find the BepInEx 6 {kind} build", "não achei a build do BepInEx 6 {kind}")))?;
     let name = href.rsplit('/').next().unwrap_or("bepinex.zip").replace("%2B", "+");
-    Ok(Asset { name, url: format!("https://builds.bepinex.dev{href}"), sha256: None })
+    Ok(Asset { name, url: format!("https://builds.bepinex.dev{href}"), sha256: None, size: None })
 }
 
 fn pick_download(loader: Loader, il2cpp: bool, native: bool) -> Result<Asset> {
@@ -183,7 +191,7 @@ fn pick_download(loader: Loader, il2cpp: bool, native: bool) -> Result<Asset> {
     }
 }
 
-fn cache_dir() -> PathBuf {
+pub fn cache_dir() -> PathBuf {
     std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -198,7 +206,7 @@ pub fn install(game: &SteamGame, loader: Loader, mut progress: impl FnMut(u64, u
         Loader::Smapi => None,
         _ => Some(unity(game).with_context(|| tr!("This doesn't look like a Unity game: the loader won't work with it.", "Este jogo não parece ser um jogo Unity: o loader não serve para ele."))?),
     };
-    let Asset { name, url, sha256 } = pick_download(loader, unity.as_ref().is_some_and(|u| u.il2cpp), unity.as_ref().is_some_and(|u| u.native))?;
+    let Asset { name, url, sha256, .. } = pick_download(loader, unity.as_ref().is_some_and(|u| u.il2cpp), unity.as_ref().is_some_and(|u| u.native))?;
     let dest_dir = cache_dir();
     let file = dest_dir.join(&name);
     if !file.is_file() {

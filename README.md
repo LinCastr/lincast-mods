@@ -210,7 +210,7 @@ Games without a loader work too when the app knows where their mods go:
 - **Resident Evil** 2, 3, 4, 7, Village and Requiem, **Monster Hunter** Rise, Wilds and World, **Devil
   May Cry 5**, **Dragon's Dogma 2**, **Street Fighter 6**
 - **Hogwarts Legacy**, **Palworld**, **S.T.A.L.K.E.R. 2**, **Clair Obscur: Expedition 33**, **Black Myth:
-  Wukong**, **TEKKEN 8**, **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
+  Wukong**, **TEKKEN 8**, **Persona 3 Reload** (with Reloaded-II), **Ready or Not**, **Stellar Blade**, **Final Fantasy VII** Remake and Rebirth, and other Unreal Engine games through **Add game**
 - **Red Dead Redemption 2** (script mods, Lenny's Mod Loader, and loose textures)
 - **RimWorld**, **The Sims 4**
 
