@@ -35,6 +35,7 @@
 - Big mods are extracted on a disk with room for them, not in `/tmp`, which is in memory. An archive that can't be
   extracted says why.
 - Mods for Reloaded-II say so, instead of installing files that do nothing.
+- Fixed: games whose program isn't in the first folder of the game, like Persona 3 Reload, weren't seen as Proton games.
 - Fixed: long notices were cut, and went under the scrollbar.
 - Fixed: SMAPI downloaded from the Nexus said that it had no manifest.json. Now it installs SMAPI.
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.

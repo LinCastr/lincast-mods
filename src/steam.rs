@@ -47,7 +47,8 @@ impl SteamGame {
                 return false;
             }
         }
-        exe
+        // Some have their program further in.
+        exe || crate::proton::prefix(self).is_some()
     }
 }
 
