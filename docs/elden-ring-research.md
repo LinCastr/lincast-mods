@@ -47,8 +47,17 @@ base. Only a field that two mods set to different values is a conflict, and ther
 
 - [Smithbox](https://github.com/vawser/Smithbox) (GPL-3.0, like this project) does it in `ParamRegulationAutoMerge.cs`, and brings
   mods of older versions of the game up to date with the differences between the versions, which it ships.
+- Its "Full Mod" merge (`ParamFullModAutoMerge.cs`) goes over two whole mod folders: containers entry by entry, events line by line, `.gparam`,
+  animations (`.tae`), effects and dialogue (`.esd`), each against the game's own copy. It only works through its window, on Windows.
+- The table definitions of ELDEN RING and the differences between all versions from 1.00.0 on are in its repository, under the same licence, so
+  Paramdex isn't needed.
+- [Auto Mod Merger](https://www.nexusmods.com/eldenring/mods/2963) (2023) only writes a `.bat` for DSMSPortable, and needs the `.csv` or
+  `.massedit` sources of each mod, which most authors don't give.
 - [ERRT](https://github.com/retr0gr4d3/ERRT) (GPL-3.0) is a small one to compare results with.
 - [Ringward](https://github.com/marlonmarcello/ringward) is a new manager that does this on Windows, with Smithbox and me3.
+
+The game's own `regulation.bin` is a loose file. Its texts and events are inside `Data*.bdt`, so merging those needs a reader of
+these archives first, and of Kraken (`oozextract`, MIT, in Rust).
 
 A mod made for an older version of the game carries all of the older tables. Compared with today's file, everything the game changed
 since looks like a change of the mod, and the merge would undo the update. The version is in the BND4 header: without the base of
