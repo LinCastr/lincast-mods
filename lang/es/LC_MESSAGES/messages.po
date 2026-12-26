@@ -984,9 +984,6 @@ msgstr "el archivo no es un .zip válido"
 msgid "to open .7z/.rar files, install the 7zip (or libarchive) package"
 msgstr "para abrir archivos .7z/.rar, instala el paquete 7zip (o libarchive)"
 
-msgid "couldn't extract {}"
-msgstr "no se pudo extraer {}"
-
 msgid "it would replace files of other mods: {}"
 msgstr "reemplazaría archivos de otros mods: {}"
 
@@ -2153,3 +2150,21 @@ msgstr "Los plugins volvieron al orden que tenían."
 
 msgid "Not downloaded: install this one from lin-mods' Browse tab"
 msgstr "No descargado: instala este desde la pestaña Explorar de lin-mods"
+
+msgid "it takes {} once extracted, and {} has {} free"
+msgstr "ocupa {} una vez extraído, y {} tiene {} libres"
+
+msgid "couldn't extract it: {}"
+msgstr "no se pudo extraer: {}"
+
+msgid "the disk is full"
+msgstr "el disco está lleno"
+
+msgid "it has a password"
+msgstr "tiene contraseña"
+
+msgid "the file is damaged or incomplete: download it again"
+msgstr "el archivo está dañado o incompleto: descárgalo de nuevo"
+
+msgid "this mod is for Reloaded-II, a mod loader that lin-mods doesn't install: install the mod with Reloaded-II's own program"
+msgstr "este mod es para Reloaded-II, un cargador de mods que lin-mods no instala: instala el mod con el programa del propio Reloaded-II"

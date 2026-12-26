@@ -30,6 +30,12 @@
 - "Hide", in the results of Browse, for mods you don't want to see again; "Show hidden" brings them back.
 - "Undo the sorting", in the Plugins tab: the order from before LOOT.
 - A download whose connection drops, or whose server is busy, tries again by itself, from where it was.
+- Unreal games: mods that are an `Engine.ini`, or another file of settings, go to the game's folder in the prefix. Yours
+  comes back when the mod is removed.
+- Big mods are extracted on a disk with room for them, not in `/tmp`, which is in memory. An archive that can't be
+  extracted says why.
+- Mods for Reloaded-II say so, instead of installing files that do nothing.
+- Fixed: long notices were cut, and went under the scrollbar.
 - Fixed: SMAPI downloaded from the Nexus said that it had no manifest.json. Now it installs SMAPI.
 - Fixed: removing a mod after an update of the game brought back the old version of the game's files.
 

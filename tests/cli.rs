@@ -2158,6 +2158,56 @@ fn unreal_games_find_their_folders() {
     assert!(!h.run(&["add", "nothing"]).0);
 }
 
+/// Settings of an Unreal game go to the prefix, even before the game writes its own, and what was there comes back.
+#[test]
+fn unreal_settings_go_to_the_prefix() {
+    let h = Home::new("unrealini");
+    let g = h.game(999, "Some Game", &["Some/Content/Paks/pakchunk0-WindowsNoEditor.pak", "Some/Binaries/Win64/Some.exe"]);
+    h.ok(&["add", "some game"]);
+    let z = h.zip("Boost.zip", &[("Engine.ini", "fast")]);
+    let (ok, out) = h.run(&["install", "999", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("open Some Game once"), "{out}");
+    let user = prefix(&h, 999).join("drive_c/users/steamuser");
+    fs::create_dir_all(&user).unwrap();
+    h.ok(&["install", "999", z.to_str().unwrap()]);
+    let ini = user.join("AppData/Local/Some/Saved/Config/WindowsNoEditor/Engine.ini");
+    assert_eq!(read(ini.clone()), "fast");
+    h.ok(&["disable", "999", "Boost"]);
+    assert!(!ini.exists());
+    h.ok(&["enable", "999", "Boost"]);
+    assert_eq!(read(ini.clone()), "fast");
+    h.ok(&["remove", "999", "Boost"]);
+    assert!(!ini.exists());
+    // Together with a .pak, and over the player's own.
+    fs::create_dir_all(ini.parent().unwrap()).unwrap();
+    fs::write(&ini, "mine").unwrap();
+    let z = h.zip("Both.zip", &[("b_P.pak", "p"), ("Engine.ini", "both")]);
+    h.ok(&["install", "999", z.to_str().unwrap()]);
+    assert!(read(ini.clone()) == "both" && g.join("Some/Content/Paks/~mods/b_P.pak").is_file());
+    h.ok(&["remove", "999", "Both"]);
+    assert_eq!(read(ini.clone()), "mine");
+    // Two of them are versions to choose from.
+    let z = h.zip("Two.zip", &[("Low/Engine.ini", "low"), ("High/Engine.ini", "high")]);
+    h.ok(&["install", "--option", "What to install=High", "999", z.to_str().unwrap()]);
+    assert_eq!(read(ini.clone()), "high");
+}
+
+/// Mods for another loader, and archives that can't be read, say so.
+#[test]
+fn says_why_an_archive_is_refused() {
+    let h = Home::new("refused");
+    let g = h.game(999, "Some Game", &["Some/Content/Paks/Some.pak", "Some/Binaries/Win64/Some.exe"]);
+    h.ok(&["add", "some game"]);
+    let z = h.zip("Femc.zip", &[("ModConfig.json", "\u{feff}{\"ModId\": \"a.b\", \"SupportedAppId\": [\"some.exe\"]}"), ("a.b.dll", "x"), ("UnrealEssentials/a.pak", "x")]);
+    let (ok, out) = h.run(&["install", "999", z.to_str().unwrap()]);
+    assert!(!ok && out.contains("Reloaded-II"), "{out}");
+    let bad = h.0.join("Bad.7z");
+    fs::write(&bad, "not an archive").unwrap();
+    let (ok, out) = h.run(&["install", "999", bad.to_str().unwrap()]);
+    assert!(!ok && out.contains("couldn't extract it: "), "{out}");
+    assert!(!g.join("Some/Content/Paks/~mods").exists());
+}
+
 /// Oblivion Remastered: plugins inside an Unreal game, with their order beside them.
 #[test]
 fn oblivion_remastered_has_plugins_and_paks() {

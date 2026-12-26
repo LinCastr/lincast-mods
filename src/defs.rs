@@ -109,6 +109,9 @@ pub struct GameDef {
     /// Where an Unreal game reads plugins (folders with an .uplugin); `expand` fills it in.
     #[serde(skip)]
     pub uplugins: Option<String>,
+    /// Where an Unreal game reads the player's settings (Engine.ini…); `expand` fills it in.
+    #[serde(skip)]
+    pub configs: Option<String>,
     /// Dragon Age: Origins' list of add-ins, in the Windows user's folder (see `dragonage`).
     #[serde(default)]
     pub addins: Option<String>,
@@ -266,6 +269,12 @@ pub fn unreal_project(dir: &Path) -> Option<String> {
     names.filter(|n| !n.eq_ignore_ascii_case("Engine") && dir.join(n).join("Content/Paks").is_dir()).min()
 }
 
+/// Unreal 4 names the folder of the settings like the .pak files: "WindowsNoEditor". Unreal 5 says "Windows".
+fn config_folder(paks: &Path) -> &'static str {
+    let mut names = fs::read_dir(paks).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_string());
+    if names.any(|n| n.contains("-WindowsNoEditor")) { "WindowsNoEditor" } else { "Windows" }
+}
+
 /// What every Unreal game has: .pak mods in Content/Paks/~mods, and UE4SS beside the program
 /// with its own folder of mods.
 fn expand(d: &'static GameDef, dir: &Path) -> &'static GameDef {
@@ -284,6 +293,11 @@ fn expand(d: &'static GameDef, dir: &Path) -> &'static GameDef {
         n.beside.entry(k.into()).or_insert_with(|| to.clone());
     }
     n.uplugins = Some(format!("{p}/Mods"));
+    // Only the Windows version keeps them in the prefix.
+    if n.user.is_none() && dir.join(&bin).is_dir() {
+        n.user = Some(format!("AppData/Local/{p}"));
+        n.configs = Some(format!("{}/Saved/Config/{}", crate::deploy::USER, config_folder(&dir.join(&paks))));
+    }
     // DLLs that load others, under names that the game asks Windows for.
     for dll in ["xinput1_3.dll", "dsound.dll", "version.dll", "winmm.dll", "dxgi.dll"] {
         n.beside.entry(dll.into()).or_insert_with(|| bin.clone());
