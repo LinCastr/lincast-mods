@@ -17,7 +17,7 @@ From an unmodded game to a list of mods you can change your mind about.
 ## Install the app
 
 Download `lin-mods-x86_64.AppImage` from the
-[releases page](https://github.com/LinCastr/lincast-mods/releases/latest), allow it to run and open it:
+[releases page](https://github.com/LinCastr/lin-mods/releases/latest), allow it to run and open it:
 
 ```sh
 chmod +x lin-mods-x86_64.AppImage
@@ -141,8 +141,8 @@ In **Order** and **Plugins**, press on a row to take it, walk to move it, and pr
 4. Turn mods off by halves until the game works: the culprit is in the last half you turned off.
 
 Still stuck? **Settings › Copy report** makes a text about your system and the game, without your name
-or keys. Post it in the [discussions](https://github.com/LinCastr/lincast-mods/discussions), or in an
-[issue](https://github.com/LinCastr/lincast-mods/issues) if it looks like a bug.
+or keys. Post it in the [discussions](https://github.com/LinCastr/lin-mods/discussions), or in an
+[issue](https://github.com/LinCastr/lin-mods/issues) if it looks like a bug.
 
 ## Games with something of their own
 

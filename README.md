@@ -7,16 +7,16 @@
 **A native Linux mod manager for Steam, Heroic, Lutris, Bottles and Faugus games.**<br>
 Installs mods in the right place, keeps a record of every file, and can undo all of it.
 
-[![Release](https://img.shields.io/github/v/release/LinCastr/lincast-mods?style=flat-square&color=4d8eff&label=release)](https://github.com/LinCastr/lincast-mods/releases/latest)
-[![Tests](https://img.shields.io/github/actions/workflow/status/LinCastr/lincast-mods/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/LinCastr/lincast-mods/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/LinCastr/lin-mods?style=flat-square&color=4d8eff&label=release)](https://github.com/LinCastr/lin-mods/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/LinCastr/lin-mods/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/LinCastr/lin-mods/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-GPL--3.0-1d2026?style=flat-square)
 ![Rust and Slint](https://img.shields.io/badge/Rust%20%2B%20Slint-1d2026?style=flat-square&logo=rust&logoColor=white)
 
-[**Download**](https://github.com/LinCastr/lincast-mods/releases/latest) ·
+[**Download**](https://github.com/LinCastr/lin-mods/releases/latest) ·
 [Guide](docs/guide.md) ·
 [Supported games](#supported-games) ·
 [Command line](docs/cli.md) ·
-[Discussions](https://github.com/LinCastr/lincast-mods/discussions)
+[Discussions](https://github.com/LinCastr/lin-mods/discussions)
 
 <img src="docs/screenshots/main.png" alt="lin-mods with a list of Stardew Valley mods" width="860">
 
@@ -30,7 +30,7 @@ belongs, remembers what came from where, and tells you when something won't load
 
 ## Get started
 
-1. Download the AppImage from the [releases page](https://github.com/LinCastr/lincast-mods/releases/latest), allow
+1. Download the AppImage from the [releases page](https://github.com/LinCastr/lin-mods/releases/latest), allow
    it to run and open it:
 
    ```sh
@@ -218,7 +218,7 @@ Bannerlord mods also have to be ticked in the game's own launcher. Mods for Red 
 story: take them out before going into Red Dead Online, where they can get you banned.
 
 Most of these were tested with made-up games and mods, not with every real one: if something goes to the
-wrong place, [say so](https://github.com/LinCastr/lincast-mods/issues). You can
+wrong place, [say so](https://github.com/LinCastr/lin-mods/issues). You can
 [add a game with a few lines of TOML](docs/games.md).
 
 <details>
@@ -241,7 +241,7 @@ On Arch, [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) builds a package with 
 it yourself anywhere, with Rust and the headers of dbus and fontconfig:
 
 ```sh
-git clone https://github.com/LinCastr/lincast-mods lin-mods
+git clone https://github.com/LinCastr/lin-mods lin-mods
 cd lin-mods
 cargo build --release
 ./target/release/lin-mods
@@ -268,9 +268,9 @@ The other commands are in [docs/cli.md](docs/cli.md).
 
 The app is young. Most games were tested with made-up mods, so a report from a real one is worth a lot:
 
-- Something doesn't work: [open an issue](https://github.com/LinCastr/lincast-mods/issues/new/choose). **Copy
+- Something doesn't work: [open an issue](https://github.com/LinCastr/lin-mods/issues/new/choose). **Copy
   report**, in Settings, writes the technical part, without personal data.
-- A question or an idea: [discussions](https://github.com/LinCastr/lincast-mods/discussions).
+- A question or an idea: [discussions](https://github.com/LinCastr/lin-mods/discussions).
 - A game that is missing: [a few lines of TOML](docs/games.md).
 - A language: [how to translate](docs/translating.md).
 

@@ -219,8 +219,8 @@ Next / open:
 - Not tried on the real thing yet: every game without a loader (Skyrim, Baldur's Gate 3, RE Engine, Unreal,
   Elden Ring, The Sims 4, RimWorld), a real collection and Wabbajack list, the Nexus sign-in, tools, a real
   controller and Steam Deck, sharing a profile through Thunderstore, protontricks.
-- Rename the GitHub repository to lin-mods some days after 0.2.3 is out, when the copies of 0.2.2 had time to update (they
-  only take downloads from the old address). Until then links use the old address, which GitHub redirects afterwards. Drop
-  the copies under the old names some versions later.
+- The GitHub repository is called lin-mods since 2026-12-26, and GitHub redirects the old address: don't create another
+  one called lincast-mods, or the redirect ends. The updater of 0.2.2 and older refuses downloads from the new address
+  (they update by hand), so the copies under the old names in the release can go.
 - Left out on purpose: hardlinks/symlinks/overlay (`docs/how-it-works.md`) and Flatpak (`packaging/README.md`).
 - The AUR package has to be published by the user (`packaging/aur/PKGBUILD`).

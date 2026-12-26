@@ -195,4 +195,4 @@ Both update themselves; there is a switch in Settings.
 
 Known limits: the Bethesda games, FOMOD, collections with a Premium account and profile codes were
 tested with made-up files, not yet with the real thing. If something goes wrong,
-[open an issue](https://github.com/LinCastr/lincast-mods/issues).
+[open an issue](https://github.com/LinCastr/lin-mods/issues).
