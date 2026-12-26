@@ -28,6 +28,7 @@ mod health;
 mod hunt;
 mod install;
 mod ipc;
+mod join;
 mod labels;
 mod larian;
 mod launchers;
@@ -89,6 +90,8 @@ Mods
   config <game> [<file> [<setting> <value>]]
                                   list or change the mods' settings
   order <game> [<mod> <place>]    list who wins (the first one), or move a mod
+  scripts <game> [join|apart]     The Witcher 3: list the scripts of several mods that were joined, or
+                                  say if they should be
   files <game> <mod>              list a mod's files
   files <game> <mod> on|off <file>
                                   turn a single file on or off
@@ -379,6 +382,19 @@ fn run(args: &[String]) -> Result<()> {
             mod_settings::set(&g, file, i, &e.section, &e.key, value)?;
         }
         ("order", [q]) => order::list(&game(q)?).iter().enumerate().for_each(|(i, n)| println!("{:3} {n}", i + 1)),
+        ("scripts", [q, rest @ ..]) => {
+            let g = game(q)?;
+            match rest {
+                [] => {}
+                [w @ ("join" | "apart")] => join::set(&g, *w == "join")?,
+                _ => bail!("{}", tr!("choose join or apart", "escolha join ou apart")),
+            }
+            let list = join::list(&g);
+            list.iter().for_each(|l| println!("{l}"));
+            if list.is_empty() {
+                println!("{}", tr!("No script is joined.", "Nenhum script está juntado."));
+            }
+        }
         ("order", [q, id, place]) => {
             let place: usize = place.parse().context("the place is a number")?;
             order::move_to(&game(q)?, id, place.saturating_sub(1))?;

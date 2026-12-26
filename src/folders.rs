@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 /// Where Script Merger puts the scripts that it joined: they have to win.
 const MERGED: &str = "mod0000_MergedFiles";
+const ENABLED: &str = "Enabled";
 const PRIORITY: &str = "Priority";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -86,34 +87,76 @@ fn closed(g: &Game) -> Result<()> {
     Ok(())
 }
 
+/// `mods.settings` and what it says. The game makes the folder the first time it opens.
+fn settings(g: &Game) -> Result<Option<(PathBuf, String)>> {
+    let Some(dir) = crate::plugins::user_dir(g).map(|u| u.join("Documents/The Witcher 3")).filter(|d| d.is_dir()) else { return Ok(None) };
+    let at = dir.join("mods.settings");
+    let text = match fs::read_to_string(&at) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        r => r.with_context(|| at.display().to_string())?,
+    };
+    Ok(Some((at, text)))
+}
+
+fn save(at: &std::path::Path, text: &str) -> Result<()> {
+    if text.is_empty() {
+        return Ok(fs::remove_file(at)?);
+    }
+    let tmp = at.with_extension("settings.lin-mods");
+    fs::write(&tmp, text)?;
+    Ok(fs::rename(&tmp, at)?)
+}
+
+/// The folders that the game keeps off, in lowercase: The Witcher 3 does that to the mods whose scripts don't fit.
+pub fn off_in_game(g: &Game) -> Vec<String> {
+    let Ok(Some((_, text))) = settings(g) else { return Vec::new() };
+    let off = |s: &Section| s.value(ENABLED).is_some_and(|v| v == "0" || same(v, "false"));
+    sections(&text).iter().filter(|s| off(s)).filter_map(|s| Some(s.name.as_ref()?.to_lowercase())).collect()
+}
+
+/// A mod that was just installed or turned on: the game may keep it off since the version of before.
+pub fn turn_on(g: &Game, files: &[String]) {
+    if kind(g) != Some(Kind::Witcher) || crate::proton::running(&g.steam) {
+        return;
+    }
+    let off = off_in_game(g);
+    let mut folders: Vec<&str> = files.iter().filter_map(|f| f.split('/').nth(1)).filter(|f| off.contains(&f.to_lowercase())).collect();
+    folders.sort();
+    folders.dedup();
+    if let Ok(Some((at, text))) = settings(g)
+        && !folders.is_empty()
+        && let Err(e) = save(&at, &folders.iter().fold(text, |t, f| turned_on(&t, f)))
+    {
+        crate::log::line(&format!("mods.settings: {e:#}"));
+    }
+}
+
 fn witcher(g: &Game) -> Result<()> {
     let mut recs = records::load(g.steam.appid);
     let mut mine = mine(&recs);
+    let joined = crate::join::sync(g, &mut recs, &mine)?;
     // With one mod there is nothing to say.
     if mine.len() < 2 {
         mine.clear();
     }
-    if mine.is_empty() && recs.listed.is_empty() {
+    if mine.is_empty() && recs.listed.is_empty() && recs.joined.is_empty() {
         return Ok(());
     }
-    // The game makes the folder the first time it opens; the list is made then, by "Play".
-    let Some(dir) = crate::plugins::user_dir(g).map(|u| u.join("Documents/The Witcher 3")).filter(|d| d.is_dir()) else { return Ok(()) };
-    let at = dir.join("mods.settings");
-    let old = match fs::read_to_string(&at) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        r => r.with_context(|| at.display().to_string())?,
-    };
-    let merged = there(g).and_then(|(_, names)| names.into_iter().find(|n| same(n, MERGED)));
-    let new = priorities(&old, &recs.listed, &mine, merged.as_deref());
+    // Without the folder, the list is made later, by "Play".
+    let Some((at, old)) = settings(g)? else { return Ok(()) };
+    let mut first: Vec<String> = there(g).into_iter().flat_map(|(_, names)| names).filter(|n| same(n, MERGED) && !mine.is_empty()).collect();
+    if !recs.joined.is_empty() {
+        mine.insert(0, crate::join::FOLDER.into());
+        first.push(crate::join::FOLDER.into());
+    }
+    let mut new = priorities(&old, &recs.listed, &mine, &first);
+    if joined {
+        // The game may have turned off the one of before.
+        new = turned_on(&new, crate::join::FOLDER);
+    }
     if new != old {
         closed(g)?;
-        if new.is_empty() {
-            fs::remove_file(&at)?;
-        } else {
-            let tmp = at.with_extension("settings.lin-mods");
-            fs::write(&tmp, new)?;
-            fs::rename(&tmp, &at)?;
-        }
+        save(&at, &new)?;
     }
     if recs.listed != mine {
         recs.listed = mine;
@@ -150,16 +193,33 @@ impl Section {
     }
 }
 
-/// The text of `mods.settings` with these mods in this order, and without what the app had said about `gone`.
-/// What the game or another program wrote stays: a mod that the game turned off is still off.
-fn priorities(old: &str, gone: &[String], mods: &[String], merged: Option<&str>) -> String {
+fn sections(text: &str) -> Vec<Section> {
     let mut all = vec![Section { name: None, lines: Vec::new() }];
-    for l in old.lines() {
+    for l in text.lines() {
         match l.trim().strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             Some(n) => all.push(Section { name: Some(n.into()), lines: Vec::new() }),
             None => all.last_mut().unwrap().lines.push(l.into()),
         }
     }
+    all
+}
+
+fn write(all: Vec<Section>, end: &str) -> String {
+    let lines = all.into_iter().flat_map(|s| s.name.map(|n| format!("[{n}]")).into_iter().chain(s.lines));
+    lines.map(|l| l + end).collect()
+}
+
+fn turned_on(text: &str, folder: &str) -> String {
+    let mut all = sections(text);
+    all.iter_mut().filter(|s| s.name.as_deref().is_some_and(|n| same(n, folder))).for_each(|s| s.set(ENABLED, "1"));
+    write(all, if text.contains("\r\n") { "\r\n" } else { "\n" })
+}
+
+/// The text of `mods.settings` with these mods in this order, and without what the app had said about `gone`. The
+/// ones of `first`, with joined scripts, go before all.
+/// What the game or another program wrote stays: a mod that the game turned off is still off.
+fn priorities(old: &str, gone: &[String], mods: &[String], first: &[String]) -> String {
+    let mut all = sections(old);
     let is = |s: &Section, n: &str| s.name.as_deref().is_some_and(|x| same(x, n));
     all.retain_mut(|s| {
         if !gone.iter().any(|n| is(s, n)) || mods.iter().any(|n| is(s, n)) {
@@ -171,23 +231,22 @@ fn priorities(old: &str, gone: &[String], mods: &[String], merged: Option<&str>)
         // Saying only that the mod is on says nothing.
         s.lines.iter().any(|l| !l.trim().is_empty() && l.replace(' ', "") != "Enabled=1")
     });
-    let ours = |s: &Section| mods.iter().map(String::as_str).chain(merged).any(|n| is(s, n));
+    let ours = |s: &Section| mods.iter().chain(first).any(|n| is(s, n));
     let taken: BTreeSet<u32> = all.iter().filter(|s| !ours(s)).filter_map(|s| s.value(PRIORITY)?.parse().ok()).collect();
     let numbers = (2..).filter(|n| !taken.contains(n));
-    let first = merged.filter(|_| !mods.is_empty()).map(|m| (m, 1));
-    for (m, n) in first.into_iter().chain(mods.iter().map(String::as_str).zip(numbers)) {
+    let others = mods.iter().filter(|m| !first.iter().any(|f| same(f, m)));
+    for (m, n) in first.iter().map(|m| (m, 1)).chain(others.zip(numbers)) {
         let mut found = false;
         for s in all.iter_mut().filter(|s| is(s, m)) {
             s.set(PRIORITY, &n.to_string());
             found = true;
         }
         if !found {
-            all.push(Section { name: Some(m.into()), lines: vec!["Enabled=1".into(), format!("{PRIORITY}={n}"), String::new()] });
+            all.push(Section { name: Some(m.clone()), lines: vec![format!("{ENABLED}=1"), format!("{PRIORITY}={n}"), String::new()] });
         }
     }
     let end = if old.is_empty() || old.contains("\r\n") { "\r\n" } else { "\n" };
-    let lines = all.into_iter().flat_map(|s| s.name.map(|n| format!("[{n}]")).into_iter().chain(s.lines));
-    lines.map(|l| l + end).collect()
+    write(all, end)
 }
 
 /// The game loads the folders by name when there is no list. With one, it leaves out what isn't in it.
@@ -389,15 +448,17 @@ mod tests {
     fn the_witchers_list_keeps_what_others_wrote() {
         // As version 5.02 writes it: one that it turned off.
         let old = "[modold]\r\nEnabled=false\r\n\r\n[modHers]\r\nEnabled=1\r\nPriority=2\r\nVK=x\r\n";
-        let new = priorities(old, &[], &v(&["modTop", "modOld"]), None);
+        let new = priorities(old, &[], &v(&["modTop", "modOld"]), &[]);
         assert_eq!(new, "[modold]\r\nEnabled=false\r\nPriority=4\r\n\r\n[modHers]\r\nEnabled=1\r\nPriority=2\r\nVK=x\r\n[modTop]\r\nEnabled=1\r\nPriority=3\r\n\r\n");
         // The same again changes nothing; without the mods, it is what it was.
-        assert_eq!(priorities(&new, &v(&["modTop", "modOld"]), &v(&["modTop", "modOld"]), None), new);
-        assert_eq!(priorities(&new, &v(&["modTop", "modOld"]), &[], None), old);
+        assert_eq!(priorities(&new, &v(&["modTop", "modOld"]), &v(&["modTop", "modOld"]), &[]), new);
+        assert_eq!(priorities(&new, &v(&["modTop", "modOld"]), &[], &[]), old);
         // Nothing before: nothing after.
-        let new = priorities("", &[], &v(&["modA", "modB"]), Some("mod0000_MergedFiles"));
+        let new = priorities("", &[], &v(&["modA", "modB"]), &v(&["mod0000_MergedFiles"]));
         assert!(new.contains("[mod0000_MergedFiles]\r\nEnabled=1\r\nPriority=1\r\n") && new.contains("[modA]\r\nEnabled=1\r\nPriority=2\r\n") && new.contains("[modB]\r\nEnabled=1\r\nPriority=3\r\n"), "{new}");
-        assert_eq!(priorities(&priorities("", &[], &v(&["modA", "modB"]), None), &v(&["modA", "modB"]), &[], None), "");
+        assert_eq!(priorities(&priorities("", &[], &v(&["modA", "modB"]), &[]), &v(&["modA", "modB"]), &[], &[]), "");
+        // The game turned off the joined scripts of before.
+        assert_eq!(turned_on("[modA]\nEnabled=0\n[modB]\nEnabled=0\nPriority=1\n", "ModB"), "[modA]\nEnabled=0\n[modB]\nEnabled=1\nPriority=1\n");
     }
 
     #[test]

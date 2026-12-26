@@ -394,6 +394,7 @@ pub fn set_enabled(game: &Game, id: &str, enable: bool) -> Result<Option<String>
             switch(game.dir(), &mut recs, &mut tx, i, enable)?;
             if enable {
                 crate::order::arrange(game, &mut recs, &mut tx, i)?;
+                crate::folders::turn_on(game, &recs.mods[i].files);
             }
             records::save(game.steam.appid, &recs)?;
             tx.commit();

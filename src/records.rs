@@ -77,6 +77,12 @@ pub struct Records {
     /// The app made that list (Kingdom Come).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub order_file: bool,
+    /// Scripts of The Witcher 3 that the app joined, and the folders whose changes are in them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joined: crate::join::Joined,
+    /// The user doesn't want them joined.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
     /// The update of the game that the files kept in `originals` are of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,

@@ -4,6 +4,10 @@
 
 - The Witcher 3: the app says when a mod was made for another version of the game, or changes the same script as
   another mod, as soon as it is installed and on the game's page. The game only said so when it opened.
+- The Witcher 3: when two mods change different parts of the same script, the app makes one with the changes of both,
+  so there is no need for Script Merger. In the same place, the mod higher in the Order tab wins, and the app says so.
+  The Order tab shows what was joined and turns it off; `lin-mods scripts` does the same. A mod that the game itself
+  turned off is pointed out, and a new version of it starts turned on.
 - "Show adult mods" and "Show deprecated" are two buttons in the Browse tab.
 - The button that starts the downloads of the mods you marked is "Download selected" for everyone. It was "Finish"
   without Premium.

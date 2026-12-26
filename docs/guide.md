@@ -89,6 +89,9 @@ You can change your mind in the **Order** tab (**Conflicts**, in games with a mo
 higher in the list wins. Skyrim, Fallout, Oblivion and Starfield also have the **Plugins** tab, with
 **Sort with LOOT**.
 
+In The Witcher 3 the app also joins the scripts that several mods change, as Script Merger does. The
+**Order** tab lists them.
+
 ## Profiles
 
 ![The profile menu](screenshots/profiles.png)

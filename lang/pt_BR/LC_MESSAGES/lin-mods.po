@@ -683,3 +683,9 @@ msgstr "Incluir dependências"
 
 msgid "Needs: {}"
 msgstr "Precisa de: {}"
+
+msgid "Join the scripts that several mods change"
+msgstr "Juntar os scripts que vários mods mudam"
+
+msgid "The game uses one copy of each script. When two mods change different parts of it, the app makes one with both."
+msgstr "O jogo usa uma cópia de cada script. Quando dois mods mudam partes diferentes dele, o app faz um com as duas."

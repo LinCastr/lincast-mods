@@ -1892,6 +1892,7 @@ fn the_order_goes_to_the_games_own_list() {
     h.ok(&["order", "292030", "One", "1"]);
     assert_eq!(order(), "one three two");
     assert!(read(list.clone()).contains("Enabled=false"), "the game turned it off, not the app");
+    assert!(h.ok(&["problems", "292030"]).contains("Three: It is off"));
     h.ok(&["disable", "292030", "One"]);
     assert_eq!(order(), "three two");
     h.ok(&["enable", "292030", "One"]);
@@ -1935,6 +1936,62 @@ fn the_order_goes_to_the_games_own_list() {
     assert_eq!(order().split(' ').count(), 3);
     h.ok(&["restore", "1174180"]);
     assert!(!list.exists());
+}
+
+/// Two mods that change the same script of the game, and one with the changes of both.
+#[test]
+fn witcher_scripts_are_joined() {
+    let h = Home::new("witcher-join");
+    let w = h.game(292030, "The Witcher 3", &["bin/x64/witcher3.exe", "content/content0/a.bundle"]);
+    let game = w.join("content/content0/scripts/game/Map.ws");
+    fs::create_dir_all(game.parent().unwrap()).unwrap();
+    let base = "class Map\r\n{\r\n\tfunction Show()\r\n\t{\r\n\t\tHide( 1 );\r\n\t}\r\n\r\n\tfunction Hide( a : int )\r\n\t{\r\n\t\tShow();\r\n\t}\r\n}\r\n";
+    fs::write(&game, base).unwrap();
+    let docs = prefix(&h, 292030).join("drive_c/users/steamuser/Documents/The Witcher 3");
+    fs::create_dir_all(&docs).unwrap();
+    let install = |n: &str, from: &str, to: &str| {
+        let z = h.zip(&format!("{n}.zip"), &[(&format!("mod{n}/content/scripts/game/map.ws"), &base.replace(from, to))]);
+        h.ok(&["install", "292030", z.to_str().unwrap()])
+    };
+    install("One", "Hide( 1 )", "Hide( 2 )");
+    let ours = w.join("Mods/mod0000_LinMods/content/scripts/game/Map.ws");
+    assert!(!ours.exists());
+    let out = install("Two", "\t\tShow();", "\t\tHide( 3 );");
+    assert!(!out.contains("same script"), "{out}");
+    let text = read(ours.clone());
+    assert!(text.contains("Hide( 2 )") && text.contains("Hide( 3 )") && !text.contains("Hide( 1 )"), "{text}");
+    assert_eq!(h.ok(&["scripts", "292030"]).trim(), "Map.ws: Two, One");
+    let first = |t: &str| t.split("[mod0000_LinMods]").nth(1).is_some_and(|s| s.split('[').next().unwrap().contains("Priority=1\r"));
+    assert!(first(&read(docs.join("mods.settings"))), "{}", read(docs.join("mods.settings")));
+    // The third changes the same line as the first: it stays out, and the app says so.
+    let out = install("Three", "Hide( 1 )", "Hide( 9 )");
+    assert!(read(ours.clone()).contains("Hide( 9 )") && !read(ours.clone()).contains("Hide( 2 )"), "the newest is on top");
+    assert!(!out.contains("same script"), "{out}");
+    assert!(h.ok(&["problems", "292030"]).contains("One: "));
+    h.ok(&["order", "292030", "One", "1"]);
+    assert!(read(ours.clone()).contains("Hide( 2 )"));
+    h.ok(&["disable", "292030", "Three"]);
+    assert_eq!(h.ok(&["scripts", "292030"]).trim(), "Map.ws: One, Two");
+    // An update of the game reaches the joined script the next time that something looks.
+    fs::write(&game, format!("// new\r\n{base}")).unwrap();
+    h.ok(&["scripts", "292030", "join"]);
+    // What calls what nobody has isn't joined.
+    install("Four", "\t\tHide( 1 );\r\n", "\t\tHide( 1 );\r\n\t\tGone();\r\n");
+    assert!(!read(ours.clone()).contains("Gone"));
+    // The game didn't take the joined one, as it writes that.
+    let text = read(docs.join("mods.settings")).replace("[mod0000_LinMods]\r\nEnabled=1", "[mod0000_linmods]\r\nEnabled=false\r\n\r\n[mod0000_LinMods]").replace("[modTwo]\r\nEnabled=1", "[modTwo]\r\nEnabled=0");
+    fs::write(docs.join("mods.settings"), text).unwrap();
+    let out = h.ok(&["problems", "292030"]);
+    assert!(out.contains("Joined scripts: It is off") && out.contains("Two: It is off"), "{out}");
+    h.ok(&["disable", "292030", "Two"]);
+    h.ok(&["enable", "292030", "Two"]);
+    assert!(!h.ok(&["problems", "292030"]).contains("It is off"), "{}", read(docs.join("mods.settings")));
+    h.ok(&["scripts", "292030", "apart"]);
+    assert!(!w.join("Mods/mod0000_LinMods").exists() && !read(docs.join("mods.settings")).contains("LinMods"));
+    h.ok(&["scripts", "292030", "join"]);
+    assert!(ours.exists());
+    h.ok(&["restore", "292030"]);
+    assert!(!w.join("Mods/mod0000_LinMods").exists() && !docs.join("mods.settings").exists());
 }
 
 /// Ways of packing a mod seen on the Nexus that used to end in the wrong place, or in none.

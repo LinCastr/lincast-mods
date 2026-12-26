@@ -3200,6 +3200,11 @@ export component AppWindow inherits Window {
     in property <[ConflictItem]> conflicts;
     in property <[PluginItem]> plugins;
     in property <[OrderItem]> order;
+    // The Witcher 3: the scripts that several mods change are joined.
+    in property <bool> scripts;
+    in-out property <bool> scripts-join;
+    in property <[string]> scripts-joined;
+    callback join-scripts(bool);
     // Settings files of the mods, and the values of the one that is open.
     in property <bool> has-mod-settings;
     in property <[SettingFile]> setting-files;
@@ -4299,6 +4304,41 @@ export component AppWindow inherits Window {
                         DropLine { drag: root.drag; }
                     }
                     if root.order.length > 1: Rectangle { height: 18px; }
+                    if root.order.length > 1 && root.scripts: HorizontalLayout {
+                        alignment: start;
+                        spacing: 12px;
+                        Text {
+                            text: @tr("Join the scripts that several mods change");
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 32px;
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: @tr("Join the scripts that several mods change");
+                                on <=> root.scripts-join;
+                                toggled(v) => { root.join-scripts(v); }
+                            }
+                        }
+                    }
+                    if root.order.length > 1 && root.scripts: Text {
+                        text: @tr("The game uses one copy of each script. When two mods change different parts of it, the app makes one with both.");
+                        color: Theme.faint;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.order.length > 1 && root.scripts: VerticalLayout {
+                        padding-top: 4px;
+                        for j in root.scripts-joined: Text {
+                            text: j;
+                            color: Theme.dim;
+                            font-size: 12px;
+                            height: 20px;
+                            overflow: elide;
+                        }
+                    }
+                    if root.order.length > 1 && root.scripts: Rectangle { height: 18px; }
                     if root.conflicts.length > 0: Text {
                         text: @tr("These mods have the same files. The game uses one copy; the other is kept.");
                         color: Theme.faint;

@@ -22,6 +22,8 @@ prefer <game> <mod> <other>     use the first mod's copies instead of the other'
 config <game> [<file> [<setting> <value>]]
                                 list or change the mods' settings
 order <game> [<mod> <place>]    list who wins (the first one), or move a mod
+scripts <game> [join|apart]     The Witcher 3: list the scripts of several mods that were joined, or say if
+                                they should be
 files <game> <mod>              list a mod's files
 files <game> <mod> on|off <file>
                                 turn a single file on or off

@@ -19,6 +19,8 @@ pub enum Why {
     Scripts(String),
     /// Script that another mod changes too, and that mod.
     SameScript(String, String),
+    /// The game itself keeps it off.
+    OffInGame,
     /// It loaded, and wrote this many errors. The first one.
     Errors(usize, String),
 }
@@ -40,7 +42,8 @@ impl Problem {
             Why::Incompatible(with) => tr!("Didn't load. It doesn't work together with: {with}", "Não carregou. Não funciona junto com: {with}"),
             Why::Failed(why) => tr!("Didn't load: {why}", "Não carregou: {why}"),
             Why::Scripts(what) => tr!("Won't work with the version of the game you have: their scripts don't match in {what}. Look for a newer version, or for a mod that it needs.", "Não funciona na versão do jogo que você tem: os scripts não batem em {what}. Procure uma versão mais nova, ou um mod de que ele precisa."),
-            Why::SameScript(file, with) => tr!("Changes the same script as {with} ({file}), and the game uses only one of the two. Turn one off, or join them with Script Merger.", "Muda o mesmo script que {with} ({file}), e o jogo usa só um dos dois. Desligue um deles, ou junte os dois com o Script Merger."),
+            Why::SameScript(file, with) => tr!("Changes the same script as {with} ({file}), and the two aren't joined: the game uses the one higher in the Order tab.", "Muda o mesmo script que {with} ({file}), e os dois não estão juntados: o jogo usa o que está mais acima na aba Ordem."),
+            Why::OffInGame => tr!("It is off in the game's own list of mods. The game does that when the scripts don't fit. Turning it off and on here turns it on there too.", "Está desligado na lista de mods do próprio jogo. O jogo faz isso quando os scripts não servem. Desligar e ligar aqui liga ele lá também."),
             Why::Errors(1, first) => tr!("1 error: {first}", "1 erro: {first}"),
             Why::Errors(n, first) => tr!("{n} errors. The first: {first}", "{n} erros. O primeiro: {first}"),
         }
