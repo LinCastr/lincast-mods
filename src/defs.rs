@@ -21,6 +21,11 @@ fn latest_file() -> PathBuf {
     crate::meta::cache_root().join(format!("games-{}.toml", crate::update::VERSION))
 }
 
+/// The number at the top of a list; the ones from before there was one have none.
+fn revision(text: &str) -> i64 {
+    toml::from_str::<toml::Table>(text).ok().and_then(|t| t.get("revision")?.as_integer()).unwrap_or(0)
+}
+
 /// Downloads the list. Test builds only read it from a server of their own.
 pub fn update() -> Result<()> {
     let server = std::env::var("LINMODS_UPDATE_SERVER").ok().filter(|_| cfg!(debug_assertions)).map(|s| format!("{s}/games.toml"));
@@ -257,7 +262,7 @@ fn all() -> &'static Defs {
                 Err(e) => d.problems.push(format!("{e:#}")),
             }
         }
-        d.games.extend(fs::read_to_string(latest_file()).ok().and_then(|t| known(&t).ok()).unwrap_or_default());
+        d.games.extend(fs::read_to_string(latest_file()).ok().filter(|t| revision(t) >= revision(BUILT_IN)).and_then(|t| known(&t).ok()).unwrap_or_default());
         d.games.extend(parse(BUILT_IN).expect("assets/games.toml"));
         Box::leak(Box::new(d))
     })

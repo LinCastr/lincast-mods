@@ -2545,7 +2545,10 @@ fn the_list_of_games_updates() {
         (out.status.success(), h.ok(&["games"]).contains("New Game"))
     };
     assert_eq!(get("<html>"), (false, false));
-    assert_eq!(get("[[game]]\nname = \"New Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\n"), (true, true));
+    let list = "[[game]]\nname = \"New Game\"\nsteam = [777]\nloader = \"files\"\nmods = \"Mods\"\n";
+    // Older than the one inside the program: it would take back what this version knows.
+    assert_eq!(get(list), (true, false));
+    assert_eq!(get(&format!("revision = 999999\n{list}")), (true, true));
     assert_eq!(get(""), (false, true));
 }
 
@@ -3153,7 +3156,12 @@ fn elden_ring_starts_with_me3() {
 
     // Starting it.
     fs::copy("/bin/sleep", h.0.join("steam")).unwrap();
-    let mut steam = Command::new(h.0.join("steam")).arg("60").spawn().unwrap();
+    let mut steam = loop {
+        match Command::new(h.0.join("steam")).arg("60").spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(20)),
+            r => break r.unwrap(),
+        }
+    };
     h.ok(&["play", "1245620"]);
     let called = read(h.0.join("called"));
     assert!(called.starts_with("--crash-reporting false --windows-binaries-dir ") && called.contains(" launch --game eldenring --profile "), "{called}");

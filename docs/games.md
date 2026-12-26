@@ -20,7 +20,8 @@ nexus = "slimerancher2"    # the game's name in Nexus addresses
 (capital letters and punctuation don't count).
 
 The app downloads the list of this repository once a day (the switch for updates in the settings
-turns it off too), so a game added here works without a new version of the app.
+turns it off too), so a game added here works without a new version of the app. Add one to `revision`, at the top of the
+list, when you change it: the app leaves out a list older than the one it came with.
 
 ## Games without a loader
 

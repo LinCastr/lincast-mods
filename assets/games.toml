@@ -1,6 +1,10 @@
 # Games linmods knows. Your own go in ~/.config/linmods/games/*.toml, in the same
 # format, and win over the ones here. See docs/games.md.
 
+# One more at each change of this file: installed copies read the list of the repository, and
+# leave it out when it is older than the one they came with.
+revision = 1
+
 [[game]]
 name = "Stardew Valley"
 steam = [413150]
